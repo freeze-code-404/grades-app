@@ -1,0 +1,488 @@
+package com.valutami.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Event
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.WeekPattern
+import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.SystemCalendarBridge
+import com.valutami.app.ui.ValutaMiUiState
+import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.ui.components.EmptyStateCard
+import com.valutami.app.ui.components.SubjectDot
+import com.valutami.app.ui.components.formatDayMonth
+import com.valutami.app.ui.components.formatMinutes
+import com.valutami.app.ui.components.italianDayName
+import com.valutami.app.ui.theme.parseHexColor
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+@Composable
+fun UnifiedCalendarScreen(
+    uiState: ValutaMiUiState,
+    vm: ValutaMiViewModel
+) {
+    val career = uiState.activeCareer ?: return
+    val context = LocalContext.current
+    val subjectMap = remember(uiState.subjects) { uiState.subjects.associateBy { it.id } }
+
+    var viewMode by remember { mutableIntStateOf(0) } // 0 = Agenda, 1 = Mese, 2 = Orario
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDayOfWeek by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
+    var filterWeek by remember { mutableStateOf<WeekPattern?>(null) } // null = Mostra tutte
+
+    var showAddEvent by remember { mutableStateOf(false) }
+    var editingEvent by remember { mutableStateOf<AgendaEventEntity?>(null) }
+    var showAddLesson by remember { mutableStateOf(false) }
+    var eventToConvert by remember { mutableStateOf<AgendaEventEntity?>(null) }
+
+    val currentWeekIsA = remember(uiState.preferences.weekAReferenceMondayEpochDay) {
+        val diff = ChronoUnit.WEEKS.between(
+            LocalDate.ofEpochDay(uiState.preferences.weekAReferenceMondayEpochDay),
+            LocalDate.now()
+        )
+        Math.floorMod(diff, 2L) == 0L
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { if (viewMode == 2) showAddLesson = true else showAddEvent = true }
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Aggiungi")
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Calendario e Orario", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                IconButton(onClick = {
+                    val ics = SystemCalendarBridge.exportEventsToIcs(context, career.name, uiState.agendaEvents, uiState.subjects)
+                    FileShareHelper.shareFile(context, ics, "text/calendar", "Esporta calendario .ics")
+                }) {
+                    Icon(Icons.Default.IosShare, contentDescription = "Esporta .ics")
+                }
+            }
+
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val labels = listOf("Agenda", "Mese", "Orario")
+                labels.forEachIndexed { idx, label ->
+                    SegmentedButton(
+                        selected = viewMode == idx,
+                        onClick = { viewMode = idx },
+                        shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
+                    ) { Text(label) }
+                }
+            }
+
+            when (viewMode) {
+                0 -> {
+                    val sortedEvents = uiState.agendaEvents.sortedWith(compareBy({ it.isCompleted }, { it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
+                    if (sortedEvents.isEmpty()) {
+                        EmptyStateCard("Agenda vuota", "Tocca + per pianificare verifiche, interrogazioni, esami o compiti.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 84.dp)
+                        ) {
+                            items(sortedEvents, key = { it.id }) { ev ->
+                                AgendaEventCard(
+                                    event = ev,
+                                    subjectName = subjectMap[ev.subjectId]?.name,
+                                    subjectColor = parseHexColor(subjectMap[ev.subjectId]?.colorHex ?: "#3949AB"),
+                                    onToggleDone = { vm.toggleEventCompleted(ev) },
+                                    onEdit = { editingEvent = ev },
+                                    onConvert = { eventToConvert = ev },
+                                    onAddToDeviceCalendar = {
+                                        SystemCalendarBridge.openAddEventIntent(context, ev, subjectMap[ev.subjectId])
+                                    },
+                                    onDelete = { vm.deleteAgendaEvent(ev.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    // Month Calendar View
+                    val monthTitle = visibleMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ITALIAN))
+                        .replaceFirstChar { it.uppercase() }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = { visibleMonth = visibleMonth.minusMonths(1) }) {
+                            Icon(Icons.Default.ChevronLeft, contentDescription = "Mese precedente")
+                        }
+                        Text(monthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = { visibleMonth = visibleMonth.plusMonths(1) }) {
+                            Icon(Icons.Default.ChevronRight, contentDescription = "Mese successivo")
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        listOf("L", "M", "M", "G", "V", "S", "D").forEach { d ->
+                            Text(d, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+
+                    val firstDay = visibleMonth.atDay(1)
+                    val leadingEmpty = firstDay.dayOfWeek.value - 1
+                    val daysInMonth = visibleMonth.lengthOfMonth()
+                    val eventDays = remember(uiState.agendaEvents) { uiState.agendaEvents.map { it.dateEpochDay }.toSet() }
+                    val totalCells = ((leadingEmpty + daysInMonth + 6) / 7) * 7
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (week in 0 until totalCells / 7) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                for (dow in 0 until 7) {
+                                    val dayNum = week * 7 + dow - leadingEmpty + 1
+                                    if (dayNum in 1..daysInMonth) {
+                                        val date = visibleMonth.atDay(dayNum)
+                                        val isSelected = date == selectedDate
+                                        val isToday = date == LocalDate.now()
+                                        val hasEvent = date.toEpochDay() in eventDays
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(42.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(
+                                                    when {
+                                                        isSelected -> MaterialTheme.colorScheme.primary
+                                                        isToday -> MaterialTheme.colorScheme.primaryContainer
+                                                        else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+                                                    }
+                                                )
+                                                .clickable { selectedDate = date }
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(
+                                                    dayNum.toString(),
+                                                    color = when {
+                                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                                        else -> MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Normal,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                                if (hasEvent) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(
+                                                                if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.secondary
+                                                            )
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val dayEvents = uiState.agendaEvents.filter { it.dateEpochDay == selectedDate.toEpochDay() }
+                    val dayLessons = uiState.timetableSlots.filter { it.dayOfWeek == selectedDate.dayOfWeek.value }.sortedBy { it.startMinuteOfDay }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 84.dp)
+                    ) {
+                        item {
+                            Text(
+                                "Impegni del ${selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ITALIAN))}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        if (dayEvents.isEmpty() && dayLessons.isEmpty()) {
+                            item { EmptyStateCard("Nessun impegno", "Giornata libera da lezioni ed eventi.") }
+                        }
+                        items(dayLessons, key = { "tt_${it.id}" }) { slot ->
+                            val sub = subjectMap[slot.subjectId]
+                            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    SubjectDot(parseHexColor(sub?.colorHex ?: "#3949AB"), 10)
+                                    Text("${formatMinutes(slot.startMinuteOfDay)}–${formatMinutes(slot.endMinuteOfDay)} • ${sub?.name ?: "Lezione"} (${slot.room.ifBlank { slot.weekPattern.shortIt }})", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        items(dayEvents, key = { it.id }) { ev ->
+                            AgendaEventCard(
+                                event = ev,
+                                subjectName = subjectMap[ev.subjectId]?.name,
+                                subjectColor = parseHexColor(subjectMap[ev.subjectId]?.colorHex ?: "#3949AB"),
+                                onToggleDone = { vm.toggleEventCompleted(ev) },
+                                onEdit = { editingEvent = ev },
+                                onConvert = { eventToConvert = ev },
+                                onAddToDeviceCalendar = { SystemCalendarBridge.openAddEventIntent(context, ev, subjectMap[ev.subjectId]) },
+                                onDelete = { vm.deleteAgendaEvent(ev.id) }
+                            )
+                        }
+                    }
+                }
+
+                2 -> {
+                    // Weekly Timetable with A/B week filter
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        (1..7).forEach { d ->
+                            FilterChip(selected = selectedDayOfWeek == d, onClick = { selectedDayOfWeek = d }, label = { Text(italianDayName(d, short = true)) })
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(selected = filterWeek == null, onClick = { filterWeek = null }, label = { Text("Tutte le settimane") })
+                        FilterChip(selected = filterWeek == WeekPattern.WEEK_A, onClick = { filterWeek = WeekPattern.WEEK_A }, label = { Text("Settimana A" + if (currentWeekIsA) " (ora)" else "") })
+                        FilterChip(selected = filterWeek == WeekPattern.WEEK_B, onClick = { filterWeek = WeekPattern.WEEK_B }, label = { Text("Settimana B" + if (!currentWeekIsA) " (ora)" else "") })
+                    }
+
+                    val slots = uiState.timetableSlots.filter {
+                        it.dayOfWeek == selectedDayOfWeek &&
+                            (filterWeek == null || it.weekPattern == WeekPattern.EVERY_WEEK || it.weekPattern == filterWeek)
+                    }.sortedBy { it.startMinuteOfDay }
+
+                    if (slots.isEmpty()) {
+                        EmptyStateCard("Nessuna lezione di ${italianDayName(selectedDayOfWeek)}", "Tocca + per aggiungere un'ora o blocco lezione.")
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(bottom = 84.dp)
+                        ) {
+                            items(slots, key = { it.id }) { slot ->
+                                val sub = subjectMap[slot.subjectId]
+                                Card(shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(modifier = Modifier.width(56.dp)) {
+                                            Text(formatMinutes(slot.startMinuteOfDay), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                                            Text(formatMinutes(slot.endMinuteOfDay), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        SubjectDot(parseHexColor(sub?.colorHex ?: "#3949AB"), 12)
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(sub?.name ?: "Lezione", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall)
+                                            val meta = listOf(slot.weekPattern.shortIt, slot.room, slot.building).filter { it.isNotBlank() }.joinToString(" • ")
+                                            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        IconButton(onClick = { vm.deleteTimetableSlot(slot.id) }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Elimina lezione")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAddEvent || editingEvent != null) {
+        AddAgendaEventDialog(
+            careerId = career.id,
+            subjects = uiState.subjects,
+            initialDateEpochDay = selectedDate.toEpochDay(),
+            existing = editingEvent,
+            onDismiss = { showAddEvent = false; editingEvent = null },
+            onSave = { ev ->
+                vm.saveAgendaEvent(ev)
+                showAddEvent = false
+                editingEvent = null
+            }
+        )
+    }
+
+    if (showAddLesson && uiState.subjects.isNotEmpty()) {
+        AddTimetableSlotDialog(
+            careerId = career.id,
+            subjects = uiState.subjects,
+            initialDayOfWeek = selectedDayOfWeek,
+            onDismiss = { showAddLesson = false },
+            onSave = { slot ->
+                vm.saveTimetableSlot(slot)
+                showAddLesson = false
+            }
+        )
+    }
+
+    eventToConvert?.let { ev ->
+        if (career.type == CareerType.SCUOLA && uiState.subjects.isNotEmpty()) {
+            AddSchoolGradeDialog(
+                career = career,
+                subjects = uiState.subjects,
+                periods = uiState.periods,
+                initialSubjectId = ev.subjectId,
+                initialTopic = ev.title,
+                initialCategory = when (ev.type) {
+                    com.valutami.app.data.local.entities.AgendaEventType.INTERROGAZIONE -> GradeCategory.ORALE
+                    com.valutami.app.data.local.entities.AgendaEventType.PRATICO -> GradeCategory.PRATICO
+                    else -> GradeCategory.SCRITTO
+                },
+                initialDateEpochDay = ev.dateEpochDay,
+                titleText = "Converti in voto",
+                onDismiss = { eventToConvert = null },
+                onSave = { subjectId, periodId, numeric, label, category, weight, countsInAvg, _, _, notes ->
+                    vm.convertEventToSchoolGrade(ev, subjectId, periodId, numeric, label, category, weight, countsInAvg, notes)
+                    eventToConvert = null
+                }
+            )
+        } else if (uiState.subjects.isNotEmpty()) {
+            AddUniversityExamDialog(
+                subjects = uiState.subjects,
+                periods = uiState.periods,
+                initialSubjectId = ev.subjectId,
+                titleText = "Verbalizza esame",
+                onDismiss = { eventToConvert = null },
+                onSave = { exam ->
+                    val sub = uiState.subjects.firstOrNull { it.id == exam.subjectId }
+                    if (sub != null) {
+                        vm.convertEventToUniversityExam(ev, sub, exam.periodId, exam.grade, exam.isLode, exam.isIdoneita, exam.countsInAverage, exam.notes)
+                    }
+                    eventToConvert = null
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun AgendaEventCard(
+    event: AgendaEventEntity,
+    subjectName: String?,
+    subjectColor: androidx.compose.ui.graphics.Color,
+    onToggleDone: () -> Unit,
+    onEdit: () -> Unit,
+    onConvert: () -> Unit,
+    onAddToDeviceCalendar: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = event.isCompleted, onCheckedChange = { onToggleDone() })
+                SubjectDot(subjectColor, 10)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = event.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = if (event.isCompleted) TextDecoration.LineThrough else null
+                    )
+                    val timePart = event.startMinuteOfDay?.let { " • ${formatMinutes(it)}" }.orEmpty()
+                    Text(
+                        "${formatDayMonth(event.dateEpochDay)}$timePart • ${event.type.labelIt}" + (subjectName?.let { " • $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                IconButton(onClick = onAddToDeviceCalendar) {
+                    Icon(Icons.Default.Event, contentDescription = "Aggiungi al calendario Android")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Default.Delete, contentDescription = "Elimina")
+                }
+            }
+            if (event.description.isNotBlank()) {
+                Text(event.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+            }
+            if (event.type.isGradable && event.convertedGradeOrExamId == null) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    OutlinedButton(onClick = onConvert) {
+                        Text("Converti in voto")
+                    }
+                }
+            } else if (event.convertedGradeOrExamId != null) {
+                Text("✓ Già convertito in voto", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(start = 12.dp))
+            }
+        }
+    }
+}

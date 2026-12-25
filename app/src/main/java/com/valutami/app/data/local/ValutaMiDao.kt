@@ -1,0 +1,304 @@
+package com.valutami.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.AttendanceRecordEntity
+import com.valutami.app.data.local.entities.CareerEntity
+import com.valutami.app.data.local.entities.PartialExamEntity
+import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.StudySessionEntity
+import com.valutami.app.data.local.entities.SubjectEntity
+import com.valutami.app.data.local.entities.TimetableSlotEntity
+import com.valutami.app.data.local.entities.UniversityExamEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ValutaMiDao {
+    // --- Reactive UI flows ---
+    @Query("SELECT * FROM careers WHERE isDeleted = 0 ORDER BY isActive DESC, updatedAt DESC")
+    fun observeCareers(): Flow<List<CareerEntity>>
+
+    @Query("SELECT * FROM academic_periods WHERE careerId = :careerId AND isDeleted = 0 ORDER BY sortOrder ASC, startDateEpochDay ASC")
+    fun observePeriods(careerId: String): Flow<List<AcademicPeriodEntity>>
+
+    @Query("SELECT * FROM subjects WHERE careerId = :careerId AND isDeleted = 0 ORDER BY name ASC")
+    fun observeSubjects(careerId: String): Flow<List<SubjectEntity>>
+
+    @Query("SELECT * FROM school_grades WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay DESC, updatedAt DESC")
+    fun observeSchoolGrades(careerId: String): Flow<List<SchoolGradeEntity>>
+
+    @Query("SELECT * FROM university_exams WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay DESC, updatedAt DESC")
+    fun observeUniversityExams(careerId: String): Flow<List<UniversityExamEntity>>
+
+    @Query("SELECT * FROM partial_exams WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay ASC")
+    fun observePartialExams(careerId: String): Flow<List<PartialExamEntity>>
+
+    @Query("SELECT * FROM timetable_slots WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dayOfWeek ASC, startMinuteOfDay ASC")
+    fun observeTimetableSlots(careerId: String): Flow<List<TimetableSlotEntity>>
+
+    @Query("SELECT * FROM agenda_events WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay ASC, startMinuteOfDay ASC")
+    fun observeAgendaEvents(careerId: String): Flow<List<AgendaEventEntity>>
+
+    @Query("SELECT * FROM attendance_records WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay DESC, updatedAt DESC")
+    fun observeAttendanceRecords(careerId: String): Flow<List<AttendanceRecordEntity>>
+
+    @Query("SELECT * FROM study_sessions WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay DESC, updatedAt DESC")
+    fun observeStudySessions(careerId: String): Flow<List<StudySessionEntity>>
+
+    // --- Single-shot lookups (backup, widget, notifications, sync) ---
+    @Query("SELECT * FROM careers WHERE isDeleted = 0 ORDER BY updatedAt DESC")
+    suspend fun getActiveCareers(): List<CareerEntity>
+
+    @Query("SELECT * FROM academic_periods WHERE isDeleted = 0")
+    suspend fun getAllActivePeriods(): List<AcademicPeriodEntity>
+
+    @Query("SELECT * FROM subjects WHERE isDeleted = 0")
+    suspend fun getAllActiveSubjects(): List<SubjectEntity>
+
+    @Query("SELECT * FROM subjects WHERE careerId = :careerId AND isDeleted = 0")
+    suspend fun getSubjectsForCareer(careerId: String): List<SubjectEntity>
+
+    @Query("SELECT * FROM school_grades WHERE isDeleted = 0")
+    suspend fun getAllActiveSchoolGrades(): List<SchoolGradeEntity>
+
+    @Query("SELECT * FROM school_grades WHERE careerId = :careerId AND isDeleted = 0")
+    suspend fun getSchoolGradesForCareer(careerId: String): List<SchoolGradeEntity>
+
+    @Query("SELECT * FROM university_exams WHERE isDeleted = 0")
+    suspend fun getAllActiveUniversityExams(): List<UniversityExamEntity>
+
+    @Query("SELECT * FROM university_exams WHERE careerId = :careerId AND isDeleted = 0")
+    suspend fun getUniversityExamsForCareer(careerId: String): List<UniversityExamEntity>
+
+    @Query("SELECT * FROM partial_exams WHERE isDeleted = 0")
+    suspend fun getAllActivePartialExams(): List<PartialExamEntity>
+
+    @Query("SELECT * FROM timetable_slots WHERE isDeleted = 0")
+    suspend fun getAllActiveTimetableSlots(): List<TimetableSlotEntity>
+
+    @Query("SELECT * FROM timetable_slots WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dayOfWeek ASC, startMinuteOfDay ASC")
+    suspend fun getTimetableForCareer(careerId: String): List<TimetableSlotEntity>
+
+    @Query("SELECT * FROM agenda_events WHERE isDeleted = 0")
+    suspend fun getAllActiveAgendaEvents(): List<AgendaEventEntity>
+
+    @Query("SELECT * FROM agenda_events WHERE careerId = :careerId AND isDeleted = 0 ORDER BY dateEpochDay ASC, startMinuteOfDay ASC")
+    suspend fun getAgendaEventsForCareer(careerId: String): List<AgendaEventEntity>
+
+    @Query("SELECT * FROM attendance_records WHERE isDeleted = 0")
+    suspend fun getAllActiveAttendanceRecords(): List<AttendanceRecordEntity>
+
+    @Query("SELECT * FROM study_sessions WHERE isDeleted = 0")
+    suspend fun getAllActiveStudySessions(): List<StudySessionEntity>
+
+    @Query("SELECT * FROM careers WHERE id = :id LIMIT 1")
+    suspend fun getCareerById(id: String): CareerEntity?
+
+    @Query("SELECT * FROM academic_periods WHERE id = :id LIMIT 1")
+    suspend fun getPeriodById(id: String): AcademicPeriodEntity?
+
+    @Query("SELECT * FROM subjects WHERE id = :id LIMIT 1")
+    suspend fun getSubjectById(id: String): SubjectEntity?
+
+    @Query("SELECT * FROM school_grades WHERE id = :id LIMIT 1")
+    suspend fun getSchoolGradeById(id: String): SchoolGradeEntity?
+
+    @Query("SELECT * FROM university_exams WHERE id = :id LIMIT 1")
+    suspend fun getUniversityExamById(id: String): UniversityExamEntity?
+
+    @Query("SELECT * FROM partial_exams WHERE id = :id LIMIT 1")
+    suspend fun getPartialExamById(id: String): PartialExamEntity?
+
+    @Query("SELECT * FROM timetable_slots WHERE id = :id LIMIT 1")
+    suspend fun getTimetableSlotById(id: String): TimetableSlotEntity?
+
+    @Query("SELECT * FROM agenda_events WHERE id = :id LIMIT 1")
+    suspend fun getAgendaEventById(id: String): AgendaEventEntity?
+
+    @Query("SELECT * FROM attendance_records WHERE id = :id LIMIT 1")
+    suspend fun getAttendanceRecordById(id: String): AttendanceRecordEntity?
+
+    @Query("SELECT * FROM study_sessions WHERE id = :id LIMIT 1")
+    suspend fun getStudySessionById(id: String): StudySessionEntity?
+
+    // --- Pending Sync Queries ---
+    @Query("SELECT * FROM careers WHERE needsSync = 1")
+    suspend fun getUnsyncedCareers(): List<CareerEntity>
+
+    @Query("SELECT * FROM academic_periods WHERE needsSync = 1")
+    suspend fun getUnsyncedPeriods(): List<AcademicPeriodEntity>
+
+    @Query("SELECT * FROM subjects WHERE needsSync = 1")
+    suspend fun getUnsyncedSubjects(): List<SubjectEntity>
+
+    @Query("SELECT * FROM school_grades WHERE needsSync = 1")
+    suspend fun getUnsyncedSchoolGrades(): List<SchoolGradeEntity>
+
+    @Query("SELECT * FROM university_exams WHERE needsSync = 1")
+    suspend fun getUnsyncedUniversityExams(): List<UniversityExamEntity>
+
+    @Query("SELECT * FROM partial_exams WHERE needsSync = 1")
+    suspend fun getUnsyncedPartialExams(): List<PartialExamEntity>
+
+    @Query("SELECT * FROM timetable_slots WHERE needsSync = 1")
+    suspend fun getUnsyncedTimetableSlots(): List<TimetableSlotEntity>
+
+    @Query("SELECT * FROM agenda_events WHERE needsSync = 1")
+    suspend fun getUnsyncedAgendaEvents(): List<AgendaEventEntity>
+
+    @Query("SELECT * FROM attendance_records WHERE needsSync = 1")
+    suspend fun getUnsyncedAttendanceRecords(): List<AttendanceRecordEntity>
+
+    @Query("SELECT * FROM study_sessions WHERE needsSync = 1")
+    suspend fun getUnsyncedStudySessions(): List<StudySessionEntity>
+
+    // --- Upserts ---
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCareer(item: CareerEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCareers(items: List<CareerEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPeriod(item: AcademicPeriodEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPeriods(items: List<AcademicPeriodEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSubject(item: SubjectEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSubjects(items: List<SubjectEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSchoolGrade(item: SchoolGradeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSchoolGrades(items: List<SchoolGradeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUniversityExam(item: UniversityExamEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUniversityExams(items: List<UniversityExamEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPartialExam(item: PartialExamEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPartialExams(items: List<PartialExamEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTimetableSlot(item: TimetableSlotEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTimetableSlots(items: List<TimetableSlotEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgendaEvent(item: AgendaEventEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgendaEvents(items: List<AgendaEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAttendanceRecord(item: AttendanceRecordEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAttendanceRecords(items: List<AttendanceRecordEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStudySession(item: StudySessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStudySessions(items: List<StudySessionEntity>)
+
+    // --- Soft deletes (Tombstones for sync safety) ---
+    @Query("UPDATE careers SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteCareer(id: String, ts: Long)
+
+    @Query("UPDATE academic_periods SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeletePeriod(id: String, ts: Long)
+
+    @Query("UPDATE subjects SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteSubject(id: String, ts: Long)
+
+    @Query("UPDATE school_grades SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteSchoolGrade(id: String, ts: Long)
+
+    @Query("UPDATE university_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteUniversityExam(id: String, ts: Long)
+
+    @Query("UPDATE partial_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeletePartialExam(id: String, ts: Long)
+
+    @Query("UPDATE timetable_slots SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteTimetableSlot(id: String, ts: Long)
+
+    @Query("UPDATE agenda_events SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteAgendaEvent(id: String, ts: Long)
+
+    @Query("UPDATE attendance_records SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteAttendanceRecord(id: String, ts: Long)
+
+    @Query("UPDATE study_sessions SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteStudySession(id: String, ts: Long)
+
+    @Query("UPDATE academic_periods SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeletePeriodsByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE subjects SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteSubjectsByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE school_grades SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId OR subjectId = :subjectId")
+    suspend fun softDeleteSchoolGradesByCareerOrSubject(careerId: String, subjectId: String, ts: Long)
+
+    @Query("UPDATE school_grades SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE subjectId = :subjectId")
+    suspend fun softDeleteSchoolGradesBySubject(subjectId: String, ts: Long)
+
+    @Query("UPDATE university_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE subjectId = :subjectId")
+    suspend fun softDeleteUniversityExamsBySubject(subjectId: String, ts: Long)
+
+    @Query("UPDATE partial_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE examId = :examId")
+    suspend fun softDeletePartialsByExam(examId: String, ts: Long)
+
+    @Query("UPDATE timetable_slots SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE subjectId = :subjectId")
+    suspend fun softDeleteTimetableBySubject(subjectId: String, ts: Long)
+
+    @Query("UPDATE school_grades SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteSchoolGradesByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE university_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteUniversityExamsByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE partial_exams SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeletePartialsByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE timetable_slots SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteTimetableByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE agenda_events SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteAgendaByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE attendance_records SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteAttendanceByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE study_sessions SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteStudySessionsByCareer(careerId: String, ts: Long)
+
+    // --- Mark synced ---
+    @Query("UPDATE careers SET needsSync = 0 WHERE id = :id") suspend fun markCareerSynced(id: String)
+    @Query("UPDATE academic_periods SET needsSync = 0 WHERE id = :id") suspend fun markPeriodSynced(id: String)
+    @Query("UPDATE subjects SET needsSync = 0 WHERE id = :id") suspend fun markSubjectSynced(id: String)
+    @Query("UPDATE school_grades SET needsSync = 0 WHERE id = :id") suspend fun markSchoolGradeSynced(id: String)
+    @Query("UPDATE university_exams SET needsSync = 0 WHERE id = :id") suspend fun markUniversityExamSynced(id: String)
+    @Query("UPDATE partial_exams SET needsSync = 0 WHERE id = :id") suspend fun markPartialExamSynced(id: String)
+    @Query("UPDATE timetable_slots SET needsSync = 0 WHERE id = :id") suspend fun markTimetableSlotSynced(id: String)
+    @Query("UPDATE agenda_events SET needsSync = 0 WHERE id = :id") suspend fun markAgendaEventSynced(id: String)
+    @Query("UPDATE attendance_records SET needsSync = 0 WHERE id = :id") suspend fun markAttendanceSynced(id: String)
+    @Query("UPDATE study_sessions SET needsSync = 0 WHERE id = :id") suspend fun markStudySessionSynced(id: String)
+}

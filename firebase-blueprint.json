@@ -1,0 +1,81 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Minimal PII-free profile metadata for cross-device sync state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown in profile",
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional avatar URL",
+          "maxLength": 2048
+        },
+        "lastSyncAt": {
+          "type": "integer",
+          "description": "Epoch millis of last successful sync"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch millis of last update"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "lastSyncAt", "updatedAt"]
+    },
+    "SyncRecord": {
+      "title": "Sync Record",
+      "description": "Generic Last-Write-Wins envelope for synced ValutaMi Room entities.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Composite record ID (entityType_entityId)",
+          "maxLength": 128
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this record",
+          "maxLength": 128
+        },
+        "entityType": {
+          "type": "string",
+          "description": "Entity type identifier",
+          "pattern": "^(CAREER|PERIOD|SUBJECT|SCHOOL_GRADE|UNIVERSITY_EXAM|PARTIAL_EXAM|TIMETABLE_SLOT|AGENDA_EVENT|ATTENDANCE|STUDY_SESSION)$"
+        },
+        "payloadJson": {
+          "type": "string",
+          "description": "Serialized JSON representation of the entity",
+          "maxLength": 32768
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Epoch millis of last local modification"
+        },
+        "isDeleted": {
+          "type": "boolean",
+          "description": "Soft-delete tombstone flag"
+        }
+      },
+      "required": ["id", "ownerId", "entityType", "payloadJson", "updatedAt", "isDeleted"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "Owner-private sync metadata profile document"
+    },
+    "/users/{userId}/sync_records/{recordId}": {
+      "schema": "SyncRecord",
+      "description": "Owner-private encrypted-over-TLS Room entity sync records"
+    }
+  }
+}

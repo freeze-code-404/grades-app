@@ -1,0 +1,460 @@
+package com.valutami.app.ui
+
+import android.app.Activity
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.valutami.app.data.ValutaMiRepository
+import com.valutami.app.data.export.CsvImportRowPreview
+import com.valutami.app.data.local.UserPreferences
+import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.AttendanceRecordEntity
+import com.valutami.app.data.local.entities.CareerEntity
+import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.PartialExamEntity
+import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.SchoolYearTier
+import com.valutami.app.data.local.entities.StudySessionEntity
+import com.valutami.app.data.local.entities.SubjectEntity
+import com.valutami.app.data.local.entities.ThemeMode
+import com.valutami.app.data.local.entities.TimetableSlotEntity
+import com.valutami.app.data.local.entities.UniversityExamEntity
+import com.valutami.app.data.sync.CloudSyncState
+import com.valutami.app.data.sync.FirebaseSyncManager
+import com.valutami.app.ui.theme.SubjectColorPalette
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.util.UUID
+
+data class ValutaMiUiState(
+    val isPrefsLoaded: Boolean = false,
+    val preferences: UserPreferences = UserPreferences(),
+    val careers: List<CareerEntity> = emptyList(),
+    val activeCareer: CareerEntity? = null,
+    val periods: List<AcademicPeriodEntity> = emptyList(),
+    val subjects: List<SubjectEntity> = emptyList(),
+    val schoolGrades: List<SchoolGradeEntity> = emptyList(),
+    val universityExams: List<UniversityExamEntity> = emptyList(),
+    val partialExams: List<PartialExamEntity> = emptyList(),
+    val timetableSlots: List<TimetableSlotEntity> = emptyList(),
+    val agendaEvents: List<AgendaEventEntity> = emptyList(),
+    val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
+    val studySessions: List<StudySessionEntity> = emptyList(),
+    val syncState: CloudSyncState = CloudSyncState()
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ValutaMiViewModel(
+    private val repository: ValutaMiRepository,
+    val syncManager: FirebaseSyncManager
+) : ViewModel() {
+
+    private val _toastMessage = MutableStateFlow<String?>(null)
+    val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val activeCareerFlow = combine(
+        repository.observeCareers(),
+        repository.prefs.preferences
+    ) { careers, prefs ->
+        val active = careers.firstOrNull { it.id == prefs.activeCareerId } ?: careers.firstOrNull()
+        Triple(careers, prefs, active)
+    }
+
+    private data class CareerBundle(
+        val periods: List<AcademicPeriodEntity>,
+        val subjects: List<SubjectEntity>,
+        val grades: List<SchoolGradeEntity>,
+        val exams: List<UniversityExamEntity>,
+        val partials: List<PartialExamEntity>,
+        val timetable: List<TimetableSlotEntity>,
+        val events: List<AgendaEventEntity>,
+        val attendance: List<AttendanceRecordEntity>,
+        val studySessions: List<StudySessionEntity>
+    )
+
+    private val bundleFlow = activeCareerFlow.flatMapLatest { (_, _, active) ->
+        if (active == null) {
+            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+        } else {
+            val partA = combine(
+                repository.observePeriods(active.id),
+                repository.observeSubjects(active.id),
+                repository.observeSchoolGrades(active.id),
+                repository.observeUniversityExams(active.id),
+                repository.observePartialExams(active.id)
+            ) { p, s, g, e, pe -> arrayOf(p, s, g, e, pe) }
+
+            val partB = combine(
+                repository.observeTimetableSlots(active.id),
+                repository.observeAgendaEvents(active.id),
+                repository.observeAttendanceRecords(active.id),
+                repository.observeStudySessions(active.id)
+            ) { tt, ev, att, ss -> arrayOf(tt, ev, att, ss) }
+
+            combine(partA, partB) { a, b ->
+                @Suppress("UNCHECKED_CAST")
+                CareerBundle(
+                    periods = a[0] as List<AcademicPeriodEntity>,
+                    subjects = a[1] as List<SubjectEntity>,
+                    grades = a[2] as List<SchoolGradeEntity>,
+                    exams = a[3] as List<UniversityExamEntity>,
+                    partials = a[4] as List<PartialExamEntity>,
+                    timetable = b[0] as List<TimetableSlotEntity>,
+                    events = b[1] as List<AgendaEventEntity>,
+                    attendance = b[2] as List<AttendanceRecordEntity>,
+                    studySessions = b[3] as List<StudySessionEntity>
+                )
+            }
+        }
+    }
+
+    val uiState: StateFlow<ValutaMiUiState> = combine(
+        activeCareerFlow,
+        bundleFlow,
+        syncManager.state
+    ) { (careers, prefs, active), bundle, sync ->
+        ValutaMiUiState(
+            isPrefsLoaded = true,
+            preferences = prefs,
+            careers = careers,
+            activeCareer = active,
+            periods = bundle.periods,
+            subjects = bundle.subjects,
+            schoolGrades = bundle.grades,
+            universityExams = bundle.exams,
+            partialExams = bundle.partials,
+            timetableSlots = bundle.timetable,
+            agendaEvents = bundle.events,
+            attendanceRecords = bundle.attendance,
+            studySessions = bundle.studySessions,
+            syncState = sync
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ValutaMiUiState()
+    )
+
+    fun showMessage(msg: String) {
+        _toastMessage.value = msg
+    }
+
+    fun consumeMessage() {
+        _toastMessage.value = null
+    }
+
+    fun selectCareer(careerId: String) = viewModelScope.launch {
+        repository.prefs.setActiveCareerId(careerId)
+    }
+
+    fun loadDemoData() = viewModelScope.launch {
+        repository.seedDemoData()
+        showMessage("Dati demo caricati! Puoi passare tra Scuola e Università dal selettore in alto.")
+    }
+
+    fun createCareerFromOnboarding(
+        name: String,
+        type: CareerType,
+        yearLabel: String,
+        periodNames: List<String>,
+        subjectTemplates: List<String>
+    ) = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        val careerId = UUID.randomUUID().toString()
+        val career = CareerEntity(
+            id = careerId,
+            name = name.trim().ifBlank { if (type == CareerType.SCUOLA) "Scuola Superiore" else "Corso di Laurea" },
+            type = type,
+            academicYearLabel = yearLabel,
+            isActive = true,
+            updatedAt = now
+        )
+        repository.saveCareer(career, setActive = true)
+
+        val today = LocalDate.now()
+        val baseStart = LocalDate.of(today.year - if (today.monthValue < 9) 1 else 0, 9, 15)
+        var firstPeriodId: String? = null
+        periodNames.forEachIndexed { idx, pName ->
+            val pid = UUID.randomUUID().toString()
+            if (idx == 0) firstPeriodId = pid
+            val months = (9 / periodNames.size.coerceAtLeast(1)).coerceAtLeast(2)
+            repository.savePeriod(
+                AcademicPeriodEntity(
+                    id = pid,
+                    careerId = careerId,
+                    name = pName,
+                    startDateEpochDay = baseStart.plusMonths((idx * months).toLong()).toEpochDay(),
+                    endDateEpochDay = baseStart.plusMonths(((idx + 1) * months).toLong()).toEpochDay(),
+                    sortOrder = idx,
+                    updatedAt = now
+                )
+            )
+        }
+
+        subjectTemplates.forEachIndexed { idx, sName ->
+            repository.saveSubject(
+                SubjectEntity(
+                    id = UUID.randomUUID().toString(),
+                    careerId = careerId,
+                    periodId = firstPeriodId.takeIf { type == CareerType.UNIVERSITA },
+                    name = sName,
+                    shortCode = sName.take(3).uppercase(),
+                    colorHex = SubjectColorPalette[idx % SubjectColorPalette.size],
+                    targetGrade = if (type == CareerType.SCUOLA) 7.5 else 27.0,
+                    cfu = 6,
+                    updatedAt = now
+                )
+            )
+        }
+
+        repository.prefs.setOnboardingCompleted(true)
+        showMessage("Carriera creata! Buono studio con ValutaMi.")
+    }
+
+    fun saveCareer(career: CareerEntity, setActive: Boolean = false) = viewModelScope.launch {
+        repository.saveCareer(career, setActive)
+        showMessage("Carriera salvata.")
+    }
+
+    fun deleteCareer(careerId: String) = viewModelScope.launch {
+        repository.deleteCareer(careerId)
+        val remaining = uiState.value.careers.filter { it.id != careerId }
+        remaining.firstOrNull()?.let { repository.prefs.setActiveCareerId(it.id) }
+        showMessage("Carriera eliminata.")
+    }
+
+    fun updateCareerFormulas(
+        career: CareerEntity,
+        plusMod: Double,
+        minusMod: Double,
+        halfMod: Double,
+        passingGrade: Double,
+        categoryMode: CategoryAverageMode,
+        schoolTier: SchoolYearTier,
+        lodeValue: Double,
+        targetCfu: Int,
+        degreeMultiplier: Double,
+        degreeOffset: Double,
+        thesisPts: Double,
+        bonusPts: Double
+    ) = viewModelScope.launch {
+        repository.saveCareer(
+            career.copy(
+                plusModifier = plusMod,
+                minusModifier = minusMod,
+                halfModifier = halfMod,
+                passingGrade = passingGrade,
+                categoryAverageMode = categoryMode,
+                schoolYearTier = schoolTier,
+                lodeValue = lodeValue,
+                totalTargetCfu = targetCfu,
+                degreeBaseMultiplier = degreeMultiplier,
+                degreeBaseOffset = degreeOffset,
+                estimatedThesisPoints = thesisPts,
+                estimatedBonusPoints = bonusPts
+            )
+        )
+        showMessage("Formule di calcolo aggiornate.")
+    }
+
+    fun savePeriod(period: AcademicPeriodEntity) = viewModelScope.launch {
+        repository.savePeriod(period)
+    }
+
+    fun deletePeriod(periodId: String) = viewModelScope.launch {
+        repository.deletePeriod(periodId)
+    }
+
+    fun saveSubject(subject: SubjectEntity) = viewModelScope.launch {
+        repository.saveSubject(subject)
+        showMessage("Materia salvata.")
+    }
+
+    fun deleteSubject(subjectId: String) = viewModelScope.launch {
+        repository.deleteSubject(subjectId)
+        showMessage("Materia rimossa.")
+    }
+
+    fun saveSchoolGrade(grade: SchoolGradeEntity) = viewModelScope.launch {
+        repository.saveSchoolGrade(grade)
+        showMessage("Voto salvato.")
+    }
+
+    fun deleteSchoolGrade(gradeId: String) = viewModelScope.launch {
+        repository.deleteSchoolGrade(gradeId)
+    }
+
+    fun saveUniversityExam(exam: UniversityExamEntity) = viewModelScope.launch {
+        repository.saveUniversityExam(exam)
+        showMessage("Esame salvato.")
+    }
+
+    fun deleteUniversityExam(examId: String) = viewModelScope.launch {
+        repository.deleteUniversityExam(examId)
+    }
+
+    fun savePartialExam(partial: PartialExamEntity) = viewModelScope.launch {
+        repository.savePartialExam(partial)
+        showMessage("Prova parziale salvata.")
+    }
+
+    fun deletePartialExam(partialId: String) = viewModelScope.launch {
+        repository.deletePartialExam(partialId)
+    }
+
+    fun saveTimetableSlot(slot: TimetableSlotEntity) = viewModelScope.launch {
+        repository.saveTimetableSlot(slot)
+        showMessage("Lezione aggiunta all'orario.")
+    }
+
+    fun deleteTimetableSlot(slotId: String) = viewModelScope.launch {
+        repository.deleteTimetableSlot(slotId)
+    }
+
+    fun saveAgendaEvent(event: AgendaEventEntity) = viewModelScope.launch {
+        repository.saveAgendaEvent(event)
+        showMessage("Evento salvato in agenda.")
+    }
+
+    fun toggleEventCompleted(event: AgendaEventEntity) = viewModelScope.launch {
+        repository.saveAgendaEvent(event.copy(isCompleted = !event.isCompleted))
+    }
+
+    fun deleteAgendaEvent(eventId: String) = viewModelScope.launch {
+        repository.deleteAgendaEvent(eventId)
+    }
+
+    fun convertEventToSchoolGrade(
+        event: AgendaEventEntity,
+        subjectId: String,
+        periodId: String,
+        numericValue: Double,
+        displayLabel: String,
+        category: GradeCategory,
+        weightPercent: Double,
+        countsInAverage: Boolean,
+        notes: String
+    ) = viewModelScope.launch {
+        repository.convertEventToSchoolGrade(
+            event, subjectId, periodId, numericValue, displayLabel, category, weightPercent, countsInAverage, notes
+        )
+        showMessage("Evento convertito in voto!")
+    }
+
+    fun convertEventToUniversityExam(
+        event: AgendaEventEntity,
+        subject: SubjectEntity,
+        periodId: String?,
+        grade: Int?,
+        isLode: Boolean,
+        isIdoneita: Boolean,
+        countsInAverage: Boolean,
+        notes: String
+    ) = viewModelScope.launch {
+        repository.convertEventToUniversityExam(
+            event, subject, periodId, grade, isLode, isIdoneita, countsInAverage, notes
+        )
+        showMessage("Esame verbalizzato dall'agenda!")
+    }
+
+    fun saveAttendance(record: AttendanceRecordEntity) = viewModelScope.launch {
+        repository.saveAttendance(record)
+        showMessage("Registro presenze aggiornato.")
+    }
+
+    fun toggleAttendanceJustified(record: AttendanceRecordEntity) = viewModelScope.launch {
+        repository.saveAttendance(record.copy(isJustified = !record.isJustified))
+    }
+
+    fun deleteAttendance(recordId: String) = viewModelScope.launch {
+        repository.deleteAttendance(recordId)
+    }
+
+    fun saveStudySession(session: StudySessionEntity) = viewModelScope.launch {
+        repository.saveStudySession(session)
+        showMessage("Sessione Pomodoro salvata (+${session.durationMinutes} min)!")
+    }
+
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
+        repository.prefs.setThemeMode(mode)
+    }
+
+    fun setDynamicColor(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setDynamicColorEnabled(enabled)
+    }
+
+    fun setBiometricLock(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setBiometricLockEnabled(enabled)
+    }
+
+    fun setWeekAMonday(epochDay: Long) = viewModelScope.launch {
+        repository.prefs.setWeekAReferenceMonday(epochDay)
+    }
+
+    fun updateNotificationSettings(enabled: Boolean, daysCsv: String, eveningMin: Int, postPrompt: Boolean) =
+        viewModelScope.launch {
+            repository.prefs.updateNotificationSettings(enabled, daysCsv, eveningMin, postPrompt)
+        }
+
+    fun setPomodoroDurations(focusMin: Int, breakMin: Int) = viewModelScope.launch {
+        repository.prefs.setPomodoroDurations(focusMin, breakMin)
+    }
+
+    fun importCsvRows(
+        previews: List<CsvImportRowPreview>,
+        career: CareerEntity,
+        defaultPeriodId: String
+    ) = viewModelScope.launch {
+        val count = repository.applyCsvImport(previews, career, defaultPeriodId, uiState.value.subjects)
+        showMessage("Importati $count elementi dal CSV.")
+    }
+
+    suspend fun buildBackupJson(): String = repository.buildBackupJson()
+
+    fun restoreBackupJson(rawJson: String) = viewModelScope.launch {
+        repository.restoreBackupJson(rawJson)
+            .onSuccess { n -> showMessage("Backup ripristinato ($n carriere).") }
+            .onFailure { err -> showMessage("Errore ripristino JSON: ${err.localizedMessage}") }
+    }
+
+    fun signInGoogle(activity: Activity) = viewModelScope.launch {
+        syncManager.signInWithGoogle(activity)
+            .onSuccess {
+                showMessage("Accesso eseguito! Avvio sincronizzazione…")
+                syncManager.syncNow()
+            }
+            .onFailure { err -> showMessage(err.localizedMessage ?: "Accesso non riuscito") }
+    }
+
+    fun signOutGoogle() {
+        syncManager.signOut()
+        showMessage("Disconnesso dall'account Cloud.")
+    }
+
+    fun triggerSyncNow() = viewModelScope.launch {
+        val res = syncManager.syncNow()
+        showMessage(res.message)
+    }
+
+    class Factory(
+        private val repository: ValutaMiRepository,
+        private val syncManager: FirebaseSyncManager
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return ValutaMiViewModel(repository, syncManager) as T
+        }
+    }
+}

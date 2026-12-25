@@ -1,0 +1,36 @@
+package com.valutami.app
+
+import android.app.Application
+import com.valutami.app.data.ValutaMiRepository
+import com.valutami.app.data.local.UserPreferencesRepository
+import com.valutami.app.data.local.ValutaMiDatabase
+import com.valutami.app.data.sync.FirebaseSyncManager
+import com.valutami.app.system.SmartNotificationScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class ValutaMiApplication : Application() {
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val database by lazy { ValutaMiDatabase.getInstance(this) }
+    val preferencesRepository by lazy { UserPreferencesRepository(this) }
+    val repository by lazy { ValutaMiRepository(this, database.dao(), preferencesRepository) }
+    val syncManager by lazy { FirebaseSyncManager(this, database.dao(), preferencesRepository) }
+
+    override fun onCreate() {
+        super.onCreate()
+        SmartNotificationScheduler.ensureChannels(this)
+        applicationScope.launch {
+            val prefs = preferencesRepository.preferences.first()
+            SmartNotificationScheduler.scheduleDailyDigest(
+                this@ValutaMiApplication,
+                prefs.notificationsEnabled,
+                prefs.eveningDigestMinutes
+            )
+            syncManager.refreshAuthState(prefs.lastCloudSyncMillis)
+        }
+    }
+}

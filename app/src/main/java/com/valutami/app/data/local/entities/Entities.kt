@@ -1,0 +1,326 @@
+package com.valutami.app.data.local.entities
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class CareerType(val labelIt: String) {
+    SCUOLA("Scuola"),
+    UNIVERSITA("Università")
+}
+
+@Serializable
+enum class CategoryAverageMode(val labelIt: String) {
+    UNIFIED_WEIGHTED("Media unica pesata"),
+    MEAN_OF_CATEGORIES("Media delle categorie")
+}
+
+@Serializable
+enum class SchoolYearTier(val labelIt: String) {
+    BIENNIO("Biennio / Medie"),
+    TERZO_ANNO("3° Anno (Triennio)"),
+    QUARTO_ANNO("4° Anno (Triennio)"),
+    QUINTO_ANNO("5° Anno (Maturità)")
+}
+
+@Serializable
+enum class GradeCategory(val labelIt: String, val shortIt: String) {
+    SCRITTO("Scritto", "SCR"),
+    ORALE("Orale", "ORA"),
+    PRATICO("Pratico", "PRA")
+}
+
+@Serializable
+enum class ExamStatus(val labelIt: String) {
+    PIANIFICATO("Pianificato"),
+    IN_CORSO_PARZIALI("Parziali in corso"),
+    SUPERATO("Superato")
+}
+
+@Serializable
+enum class WeekPattern(val labelIt: String, val shortIt: String) {
+    EVERY_WEEK("Ogni settimana", "Tutte"),
+    WEEK_A("Settimana A", "Sett. A"),
+    WEEK_B("Settimana B", "Sett. B")
+}
+
+@Serializable
+enum class AgendaEventType(val labelIt: String, val isGradable: Boolean) {
+    VERIFICA("Verifica", true),
+    INTERROGAZIONE("Interrogazione", true),
+    PRATICO("Prova pratica", true),
+    ESAME("Esame", true),
+    PARZIALE("Parziale / Esonero", true),
+    COMPITO("Compito", false),
+    STUDIO("Sessione studio", false)
+}
+
+@Serializable
+enum class AttendanceType(val labelIt: String) {
+    ASSENZA("Assenza"),
+    RITARDO("Ritardo"),
+    USCITA_ANTICIPATA("Uscita anticipata"),
+    PRESENZA_LEZIONE("Presenza lezione")
+}
+
+@Serializable
+enum class ThemeMode(val labelIt: String) {
+    SYSTEM("Sistema"),
+    LIGHT("Chiaro"),
+    DARK("Scuro")
+}
+
+@Serializable
+enum class SyncEntityType {
+    CAREER,
+    PERIOD,
+    SUBJECT,
+    SCHOOL_GRADE,
+    UNIVERSITY_EXAM,
+    PARTIAL_EXAM,
+    TIMETABLE_SLOT,
+    AGENDA_EVENT,
+    ATTENDANCE,
+    STUDY_SESSION
+}
+
+@Serializable
+@Entity(tableName = "careers")
+data class CareerEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: CareerType,
+    val academicYearLabel: String,
+    val isActive: Boolean = true,
+    // Parametri Scuola
+    val plusModifier: Double = 0.25,
+    val minusModifier: Double = -0.25,
+    val halfModifier: Double = 0.50,
+    val passingGrade: Double = 6.0,
+    val categoryAverageMode: CategoryAverageMode = CategoryAverageMode.UNIFIED_WEIGHTED,
+    val schoolYearTier: SchoolYearTier = SchoolYearTier.QUARTO_ANNO,
+    // Parametri Università
+    val lodeValue: Double = 30.0,
+    val totalTargetCfu: Int = 180,
+    val degreeBaseMultiplier: Double = 110.0 / 30.0,
+    val degreeBaseOffset: Double = 0.0,
+    val estimatedThesisPoints: Double = 4.0,
+    val estimatedBonusPoints: Double = 0.0,
+    // Sync metadata
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "academic_periods",
+    indices = [Index("careerId")]
+)
+data class AcademicPeriodEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val name: String,
+    val startDateEpochDay: Long,
+    val endDateEpochDay: Long,
+    val sortOrder: Int = 0,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "subjects",
+    indices = [Index("careerId"), Index("periodId")]
+)
+data class SubjectEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val periodId: String? = null,
+    val name: String,
+    val shortCode: String,
+    val colorHex: String,
+    val iconName: String = "book",
+    val teacherName: String = "",
+    val teacherEmail: String = "",
+    val defaultRoom: String = "",
+    val targetGrade: Double = 7.0,
+    val cfu: Int = 6,
+    val countsInAverage: Boolean = true,
+    val maxAbsencesCount: Int = 20,
+    val minAttendancePercent: Int = 75,
+    val totalPlannedHours: Double = 48.0,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "school_grades",
+    indices = [Index("careerId"), Index("subjectId"), Index("periodId")]
+)
+data class SchoolGradeEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String,
+    val periodId: String,
+    val numericValue: Double,
+    val displayLabel: String,
+    val category: GradeCategory = GradeCategory.SCRITTO,
+    val weightPercent: Double = 100.0,
+    val countsInAverage: Boolean = true,
+    val dateEpochDay: Long,
+    val topic: String = "",
+    val notes: String = "",
+    val sourceEventId: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "university_exams",
+    indices = [Index("careerId"), Index("subjectId"), Index("periodId")]
+)
+data class UniversityExamEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String,
+    val periodId: String? = null,
+    val status: ExamStatus = ExamStatus.PIANIFICATO,
+    val grade: Int? = null,
+    val isLode: Boolean = false,
+    val isIdoneita: Boolean = false,
+    val cfu: Int = 6,
+    val countsInAverage: Boolean = true,
+    val dateEpochDay: Long? = null,
+    val notes: String = "",
+    val sourceEventId: String? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "partial_exams",
+    indices = [Index("careerId"), Index("examId")]
+)
+data class PartialExamEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val examId: String,
+    val title: String,
+    val score: Double,
+    val weightPercent: Double = 50.0,
+    val dateEpochDay: Long,
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "timetable_slots",
+    indices = [Index("careerId"), Index("subjectId"), Index("periodId")]
+)
+data class TimetableSlotEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String,
+    val periodId: String? = null,
+    val dayOfWeek: Int, // 1 = Lunedì ... 7 = Domenica
+    val startMinuteOfDay: Int,
+    val endMinuteOfDay: Int,
+    val weekPattern: WeekPattern = WeekPattern.EVERY_WEEK,
+    val room: String = "",
+    val building: String = "",
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "agenda_events",
+    indices = [Index("careerId"), Index("subjectId"), Index("dateEpochDay")]
+)
+data class AgendaEventEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String? = null,
+    val type: AgendaEventType,
+    val title: String,
+    val description: String = "",
+    val dateEpochDay: Long,
+    val startMinuteOfDay: Int? = null,
+    val endMinuteOfDay: Int? = null,
+    val isCompleted: Boolean = false,
+    val convertedGradeOrExamId: String? = null,
+    val reminderOffsetsCsv: String = "1440,4320",
+    val androidCalendarEventId: Long? = null,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "attendance_records",
+    indices = [Index("careerId"), Index("subjectId"), Index("dateEpochDay")]
+)
+data class AttendanceRecordEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String? = null,
+    val dateEpochDay: Long,
+    val type: AttendanceType,
+    val hoursOrSlots: Double = 1.0,
+    val isJustified: Boolean = false,
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
+    tableName = "study_sessions",
+    indices = [Index("careerId"), Index("subjectId"), Index("dateEpochDay")]
+)
+data class StudySessionEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String? = null,
+    val linkedEventId: String? = null,
+    val dateEpochDay: Long,
+    val durationMinutes: Int,
+    val pomodoroCyclesCompleted: Int = 1,
+    val notes: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+data class ValutaMiBackupPayload(
+    val schemaVersion: Int = 1,
+    val exportedAtMillis: Long = System.currentTimeMillis(),
+    val careers: List<CareerEntity> = emptyList(),
+    val periods: List<AcademicPeriodEntity> = emptyList(),
+    val subjects: List<SubjectEntity> = emptyList(),
+    val schoolGrades: List<SchoolGradeEntity> = emptyList(),
+    val universityExams: List<UniversityExamEntity> = emptyList(),
+    val partialExams: List<PartialExamEntity> = emptyList(),
+    val timetableSlots: List<TimetableSlotEntity> = emptyList(),
+    val agendaEvents: List<AgendaEventEntity> = emptyList(),
+    val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
+    val studySessions: List<StudySessionEntity> = emptyList()
+)

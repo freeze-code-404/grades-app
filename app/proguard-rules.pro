@@ -1,0 +1,3 @@
+-keepattributes *Annotation*
+-keepclassmembers class com.valutami.app.data.local.entities.** { *; }
+-dontwarn com.google.firebase.**

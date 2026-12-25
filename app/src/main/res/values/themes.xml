@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.ValutaMi" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

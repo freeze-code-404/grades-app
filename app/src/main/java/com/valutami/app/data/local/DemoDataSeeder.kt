@@ -1,0 +1,292 @@
+package com.valutami.app.data.local
+
+import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.AgendaEventType
+import com.valutami.app.data.local.entities.AttendanceRecordEntity
+import com.valutami.app.data.local.entities.AttendanceType
+import com.valutami.app.data.local.entities.CareerEntity
+import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.ExamStatus
+import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.PartialExamEntity
+import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.SchoolYearTier
+import com.valutami.app.data.local.entities.StudySessionEntity
+import com.valutami.app.data.local.entities.SubjectEntity
+import com.valutami.app.data.local.entities.TimetableSlotEntity
+import com.valutami.app.data.local.entities.UniversityExamEntity
+import com.valutami.app.data.local.entities.ValutaMiBackupPayload
+import com.valutami.app.data.local.entities.WeekPattern
+import java.time.LocalDate
+
+object DemoDataSeeder {
+
+    fun buildDemoPayload(today: LocalDate = LocalDate.now()): ValutaMiBackupPayload {
+        val now = System.currentTimeMillis()
+        val schoolCareerId = "demo-career-scuola"
+        val uniCareerId = "demo-career-uni"
+        val academicYear = "${today.year - if (today.monthValue < 9) 1 else 0}/${today.year + if (today.monthValue >= 9) 1 else 0}"
+        val yearStart = LocalDate.of(today.year - if (today.monthValue < 9) 1 else 0, 9, 15)
+
+        val careers = listOf(
+            CareerEntity(
+                id = schoolCareerId,
+                name = "4ª Liceo Scientifico",
+                type = CareerType.SCUOLA,
+                academicYearLabel = academicYear,
+                isActive = true,
+                plusModifier = 0.25,
+                minusModifier = -0.25,
+                halfModifier = 0.50,
+                passingGrade = 6.0,
+                categoryAverageMode = CategoryAverageMode.UNIFIED_WEIGHTED,
+                schoolYearTier = SchoolYearTier.QUARTO_ANNO,
+                updatedAt = now
+            ),
+            CareerEntity(
+                id = uniCareerId,
+                name = "Laurea in Informatica",
+                type = CareerType.UNIVERSITA,
+                academicYearLabel = academicYear,
+                isActive = false,
+                lodeValue = 30.0,
+                totalTargetCfu = 180,
+                degreeBaseMultiplier = 110.0 / 30.0,
+                degreeBaseOffset = 0.0,
+                estimatedThesisPoints = 5.0,
+                estimatedBonusPoints = 1.0,
+                updatedAt = now
+            )
+        )
+
+        val periods = listOf(
+            AcademicPeriodEntity(
+                id = "demo-p-trim",
+                careerId = schoolCareerId,
+                name = "Trimestre",
+                startDateEpochDay = yearStart.toEpochDay(),
+                endDateEpochDay = yearStart.plusMonths(3).plusDays(7).toEpochDay(),
+                sortOrder = 0,
+                updatedAt = now
+            ),
+            AcademicPeriodEntity(
+                id = "demo-p-pent",
+                careerId = schoolCareerId,
+                name = "Pentamestre",
+                startDateEpochDay = yearStart.plusMonths(3).plusDays(8).toEpochDay(),
+                endDateEpochDay = yearStart.plusMonths(9).toEpochDay(),
+                sortOrder = 1,
+                updatedAt = now
+            ),
+            AcademicPeriodEntity(
+                id = "demo-p-sem1",
+                careerId = uniCareerId,
+                name = "1° Semestre",
+                startDateEpochDay = yearStart.toEpochDay(),
+                endDateEpochDay = yearStart.plusMonths(5).toEpochDay(),
+                sortOrder = 0,
+                updatedAt = now
+            ),
+            AcademicPeriodEntity(
+                id = "demo-p-sem2",
+                careerId = uniCareerId,
+                name = "2° Semestre",
+                startDateEpochDay = yearStart.plusMonths(5).plusDays(1).toEpochDay(),
+                endDateEpochDay = yearStart.plusMonths(10).toEpochDay(),
+                sortOrder = 1,
+                updatedAt = now
+            )
+        )
+
+        val schoolSubjects = listOf(
+            SubjectEntity(
+                id = "demo-s-mat", careerId = schoolCareerId, name = "Matematica", shortCode = "MAT",
+                colorHex = "#3949AB", teacherName = "Prof.ssa Bianchi", defaultRoom = "Aula 2B",
+                targetGrade = 8.0, maxAbsencesCount = 18, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-s-ita", careerId = schoolCareerId, name = "Italiano", shortCode = "ITA",
+                colorHex = "#D81B60", teacherName = "Prof. Rossi", defaultRoom = "Aula 2B",
+                targetGrade = 7.5, maxAbsencesCount = 18, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-s-fis", careerId = schoolCareerId, name = "Fisica", shortCode = "FIS",
+                colorHex = "#00897B", teacherName = "Prof. Conti", defaultRoom = "Lab Fisica",
+                targetGrade = 7.5, maxAbsencesCount = 12, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-s-ing", careerId = schoolCareerId, name = "Inglese", shortCode = "ING",
+                colorHex = "#F4511E", teacherName = "Prof.ssa Galli", defaultRoom = "Aula 2B",
+                targetGrade = 8.0, maxAbsencesCount = 12, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-s-sto", careerId = schoolCareerId, name = "Storia", shortCode = "STO",
+                colorHex = "#6D4C41", teacherName = "Prof. Ferrari", defaultRoom = "Aula 2B",
+                targetGrade = 7.0, maxAbsencesCount = 10, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-s-inf", careerId = schoolCareerId, name = "Informatica", shortCode = "INF",
+                colorHex = "#1E88E5", teacherName = "Prof. Moretti", defaultRoom = "Lab 1",
+                targetGrade = 9.0, maxAbsencesCount = 10, updatedAt = now
+            )
+        )
+
+        val uniSubjects = listOf(
+            SubjectEntity(
+                id = "demo-u-alg", careerId = uniCareerId, periodId = "demo-p-sem1",
+                name = "Algoritmi e Strutture Dati", shortCode = "ASD", colorHex = "#3949AB",
+                teacherName = "Prof. Lombardi", defaultRoom = "Aula A1", cfu = 12,
+                targetGrade = 28.0, minAttendancePercent = 75, totalPlannedHours = 96.0, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-u-an1", careerId = uniCareerId, periodId = "demo-p-sem1",
+                name = "Analisi Matematica I", shortCode = "AN1", colorHex = "#00897B",
+                teacherName = "Prof.ssa Esposito", defaultRoom = "Aula Magna", cfu = 9,
+                targetGrade = 27.0, minAttendancePercent = 70, totalPlannedHours = 72.0, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-u-bd", careerId = uniCareerId, periodId = "demo-p-sem2",
+                name = "Basi di Dati", shortCode = "BD", colorHex = "#8E24AA",
+                teacherName = "Prof. Rinaldi", defaultRoom = "Lab 3", cfu = 9,
+                targetGrade = 29.0, minAttendancePercent = 75, totalPlannedHours = 72.0, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-u-so", careerId = uniCareerId, periodId = "demo-p-sem2",
+                name = "Sistemi Operativi", shortCode = "SO", colorHex = "#F4511E",
+                teacherName = "Prof. Greco", defaultRoom = "Aula C2", cfu = 9,
+                targetGrade = 28.0, minAttendancePercent = 75, totalPlannedHours = 72.0, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-u-ing", careerId = uniCareerId, periodId = "demo-p-sem1",
+                name = "Idoneità Inglese B2", shortCode = "B2", colorHex = "#43A047",
+                teacherName = "CLA", defaultRoom = "Centro Linguistico", cfu = 3,
+                countsInAverage = false, targetGrade = 18.0, minAttendancePercent = 70,
+                totalPlannedHours = 30.0, updatedAt = now
+            ),
+            SubjectEntity(
+                id = "demo-u-ret", careerId = uniCareerId, periodId = "demo-p-sem2",
+                name = "Reti di Calcolatori", shortCode = "RET", colorHex = "#039BE5",
+                teacherName = "Prof. Villa", defaultRoom = "Aula B4", cfu = 6,
+                targetGrade = 28.0, minAttendancePercent = 75, totalPlannedHours = 48.0, updatedAt = now
+            )
+        )
+
+        val schoolGrades = listOf(
+            SchoolGradeEntity("demo-g1", schoolCareerId, "demo-s-mat", "demo-p-trim", 7.25, "7+", GradeCategory.SCRITTO, 100.0, true, today.minusDays(28).toEpochDay(), "Funzioni esponenziali", updatedAt = now),
+            SchoolGradeEntity("demo-g2", schoolCareerId, "demo-s-mat", "demo-p-trim", 8.50, "8½", GradeCategory.ORALE, 80.0, true, today.minusDays(14).toEpochDay(), "Logaritmi e disequazioni", updatedAt = now),
+            SchoolGradeEntity("demo-g3", schoolCareerId, "demo-s-ita", "demo-p-trim", 7.00, "7", GradeCategory.SCRITTO, 100.0, true, today.minusDays(24).toEpochDay(), "Tema argomentativo", updatedAt = now),
+            SchoolGradeEntity("demo-g4", schoolCareerId, "demo-s-ita", "demo-p-trim", 7.75, "8-", GradeCategory.ORALE, 100.0, true, today.minusDays(10).toEpochDay(), "Torquato Tasso", updatedAt = now),
+            SchoolGradeEntity("demo-g5", schoolCareerId, "demo-s-fis", "demo-p-trim", 5.75, "6-", GradeCategory.SCRITTO, 100.0, true, today.minusDays(20).toEpochDay(), "Dinamica e attrito", updatedAt = now),
+            SchoolGradeEntity("demo-g6", schoolCareerId, "demo-s-fis", "demo-p-trim", 6.50, "6½", GradeCategory.PRATICO, 50.0, true, today.minusDays(7).toEpochDay(), "Relazione piano inclinato", updatedAt = now),
+            SchoolGradeEntity("demo-g7", schoolCareerId, "demo-s-ing", "demo-p-trim", 8.00, "8", GradeCategory.SCRITTO, 100.0, true, today.minusDays(18).toEpochDay(), "Reading & Use of English", updatedAt = now),
+            SchoolGradeEntity("demo-g8", schoolCareerId, "demo-s-sto", "demo-p-trim", 7.50, "7½", GradeCategory.ORALE, 100.0, true, today.minusDays(12).toEpochDay(), "Rivoluzione industriale", updatedAt = now),
+            SchoolGradeEntity("demo-g9", schoolCareerId, "demo-s-inf", "demo-p-trim", 9.00, "9", GradeCategory.PRATICO, 100.0, true, today.minusDays(9).toEpochDay(), "Algoritmi in Kotlin", updatedAt = now),
+            SchoolGradeEntity("demo-g10", schoolCareerId, "demo-s-inf", "demo-p-trim", 8.75, "9-", GradeCategory.SCRITTO, 100.0, true, today.minusDays(3).toEpochDay(), "Strutture dati", updatedAt = now),
+            SchoolGradeEntity("demo-g11", schoolCareerId, "demo-s-mat", "demo-p-trim", 6.00, "6", GradeCategory.PRATICO, 50.0, false, today.minusDays(5).toEpochDay(), "Esercitazione diagnostica", "Non fa media", updatedAt = now)
+        )
+
+        val uniExams = listOf(
+            UniversityExamEntity("demo-e-alg", uniCareerId, "demo-u-alg", "demo-p-sem1", ExamStatus.SUPERATO, 30, true, false, 12, true, today.minusDays(65).toEpochDay(), "Progetto + orale", updatedAt = now),
+            UniversityExamEntity("demo-e-an1", uniCareerId, "demo-u-an1", "demo-p-sem1", ExamStatus.SUPERATO, 26, false, false, 9, true, today.minusDays(45).toEpochDay(), "Appello invernale", updatedAt = now),
+            UniversityExamEntity("demo-e-ing", uniCareerId, "demo-u-ing", "demo-p-sem1", ExamStatus.SUPERATO, null, false, true, 3, false, today.minusDays(30).toEpochDay(), "Certificazione B2 riconosciuta", updatedAt = now),
+            UniversityExamEntity("demo-e-bd", uniCareerId, "demo-u-bd", "demo-p-sem2", ExamStatus.IN_CORSO_PARZIALI, null, false, false, 9, true, null, "Due esoneri completati", updatedAt = now),
+            UniversityExamEntity("demo-e-so", uniCareerId, "demo-u-so", "demo-p-sem2", ExamStatus.PIANIFICATO, null, false, false, 9, true, today.plusDays(12).toEpochDay(), "1° appello estivo", updatedAt = now)
+        )
+
+        val partialExams = listOf(
+            PartialExamEntity("demo-pe1", uniCareerId, "demo-e-bd", "1° Esonero (SQL & Algebra)", 27.0, 50.0, today.minusDays(22).toEpochDay(), updatedAt = now),
+            PartialExamEntity("demo-pe2", uniCareerId, "demo-e-bd", "2° Esonero (Normalizzazione)", 29.0, 50.0, today.minusDays(6).toEpochDay(), updatedAt = now)
+        )
+
+        val todayDow = today.dayOfWeek.value
+        val nextDow = if (todayDow >= 5) 1 else todayDow + 1
+        val timetable = listOf(
+            TimetableSlotEntity("demo-tt1", schoolCareerId, "demo-s-mat", null, todayDow, 8 * 60 + 15, 9 * 60 + 15, WeekPattern.EVERY_WEEK, "Aula 2B", "Sede Centrale", updatedAt = now),
+            TimetableSlotEntity("demo-tt2", schoolCareerId, "demo-s-ita", null, todayDow, 9 * 60 + 15, 10 * 60 + 15, WeekPattern.EVERY_WEEK, "Aula 2B", "Sede Centrale", updatedAt = now),
+            TimetableSlotEntity("demo-tt3", schoolCareerId, "demo-s-fis", null, todayDow, 10 * 60 + 30, 11 * 60 + 30, WeekPattern.WEEK_A, "Lab Fisica", "Ala Nord", updatedAt = now),
+            TimetableSlotEntity("demo-tt4", schoolCareerId, "demo-s-inf", null, todayDow, 10 * 60 + 30, 11 * 60 + 30, WeekPattern.WEEK_B, "Lab 1", "Ala Est", updatedAt = now),
+            TimetableSlotEntity("demo-tt5", schoolCareerId, "demo-s-ing", null, todayDow, 11 * 60 + 30, 12 * 60 + 30, WeekPattern.EVERY_WEEK, "Aula 2B", "Sede Centrale", updatedAt = now),
+            TimetableSlotEntity("demo-tt6", schoolCareerId, "demo-s-sto", null, nextDow, 8 * 60 + 15, 9 * 60 + 15, WeekPattern.EVERY_WEEK, "Aula 2B", "Sede Centrale", updatedAt = now),
+            TimetableSlotEntity("demo-tt7", schoolCareerId, "demo-s-mat", null, nextDow, 9 * 60 + 15, 10 * 60 + 15, WeekPattern.EVERY_WEEK, "Aula 2B", "Sede Centrale", updatedAt = now),
+            TimetableSlotEntity("demo-tt8", schoolCareerId, "demo-s-inf", null, nextDow, 10 * 60 + 30, 12 * 60 + 30, WeekPattern.EVERY_WEEK, "Lab 1", "Ala Est", updatedAt = now),
+            TimetableSlotEntity("demo-utt1", uniCareerId, "demo-u-bd", "demo-p-sem2", todayDow, 9 * 60, 11 * 60, WeekPattern.EVERY_WEEK, "Lab 3", "Edificio U1", updatedAt = now),
+            TimetableSlotEntity("demo-utt2", uniCareerId, "demo-u-so", "demo-p-sem2", todayDow, 14 * 60, 16 * 60, WeekPattern.EVERY_WEEK, "Aula C2", "Edificio U2", updatedAt = now),
+            TimetableSlotEntity("demo-utt3", uniCareerId, "demo-u-ret", "demo-p-sem2", nextDow, 10 * 60, 12 * 60, WeekPattern.WEEK_A, "Aula B4", "Edificio U1", updatedAt = now)
+        )
+
+        val events = listOf(
+            AgendaEventEntity(
+                id = "demo-ev-past", careerId = schoolCareerId, subjectId = "demo-s-fis",
+                type = AgendaEventType.VERIFICA, title = "Verifica di Cinematica",
+                description = "Moto parabolico e circolare uniforme",
+                dateEpochDay = today.minusDays(1).toEpochDay(), startMinuteOfDay = 10 * 60 + 30,
+                endMinuteOfDay = 11 * 60 + 30, isCompleted = true, updatedAt = now
+            ),
+            AgendaEventEntity(
+                id = "demo-ev-1", careerId = schoolCareerId, subjectId = "demo-s-mat",
+                type = AgendaEventType.VERIFICA, title = "Verifica su Limiti e Derivate",
+                description = "Capitoli 12 e 13 del libro",
+                dateEpochDay = today.plusDays(2).toEpochDay(), startMinuteOfDay = 8 * 60 + 15,
+                endMinuteOfDay = 10 * 60 + 15, updatedAt = now
+            ),
+            AgendaEventEntity(
+                id = "demo-ev-2", careerId = schoolCareerId, subjectId = "demo-s-sto",
+                type = AgendaEventType.INTERROGAZIONE, title = "Interrogazione programmata",
+                description = "Il Risorgimento italiano",
+                dateEpochDay = today.plusDays(4).toEpochDay(), startMinuteOfDay = 8 * 60 + 15,
+                endMinuteOfDay = 9 * 60 + 15, updatedAt = now
+            ),
+            AgendaEventEntity(
+                id = "demo-ev-3", careerId = schoolCareerId, subjectId = "demo-s-ing",
+                type = AgendaEventType.COMPITO, title = "Essay su AI e istruzione",
+                description = "250 parole su Google Classroom",
+                dateEpochDay = today.plusDays(1).toEpochDay(), updatedAt = now
+            ),
+            AgendaEventEntity(
+                id = "demo-uev-1", careerId = uniCareerId, subjectId = "demo-u-bd",
+                type = AgendaEventType.ESAME, title = "Verbalizzazione Basi di Dati",
+                description = "Consegna progetto ER e colloquio",
+                dateEpochDay = today.plusDays(5).toEpochDay(), startMinuteOfDay = 9 * 60 + 30,
+                endMinuteOfDay = 11 * 60 + 30, updatedAt = now
+            ),
+            AgendaEventEntity(
+                id = "demo-uev-2", careerId = uniCareerId, subjectId = "demo-u-so",
+                type = AgendaEventType.ESAME, title = "Appello Sistemi Operativi",
+                description = "Scritto su scheduling e semafori",
+                dateEpochDay = today.plusDays(12).toEpochDay(), startMinuteOfDay = 14 * 60,
+                endMinuteOfDay = 16 * 60, updatedAt = now
+            )
+        )
+
+        val attendance = listOf(
+            AttendanceRecordEntity("demo-att1", schoolCareerId, "demo-s-fis", today.minusDays(15).toEpochDay(), AttendanceType.ASSENZA, 2.0, false, "Visita medica da giustificare", updatedAt = now),
+            AttendanceRecordEntity("demo-att2", schoolCareerId, "demo-s-mat", today.minusDays(8).toEpochDay(), AttendanceType.RITARDO, 0.5, true, "Ritardo treno", updatedAt = now),
+            AttendanceRecordEntity("demo-att3", schoolCareerId, null, today.minusDays(22).toEpochDay(), AttendanceType.ASSENZA, 5.0, true, "Influenza", updatedAt = now),
+            AttendanceRecordEntity("demo-uatt1", uniCareerId, "demo-u-bd", today.minusDays(10).toEpochDay(), AttendanceType.PRESENZA_LEZIONE, 2.0, true, updatedAt = now),
+            AttendanceRecordEntity("demo-uatt2", uniCareerId, "demo-u-bd", today.minusDays(3).toEpochDay(), AttendanceType.PRESENZA_LEZIONE, 2.0, true, updatedAt = now),
+            AttendanceRecordEntity("demo-uatt3", uniCareerId, "demo-u-so", today.minusDays(7).toEpochDay(), AttendanceType.ASSENZA, 2.0, false, "Assenza lezione", updatedAt = now)
+        )
+
+        val studySessions = listOf(
+            StudySessionEntity("demo-ss1", schoolCareerId, "demo-s-mat", "demo-ev-1", today.minusDays(1).toEpochDay(), 50, 2, "Esercizi limiti notevoli", updatedAt = now),
+            StudySessionEntity("demo-ss2", schoolCareerId, "demo-s-fis", null, today.minusDays(3).toEpochDay(), 25, 1, "Ripasso formule attrito", updatedAt = now),
+            StudySessionEntity("demo-ss3", schoolCareerId, "demo-s-inf", null, today.minusDays(2).toEpochDay(), 75, 3, "Ripasso alberi binari", updatedAt = now),
+            StudySessionEntity("demo-uss1", uniCareerId, "demo-u-bd", "demo-uev-1", today.minusDays(1).toEpochDay(), 100, 4, "Query SQL avanzate", updatedAt = now)
+        )
+
+        return ValutaMiBackupPayload(
+            careers = careers,
+            periods = periods,
+            subjects = schoolSubjects + uniSubjects,
+            schoolGrades = schoolGrades,
+            universityExams = uniExams,
+            partialExams = partialExams,
+            timetableSlots = timetable,
+            agendaEvents = events,
+            attendanceRecords = attendance,
+            studySessions = studySessions
+        )
+    }
+}

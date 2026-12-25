@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">ValutaMi</string>
+    <string name="widget_name">ValutaMi • Oggi</string>
+    <string name="widget_description">Media attuale, lezioni di oggi e prossime verifiche o esami.</string>
+    <string name="widget_loading">Caricamento ValutaMi…</string>
+    <string name="notif_channel_events_name">Verifiche ed Esami</string>
+    <string name="notif_channel_events_desc">Preavvisi per verifiche, interrogazioni, esami e prompt per inserire il voto.</string>
+    <string name="notif_channel_digest_name">Riepilogo Serale</string>
+    <string name="notif_channel_digest_desc">Riepilogo quotidiano delle lezioni e scadenze di domani.</string>
+</resources>

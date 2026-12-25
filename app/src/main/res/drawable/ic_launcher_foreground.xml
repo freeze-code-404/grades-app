@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Graduation cap / academic check mark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28L24,42L54,56L84,42Z" />
+    <path
+        android:fillColor="#C5CAE9"
+        android:pathData="M34,49.5V63.5C34,68.5 42.95,73 54,73C65.05,73 74,68.5 74,63.5V49.5L54,59Z" />
+    <path
+        android:fillColor="#4DB6AC"
+        android:pathData="M79,45H82V66H79Z" />
+    <path
+        android:fillColor="#4DB6AC"
+        android:pathData="M80.5,66m-3.5,0a3.5,3.5 0,1 1,7 0a3.5,3.5 0,1 1,-7 0" />
+    <path
+        android:fillColor="#3949AB"
+        android:pathData="M49.5,62L45,57.5L47.1,55.4L49.5,57.8L57.9,49.4L60,51.5Z" />
+</vector>

@@ -1,0 +1,87 @@
+package com.valutami.app.domain.calculator
+
+import com.valutami.app.data.local.entities.CareerEntity
+import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.SchoolYearTier
+import com.valutami.app.data.local.entities.SubjectEntity
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SchoolPerformanceCalculatorTest {
+
+    private val career = CareerEntity(
+        id = "c1",
+        name = "Liceo",
+        type = CareerType.SCUOLA,
+        academicYearLabel = "2026/2027",
+        schoolYearTier = SchoolYearTier.QUINTO_ANNO
+    )
+    private val math = SubjectEntity(
+        id = "s1", careerId = "c1", name = "Matematica", shortCode = "MAT",
+        colorHex = "#3949AB", targetGrade = 8.0
+    )
+
+    @Test
+    fun weightedAverageIgnoresNonCountingGrades() {
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L),
+            SchoolGradeEntity("g2", "c1", "s1", "p1", 8.0, "8", GradeCategory.ORALE, 100.0, true, 2L),
+            SchoolGradeEntity("g3", "c1", "s1", "p1", 2.0, "2", GradeCategory.PRATICO, 100.0, false, 3L)
+        )
+        assertEquals(7.0, SchoolPerformanceCalculator.computeWeightedAverage(grades)!!, 0.001)
+    }
+
+    @Test
+    fun meanOfCategoriesVsUnifiedWeighted() {
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L),
+            SchoolGradeEntity("g2", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 2L),
+            SchoolGradeEntity("g3", "c1", "s1", "p1", 9.0, "9", GradeCategory.ORALE, 100.0, true, 3L)
+        )
+        val unified = SchoolPerformanceCalculator.computeSubjectStats(career, math, grades)
+        assertEquals(7.0, unified.overallAverage!!, 0.001)
+
+        val meanCatCareer = career.copy(categoryAverageMode = CategoryAverageMode.MEAN_OF_CATEGORIES)
+        val byCat = SchoolPerformanceCalculator.computeSubjectStats(meanCatCareer, math, grades)
+        assertEquals(7.5, byCat.overallAverage!!, 0.001)
+    }
+
+    @Test
+    fun calculateRequiredGradeAndWhatIf() {
+        val req = SchoolPerformanceCalculator.calculateRequiredGrade(
+            currentWeightedSum = 14.0, currentTotalWeight = 2.0, targetAverage = 8.0, nextWeightPercent = 100.0
+        )
+        assertEquals(10.0, req.requiredScore, 0.001)
+        assertTrue(req.isAchievableInOneTest)
+
+        val impossible = SchoolPerformanceCalculator.calculateRequiredGrade(
+            currentWeightedSum = 12.0, currentTotalWeight = 2.0, targetAverage = 8.0, nextWeightPercent = 100.0
+        )
+        assertFalse(impossible.isAchievableInOneTest)
+        assertTrue(impossible.suggestedCountToReach >= 2)
+
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L)
+        )
+        val simulated = SchoolPerformanceCalculator.simulateWhatIf(grades, listOf(8.0 to 100.0, 10.0 to 100.0))
+        assertEquals(8.0, simulated!!, 0.001)
+    }
+
+    @Test
+    fun estimateCreditsMatchesMimBands() {
+        assertNull(SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.BIENNIO, 8.5))
+        val fifth = SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.QUINTO_ANNO, 9.2)!!
+        assertEquals(13, fifth.minCredits)
+        assertEquals(15, fifth.maxCredits)
+
+        val fourth = SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.QUARTO_ANNO, 7.5)!!
+        assertEquals(10, fourth.minCredits)
+        assertEquals(11, fourth.maxCredits)
+    }
+}
