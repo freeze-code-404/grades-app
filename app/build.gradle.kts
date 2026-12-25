@@ -27,9 +27,23 @@ android {
         buildConfigField("String", "FIRESTORE_DATABASE_ID", "\"valutami-db\"")
     }
 
+    signingConfigs {
+        val keystorePath = System.getenv("VALUTAMI_KEYSTORE_PATH")
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("VALUTAMI_STORE_PASSWORD").orEmpty()
+                keyAlias = System.getenv("VALUTAMI_KEY_ALIAS").orEmpty()
+                keyPassword = System.getenv("VALUTAMI_KEY_PASSWORD").orEmpty()
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
