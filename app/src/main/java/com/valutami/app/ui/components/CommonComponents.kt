@@ -1,5 +1,9 @@
 package com.valutami.app.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,10 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,7 +36,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +76,8 @@ fun CareerSwitcherChip(
     careers: List<CareerEntity>,
     activeCareer: CareerEntity?,
     onSelectCareer: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddCareer: (() -> Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
@@ -126,6 +137,77 @@ fun CareerSwitcherChip(
                         expanded = false
                         onSelectCareer(career.id)
                     }
+                )
+            }
+            if (onAddCareer != null) {
+                HorizontalDivider()
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Nuovo corso / carriera", fontWeight = FontWeight.SemiBold) },
+                    onClick = {
+                        expanded = false
+                        onAddCareer()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AnimatedCircularGauge(
+    progress: Float,
+    centerLabel: String,
+    subLabel: String = "",
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    sizeDp: Int = 88,
+    strokeDp: Float = 8f,
+    modifier: Modifier = Modifier
+) {
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "circularGauge"
+    )
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.size(sizeDp.dp)
+    ) {
+        Canvas(modifier = Modifier.size(sizeDp.dp)) {
+            val strokePx = strokeDp.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = accentColor,
+                startAngle = -90f,
+                sweepAngle = 360f * animatedProgress,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = centerLabel,
+                style = if (sizeDp >= 80) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            if (subLabel.isNotBlank()) {
+                Text(
+                    text = subLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }

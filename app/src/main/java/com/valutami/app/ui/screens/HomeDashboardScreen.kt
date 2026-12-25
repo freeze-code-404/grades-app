@@ -50,6 +50,7 @@ import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.ui.components.AnimatedCircularGauge
 import com.valutami.app.ui.components.CareerSwitcherChip
 import com.valutami.app.ui.components.EmptyStateCard
 import com.valutami.app.ui.components.SubjectDot
@@ -57,6 +58,7 @@ import com.valutami.app.ui.components.formatAvg
 import com.valutami.app.ui.components.formatDayMonth
 import com.valutami.app.ui.components.formatMinutes
 import com.valutami.app.ui.theme.parseHexColor
+import androidx.compose.animation.animateContentSize
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -147,6 +149,7 @@ fun HomeDashboardScreen(
                         careers = uiState.careers,
                         activeCareer = career,
                         onSelectCareer = { vm.selectCareer(it) },
+                        onAddCareer = { onNavigateTab(4) },
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(Modifier.width(8.dp))
@@ -165,58 +168,68 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Hero KPI card
+            // Hero KPI card with AnimatedCircularGauge
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(24.dp),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateContentSize()
                         .clickable { onNavigateTab(3) }
                 ) {
-                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (career.type == CareerType.SCUOLA && schoolSummary != null) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                                Column {
-                                    Text("Media scolastica generale", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                                    Text(formatAvg(schoolSummary.overallAverage), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AnimatedCircularGauge(
+                                    progress = ((schoolSummary.overallAverage ?: 0.0) / 10.0).toFloat(),
+                                    centerLabel = formatAvg(schoolSummary.overallAverage),
+                                    subLabel = "su 10",
+                                    accentColor = if ((schoolSummary.overallAverage ?: 6.0) >= career.passingGrade) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                                    sizeDp = 96
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                    Text("Media scolastica generale", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         text = if (schoolSummary.insufficientSubjectsCount == 0) "Tutte sufficienti" else "${schoolSummary.insufficientSubjectsCount} insufficienti",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
                                         color = if (schoolSummary.insufficientSubjectsCount == 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
                                     )
+                                    Text("${uiState.subjects.size} materie • ${uiState.agendas.size} agende", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     schoolSummary.creditEstimate?.let {
-                                        Text("Crediti: ${it.minCredits}–${it.maxCredits} pt", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                        Text("Crediti MIM: ${it.minCredits}–${it.maxCredits} pt", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
-                            LinearProgressIndicator(
-                                progress = { ((schoolSummary.overallAverage ?: 0.0) / 10.0).toFloat().coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(8.dp)
-                            )
                         } else if (uniSummary != null) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                                Column {
-                                    Text("Media ponderata CFU", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f))
-                                    Text(formatAvg(uniSummary.weightedAverage), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                }
-                                Column(horizontalAlignment = Alignment.End) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AnimatedCircularGauge(
+                                    progress = (uniSummary.earnedCfu.toFloat() / career.totalTargetCfu.coerceAtLeast(1)),
+                                    centerLabel = formatAvg(uniSummary.weightedAverage),
+                                    subLabel = "media",
+                                    sizeDp = 96
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                    Text("Media ponderata CFU", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = "Base laurea: ${uniSummary.projectedDegreeGrade?.let { String.format(Locale.ITALY, "%.1f/110", it) } ?: "—"}",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        text = "Laurea: ${uniSummary.projectedDegreeGrade?.let { String.format(Locale.ITALY, "%.1f/110", it) } ?: "—"}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    Text("CFU: ${uniSummary.earnedCfu} / ${career.totalTargetCfu}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("CFU: ${uniSummary.earnedCfu} / ${career.totalTargetCfu}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${uiState.subjects.size} corsi • ${uiState.agendas.size} agende", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            LinearProgressIndicator(
-                                progress = { (uniSummary.earnedCfu.toFloat() / career.totalTargetCfu.coerceAtLeast(1)).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(8.dp)
-                            )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { showAddGradeDialog = true }, enabled = uiState.subjects.isNotEmpty()) {
@@ -430,6 +443,7 @@ fun HomeDashboardScreen(
         AddAgendaEventDialog(
             careerId = career.id,
             subjects = uiState.subjects,
+            agendas = uiState.agendas,
             onDismiss = { showAddEventDialog = false },
             onSave = { ev ->
                 vm.saveAgendaEvent(ev)

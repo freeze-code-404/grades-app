@@ -15,9 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -148,7 +148,7 @@ fun OnboardingScreen(
                         leadingIcon = if (careerType == type) {
                             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
-                            { Icon(if (type == CareerType.SCUOLA) Icons.Default.MenuBook else Icons.Default.School, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                            { Icon(if (type == CareerType.SCUOLA) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.School, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         },
                         modifier = Modifier.weight(1f)
                     )

@@ -8,6 +8,7 @@ import com.valutami.app.data.ValutaMiRepository
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -43,6 +44,7 @@ data class ValutaMiUiState(
     val preferences: UserPreferences = UserPreferences(),
     val careers: List<CareerEntity> = emptyList(),
     val activeCareer: CareerEntity? = null,
+    val agendas: List<AgendaBoardEntity> = emptyList(),
     val periods: List<AcademicPeriodEntity> = emptyList(),
     val subjects: List<SubjectEntity> = emptyList(),
     val schoolGrades: List<SchoolGradeEntity> = emptyList(),
@@ -73,6 +75,7 @@ class ValutaMiViewModel(
     }
 
     private data class CareerBundle(
+        val agendas: List<AgendaBoardEntity>,
         val periods: List<AcademicPeriodEntity>,
         val subjects: List<SubjectEntity>,
         val grades: List<SchoolGradeEntity>,
@@ -86,7 +89,7 @@ class ValutaMiViewModel(
 
     private val bundleFlow = activeCareerFlow.flatMapLatest { (_, _, active) ->
         if (active == null) {
-            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
         } else {
             val partA = combine(
                 repository.observePeriods(active.id),
@@ -100,12 +103,14 @@ class ValutaMiViewModel(
                 repository.observeTimetableSlots(active.id),
                 repository.observeAgendaEvents(active.id),
                 repository.observeAttendanceRecords(active.id),
-                repository.observeStudySessions(active.id)
-            ) { tt, ev, att, ss -> arrayOf(tt, ev, att, ss) }
+                repository.observeStudySessions(active.id),
+                repository.observeAgendas(active.id)
+            ) { tt, ev, att, ss, ag -> arrayOf(tt, ev, att, ss, ag) }
 
             combine(partA, partB) { a, b ->
                 @Suppress("UNCHECKED_CAST")
                 CareerBundle(
+                    agendas = b[4] as List<AgendaBoardEntity>,
                     periods = a[0] as List<AcademicPeriodEntity>,
                     subjects = a[1] as List<SubjectEntity>,
                     grades = a[2] as List<SchoolGradeEntity>,
@@ -130,6 +135,7 @@ class ValutaMiViewModel(
             preferences = prefs,
             careers = careers,
             activeCareer = active,
+            agendas = bundle.agendas,
             periods = bundle.periods,
             subjects = bundle.subjects,
             schoolGrades = bundle.grades,
@@ -182,6 +188,26 @@ class ValutaMiViewModel(
             updatedAt = now
         )
         repository.saveCareer(career, setActive = true)
+        repository.saveAgenda(
+            AgendaBoardEntity(
+                id = UUID.randomUUID().toString(),
+                careerId = careerId,
+                name = if (type == CareerType.SCUOLA) "Verifiche & Interrogazioni" else "Appelli & Esami",
+                colorHex = "#3949AB",
+                description = "Prove principali",
+                updatedAt = now
+            )
+        )
+        repository.saveAgenda(
+            AgendaBoardEntity(
+                id = UUID.randomUUID().toString(),
+                careerId = careerId,
+                name = "Compiti & Progetti",
+                colorHex = "#00897B",
+                description = "Consegne e attività",
+                updatedAt = now
+            )
+        )
 
         val today = LocalDate.now()
         val baseStart = LocalDate.of(today.year - if (today.monthValue < 9) 1 else 0, 9, 15)
@@ -267,6 +293,16 @@ class ValutaMiViewModel(
             )
         )
         showMessage("Formule di calcolo aggiornate.")
+    }
+
+    fun saveAgenda(agenda: AgendaBoardEntity) = viewModelScope.launch {
+        repository.saveAgenda(agenda)
+        showMessage("Agenda salvata.")
+    }
+
+    fun deleteAgenda(agendaId: String) = viewModelScope.launch {
+        repository.deleteAgenda(agendaId)
+        showMessage("Agenda eliminata.")
     }
 
     fun savePeriod(period: AcademicPeriodEntity) = viewModelScope.launch {

@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -21,6 +22,9 @@ interface ValutaMiDao {
     // --- Reactive UI flows ---
     @Query("SELECT * FROM careers WHERE isDeleted = 0 ORDER BY isActive DESC, updatedAt DESC")
     fun observeCareers(): Flow<List<CareerEntity>>
+
+    @Query("SELECT * FROM agendas WHERE careerId = :careerId AND isDeleted = 0 ORDER BY name ASC")
+    fun observeAgendas(careerId: String): Flow<List<AgendaBoardEntity>>
 
     @Query("SELECT * FROM academic_periods WHERE careerId = :careerId AND isDeleted = 0 ORDER BY sortOrder ASC, startDateEpochDay ASC")
     fun observePeriods(careerId: String): Flow<List<AcademicPeriodEntity>>
@@ -301,4 +305,29 @@ interface ValutaMiDao {
     @Query("UPDATE agenda_events SET needsSync = 0 WHERE id = :id") suspend fun markAgendaEventSynced(id: String)
     @Query("UPDATE attendance_records SET needsSync = 0 WHERE id = :id") suspend fun markAttendanceSynced(id: String)
     @Query("UPDATE study_sessions SET needsSync = 0 WHERE id = :id") suspend fun markStudySessionSynced(id: String)
+
+    // --- Agenda Boards CRUD & sync ---
+    @Query("SELECT * FROM agendas WHERE isDeleted = 0")
+    suspend fun getAllActiveAgendas(): List<AgendaBoardEntity>
+
+    @Query("SELECT * FROM agendas WHERE id = :id LIMIT 1")
+    suspend fun getAgendaById(id: String): AgendaBoardEntity?
+
+    @Query("SELECT * FROM agendas WHERE needsSync = 1")
+    suspend fun getUnsyncedAgendas(): List<AgendaBoardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgenda(item: AgendaBoardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAgendas(items: List<AgendaBoardEntity>)
+
+    @Query("UPDATE agendas SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteAgenda(id: String, ts: Long)
+
+    @Query("UPDATE agendas SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteAgendasByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE agendas SET needsSync = 0 WHERE id = :id")
+    suspend fun markAgendaSynced(id: String)
 }

@@ -12,6 +12,7 @@ import com.valutami.app.BuildConfig
 import com.valutami.app.data.local.UserPreferencesRepository
 import com.valutami.app.data.local.ValutaMiDao
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -169,6 +170,7 @@ class FirebaseSyncManager(
             // Topological upsert order: careers -> periods -> subjects -> exams -> others
             val order = listOf(
                 SyncEntityType.CAREER,
+                SyncEntityType.AGENDA_BOARD,
                 SyncEntityType.PERIOD,
                 SyncEntityType.SUBJECT,
                 SyncEntityType.UNIVERSITY_EXAM,
@@ -254,6 +256,9 @@ class FirebaseSyncManager(
         dao.getUnsyncedCareers().forEach {
             pushItem(SyncEntityType.CAREER, it.id, json.encodeToString(it.copy(needsSync = false)), it.updatedAt, it.isDeleted) { dao.markCareerSynced(it.id) }
         }
+        dao.getUnsyncedAgendas().forEach {
+            pushItem(SyncEntityType.AGENDA_BOARD, it.id, json.encodeToString(it.copy(needsSync = false)), it.updatedAt, it.isDeleted) { dao.markAgendaSynced(it.id) }
+        }
         dao.getUnsyncedPeriods().forEach {
             pushItem(SyncEntityType.PERIOD, it.id, json.encodeToString(it.copy(needsSync = false)), it.updatedAt, it.isDeleted) { dao.markPeriodSynced(it.id) }
         }
@@ -292,6 +297,14 @@ class FirebaseSyncManager(
                     val local = dao.getCareerById(item.id)
                     if (local == null || remoteTs > local.updatedAt) {
                         dao.upsertCareer(item.copy(needsSync = false))
+                        true
+                    } else false
+                }
+                SyncEntityType.AGENDA_BOARD -> {
+                    val item = json.decodeFromString<AgendaBoardEntity>(payloadJson)
+                    val local = dao.getAgendaById(item.id)
+                    if (local == null || remoteTs > local.updatedAt) {
+                        dao.upsertAgenda(item.copy(needsSync = false))
                         true
                     } else false
                 }

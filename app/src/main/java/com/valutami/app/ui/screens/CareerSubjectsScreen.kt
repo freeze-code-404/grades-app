@@ -1,5 +1,10 @@
 package com.valutami.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -56,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.AttendanceType
@@ -64,12 +71,12 @@ import com.valutami.app.data.local.entities.ExamStatus
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SubjectEntity
-import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.ui.components.AnimatedCircularGauge
 import com.valutami.app.ui.components.EmptyStateCard
 import com.valutami.app.ui.components.GradeBadge
 import com.valutami.app.ui.components.SubjectDot
@@ -94,48 +101,60 @@ fun CareerSubjectsScreen(
     var showAddAttendance by remember { mutableStateOf(false) }
 
     val selectedSubject = uiState.subjects.firstOrNull { it.id == selectedSubjectId }
-    if (selectedSubject != null) {
-        SubjectDetailView(
-            subject = selectedSubject,
-            uiState = uiState,
-            vm = vm,
-            onBack = { selectedSubjectId = null }
-        )
-        return
-    }
-
-    Scaffold(
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { if (sectionMode == 0) showAddSubject = true else showAddAttendance = true }
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Aggiungi")
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = if (career.type == CareerType.SCUOLA) "Materie e Voti" else "Libretto ed Esami",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+    AnimatedContent(
+        targetState = selectedSubject,
+        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
+        label = "subjectMasterDetail"
+    ) { activeSub ->
+        if (activeSub != null) {
+            SubjectDetailView(
+                subject = activeSub,
+                uiState = uiState,
+                vm = vm,
+                onBack = { selectedSubjectId = null }
             )
-
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val labels = listOf(if (career.type == CareerType.SCUOLA) "Materie" else "Esami", "Assenze / Presenze")
-                labels.forEachIndexed { idx, label ->
-                    SegmentedButton(
-                        selected = sectionMode == idx,
-                        onClick = { sectionMode = idx },
-                        shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
-                    ) { Text(label) }
+        } else {
+            Scaffold(
+                floatingActionButton = {
+                    FloatingActionButton(
+                        onClick = { if (sectionMode == 0) showAddSubject = true else showAddAttendance = true }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Aggiungi")
+                    }
                 }
-            }
+            ) { padding ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (career.type == CareerType.SCUOLA) "Materie e Voti" else "Corsi ed Esami",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedButton(onClick = { showAddSubject = true }) {
+                            Text(if (career.type == CareerType.SCUOLA) "+ Materia" else "+ Corso")
+                        }
+                    }
+
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val labels = listOf(if (career.type == CareerType.SCUOLA) "Materie" else "Corsi & Esami", "Assenze / Presenze")
+                        labels.forEachIndexed { idx, label ->
+                            SegmentedButton(
+                                selected = sectionMode == idx,
+                                onClick = { sectionMode = idx },
+                                shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
+                            ) { Text(label) }
+                        }
+                    }
 
             if (sectionMode == 0) {
                 if (uiState.periods.isNotEmpty()) {
@@ -327,6 +346,8 @@ fun CareerSubjectsScreen(
                             }
                         }
                     }
+                        }
+                    }
                 }
             }
         }
@@ -370,11 +391,19 @@ private fun SubjectDetailView(
     var showAddGrade by remember { mutableStateOf(false) }
     var showAddPartial by remember { mutableStateOf(false) }
     var showAddExam by remember { mutableStateOf(false) }
+    var showEditSubject by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var newTopicText by remember { mutableStateOf("") }
 
     val subjectGrades = uiState.schoolGrades.filter { it.subjectId == subject.id }.sortedByDescending { it.dateEpochDay }
     val exam = uiState.universityExams.firstOrNull { it.subjectId == subject.id }
     val partials = if (exam != null) uiState.partialExams.filter { it.examId == exam.id } else emptyList()
+    val syllabusItems = remember(subject.syllabusNotes) {
+        subject.syllabusNotes.lines().filter { it.isNotBlank() }.map { line ->
+            val parts = line.split("|", limit = 2)
+            if (parts.size == 2) (parts[0] == "1") to parts[1] else false to line
+        }
+    }
 
     Scaffold(
         floatingActionButton = {
@@ -398,8 +427,52 @@ private fun SubjectDetailView(
                     SubjectDot(parseHexColor(subject.colorHex), 14)
                     Spacer(Modifier.width(8.dp))
                     Text(subject.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { showEditSubject = true }) {
+                        Icon(Icons.Default.Edit, contentDescription = "Modifica dettagli")
+                    }
                     IconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(Icons.Default.Delete, contentDescription = "Elimina materia")
+                    }
+                }
+            }
+
+            // Interactive Syllabus / Topics Checklist
+            item {
+                Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val doneCnt = syllabusItems.count { it.first }
+                        Text("Programma e argomenti ($doneCnt/${syllabusItems.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        syllabusItems.forEachIndexed { idx, (done, text) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val updated = syllabusItems.toMutableList()
+                                    updated[idx] = !done to text
+                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                }
+                            ) {
+                                Checkbox(checked = done, onCheckedChange = {
+                                    val updated = syllabusItems.toMutableList()
+                                    updated[idx] = it to text
+                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                })
+                                Text(text, textDecoration = if (done) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = newTopicText,
+                                onValueChange = { newTopicText = it },
+                                label = { Text("Nuovo argomento") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(enabled = newTopicText.isNotBlank(), onClick = {
+                                val updated = syllabusItems + (false to newTopicText.trim())
+                                vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                newTopicText = ""
+                            }) { Text("+") }
+                        }
                     }
                 }
             }
@@ -410,8 +483,20 @@ private fun SubjectDetailView(
                     Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Media attuale", style = MaterialTheme.typography.titleMedium)
-                                GradeBadge(formatAvg(stats.overallAverage), isPassing = stats.overallAverage == null || stats.overallAverage >= career.passingGrade)
+                                AnimatedCircularGauge(
+                                    progress = ((stats.overallAverage ?: 0.0) / 10.0).toFloat(),
+                                    centerLabel = formatAvg(stats.overallAverage),
+                                    subLabel = "media",
+                                    accentColor = parseHexColor(subject.colorHex),
+                                    sizeDp = 78,
+                                    strokeDp = 7f
+                                )
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (subject.teacherName.isNotBlank()) Text(subject.teacherName, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                                    val loc = listOf(subject.defaultRoom, subject.building).filter { it.isNotBlank() }.joinToString(" • ")
+                                    if (loc.isNotBlank()) Text(loc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (subject.teacherEmail.isNotBlank()) Text(subject.teacherEmail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Scritto: ${formatAvg(stats.writtenAverage)}", style = MaterialTheme.typography.bodySmall)
@@ -595,6 +680,20 @@ private fun SubjectDetailView(
         )
     }
 
+    if (showEditSubject) {
+        AddSubjectDialog(
+            careerId = career.id,
+            isUniversity = career.type == CareerType.UNIVERSITA,
+            periods = uiState.periods,
+            existing = subject,
+            onDismiss = { showEditSubject = false },
+            onSave = { updated ->
+                vm.saveSubject(updated)
+                showEditSubject = false
+            }
+        )
+    }
+
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
@@ -618,29 +717,43 @@ private fun AddSubjectDialog(
     careerId: String,
     isUniversity: Boolean,
     periods: List<com.valutami.app.data.local.entities.AcademicPeriodEntity>,
+    existing: SubjectEntity? = null,
     onDismiss: () -> Unit,
     onSave: (SubjectEntity) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var teacher by remember { mutableStateOf("") }
-    var room by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf(if (isUniversity) "27" else "7.5") }
-    var cfu by remember { mutableStateOf("6") }
-    var countsInAvg by remember { mutableStateOf(true) }
-    var selectedColor by remember { mutableStateOf(SubjectColorPalette.first()) }
-    var selectedPeriodId by remember { mutableStateOf(periods.firstOrNull()?.id) }
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var teacher by remember { mutableStateOf(existing?.teacherName.orEmpty()) }
+    var teacherEmail by remember { mutableStateOf(existing?.teacherEmail.orEmpty()) }
+    var room by remember { mutableStateOf(existing?.defaultRoom.orEmpty()) }
+    var building by remember { mutableStateOf(existing?.building.orEmpty()) }
+    var target by remember { mutableStateOf(existing?.targetGrade?.toString() ?: if (isUniversity) "27" else "7.5") }
+    var cfu by remember { mutableStateOf((existing?.cfu ?: 6).toString()) }
+    var countsInAvg by remember { mutableStateOf(existing?.countsInAverage ?: true) }
+    var selectedColor by remember { mutableStateOf(existing?.colorHex ?: SubjectColorPalette.first()) }
+    var selectedPeriodId by remember { mutableStateOf(existing?.periodId ?: periods.firstOrNull()?.id) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (isUniversity) "Nuovo Insegnamento" else "Nuova Materia", fontWeight = FontWeight.Bold) },
+        title = {
+            Text(
+                when {
+                    existing != null -> if (isUniversity) "Modifica Corso" else "Modifica Materia"
+                    isUniversity -> "Nuovo Corso / Insegnamento"
+                    else -> "Nuova Materia"
+                },
+                fontWeight = FontWeight.Bold
+            )
+        },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("Docente") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = teacherEmail, onValueChange = { teacherEmail = it }, label = { Text("Email docente (opzionale)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = room, onValueChange = { room = it }, label = { Text("Aula") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("Obiettivo") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = building, onValueChange = { building = it }, label = { Text("Edificio / Ala") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
+                OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("Voto obiettivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 if (isUniversity) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(value = cfu, onValueChange = { cfu = it }, label = { Text("CFU") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -674,15 +787,21 @@ private fun AddSubjectDialog(
         confirmButton = {
             Button(enabled = name.isNotBlank(), onClick = {
                 onSave(
-                    SubjectEntity(
+                    (existing ?: SubjectEntity(
                         id = UUID.randomUUID().toString(),
                         careerId = careerId,
+                        name = name.trim(),
+                        shortCode = name.trim().take(3).uppercase(),
+                        colorHex = selectedColor
+                    )).copy(
                         periodId = selectedPeriodId.takeIf { isUniversity },
                         name = name.trim(),
                         shortCode = name.trim().take(3).uppercase(),
                         colorHex = selectedColor,
                         teacherName = teacher.trim(),
+                        teacherEmail = teacherEmail.trim(),
                         defaultRoom = room.trim(),
+                        building = building.trim(),
                         targetGrade = target.replace(",", ".").toDoubleOrNull() ?: if (isUniversity) 27.0 else 7.0,
                         cfu = cfu.toIntOrNull()?.coerceIn(1, 60) ?: 6,
                         countsInAverage = countsInAvg

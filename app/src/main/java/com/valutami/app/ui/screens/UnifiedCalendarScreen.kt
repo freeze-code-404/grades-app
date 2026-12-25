@@ -83,15 +83,18 @@ fun UnifiedCalendarScreen(
     val career = uiState.activeCareer ?: return
     val context = LocalContext.current
     val subjectMap = remember(uiState.subjects) { uiState.subjects.associateBy { it.id } }
+    val agendaMap = remember(uiState.agendas) { uiState.agendas.associateBy { it.id } }
 
     var viewMode by remember { mutableIntStateOf(0) } // 0 = Agenda, 1 = Mese, 2 = Orario
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var visibleMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDayOfWeek by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
     var filterWeek by remember { mutableStateOf<WeekPattern?>(null) } // null = Mostra tutte
+    var selectedAgendaId by remember { mutableStateOf<String?>(null) }
 
     var showAddEvent by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<AgendaEventEntity?>(null) }
+    var showAddAgenda by remember { mutableStateOf(false) }
     var showAddLesson by remember { mutableStateOf(false) }
     var eventToConvert by remember { mutableStateOf<AgendaEventEntity?>(null) }
 
@@ -101,6 +104,10 @@ fun UnifiedCalendarScreen(
             LocalDate.now()
         )
         Math.floorMod(diff, 2L) == 0L
+    }
+
+    val filteredEvents = remember(uiState.agendaEvents, selectedAgendaId) {
+        uiState.agendaEvents.filter { selectedAgendaId == null || it.agendaId == selectedAgendaId }
     }
 
     Scaffold(
@@ -124,12 +131,38 @@ fun UnifiedCalendarScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Calendario e Orario", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Calendario e Agende", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 IconButton(onClick = {
                     val ics = SystemCalendarBridge.exportEventsToIcs(context, career.name, uiState.agendaEvents, uiState.subjects)
                     FileShareHelper.shareFile(context, ics, "text/calendar", "Esporta calendario .ics")
                 }) {
                     Icon(Icons.Default.IosShare, contentDescription = "Esporta .ics")
+                }
+            }
+
+            // Custom Agendas filter & creation bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = selectedAgendaId == null,
+                    onClick = { selectedAgendaId = null },
+                    label = { Text("Tutte") }
+                )
+                uiState.agendas.forEach { ag ->
+                    FilterChip(
+                        selected = selectedAgendaId == ag.id,
+                        onClick = { selectedAgendaId = ag.id },
+                        leadingIcon = { SubjectDot(parseHexColor(ag.colorHex), 8) },
+                        label = { Text(ag.name) }
+                    )
+                }
+                OutlinedButton(onClick = { showAddAgenda = true }) {
+                    Text("+ Agenda")
                 }
             }
 
@@ -146,7 +179,7 @@ fun UnifiedCalendarScreen(
 
             when (viewMode) {
                 0 -> {
-                    val sortedEvents = uiState.agendaEvents.sortedWith(compareBy({ it.isCompleted }, { it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
+                    val sortedEvents = filteredEvents.sortedWith(compareBy({ it.isCompleted }, { it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
                     if (sortedEvents.isEmpty()) {
                         EmptyStateCard("Agenda vuota", "Tocca + per pianificare verifiche, interrogazioni, esami o compiti.")
                     } else {
@@ -159,7 +192,8 @@ fun UnifiedCalendarScreen(
                                 AgendaEventCard(
                                     event = ev,
                                     subjectName = subjectMap[ev.subjectId]?.name,
-                                    subjectColor = parseHexColor(subjectMap[ev.subjectId]?.colorHex ?: "#3949AB"),
+                                    agendaName = agendaMap[ev.agendaId]?.name,
+                                    subjectColor = parseHexColor(agendaMap[ev.agendaId]?.colorHex ?: subjectMap[ev.subjectId]?.colorHex ?: "#3949AB"),
                                     onToggleDone = { vm.toggleEventCompleted(ev) },
                                     onEdit = { editingEvent = ev },
                                     onConvert = { eventToConvert = ev },
@@ -364,6 +398,8 @@ fun UnifiedCalendarScreen(
         AddAgendaEventDialog(
             careerId = career.id,
             subjects = uiState.subjects,
+            agendas = uiState.agendas,
+            initialAgendaId = selectedAgendaId,
             initialDateEpochDay = selectedDate.toEpochDay(),
             existing = editingEvent,
             onDismiss = { showAddEvent = false; editingEvent = null },
@@ -371,6 +407,18 @@ fun UnifiedCalendarScreen(
                 vm.saveAgendaEvent(ev)
                 showAddEvent = false
                 editingEvent = null
+            }
+        )
+    }
+
+    if (showAddAgenda) {
+        AddAgendaBoardDialog(
+            careerId = career.id,
+            onDismiss = { showAddAgenda = false },
+            onSave = { ag ->
+                vm.saveAgenda(ag)
+                selectedAgendaId = ag.id
+                showAddAgenda = false
             }
         )
     }
@@ -433,14 +481,20 @@ private fun AgendaEventCard(
     event: AgendaEventEntity,
     subjectName: String?,
     subjectColor: androidx.compose.ui.graphics.Color,
+    agendaName: String? = null,
     onToggleDone: () -> Unit,
     onEdit: () -> Unit,
     onConvert: () -> Unit,
     onAddToDeviceCalendar: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val priorityLabel = when (event.priority) {
+        2 -> "Alta"
+        0 -> "Normale"
+        else -> "Media"
+    }
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onEdit)
@@ -458,8 +512,9 @@ private fun AgendaEventCard(
                         textDecoration = if (event.isCompleted) TextDecoration.LineThrough else null
                     )
                     val timePart = event.startMinuteOfDay?.let { " • ${formatMinutes(it)}" }.orEmpty()
+                    val agendaPart = agendaName?.let { " • $it" }.orEmpty()
                     Text(
-                        "${formatDayMonth(event.dateEpochDay)}$timePart • ${event.type.labelIt}" + (subjectName?.let { " • $it" } ?: ""),
+                        "${formatDayMonth(event.dateEpochDay)}$timePart • ${event.type.labelIt} • $priorityLabel$agendaPart" + (subjectName?.let { " • $it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -8,6 +8,7 @@ import com.valutami.app.data.local.DemoDataSeeder
 import com.valutami.app.data.local.UserPreferencesRepository
 import com.valutami.app.data.local.ValutaMiDao
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -30,6 +31,7 @@ class ValutaMiRepository(
     val prefs: UserPreferencesRepository
 ) {
     fun observeCareers(): Flow<List<CareerEntity>> = dao.observeCareers()
+    fun observeAgendas(careerId: String): Flow<List<AgendaBoardEntity>> = dao.observeAgendas(careerId)
     fun observePeriods(careerId: String): Flow<List<AcademicPeriodEntity>> = dao.observePeriods(careerId)
     fun observeSubjects(careerId: String): Flow<List<SubjectEntity>> = dao.observeSubjects(careerId)
     fun observeSchoolGrades(careerId: String): Flow<List<SchoolGradeEntity>> = dao.observeSchoolGrades(careerId)
@@ -56,6 +58,7 @@ class ValutaMiRepository(
     suspend fun deleteCareer(careerId: String) {
         val ts = System.currentTimeMillis()
         dao.softDeleteCareer(careerId, ts)
+        dao.softDeleteAgendasByCareer(careerId, ts)
         dao.softDeletePeriodsByCareer(careerId, ts)
         dao.softDeleteSubjectsByCareer(careerId, ts)
         dao.softDeleteSchoolGradesByCareer(careerId, ts)
@@ -65,6 +68,16 @@ class ValutaMiRepository(
         dao.softDeleteAgendaByCareer(careerId, ts)
         dao.softDeleteAttendanceByCareer(careerId, ts)
         dao.softDeleteStudySessionsByCareer(careerId, ts)
+        notifyChanged()
+    }
+
+    suspend fun saveAgenda(agenda: AgendaBoardEntity) {
+        dao.upsertAgenda(agenda.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        notifyChanged()
+    }
+
+    suspend fun deleteAgenda(agendaId: String) {
+        dao.softDeleteAgenda(agendaId, System.currentTimeMillis())
         notifyChanged()
     }
 
@@ -257,6 +270,7 @@ class ValutaMiRepository(
     suspend fun buildBackupJson(): String {
         val payload = ValutaMiBackupPayload(
             careers = dao.getActiveCareers(),
+            agendas = dao.getAllActiveAgendas(),
             periods = dao.getAllActivePeriods(),
             subjects = dao.getAllActiveSubjects(),
             schoolGrades = dao.getAllActiveSchoolGrades(),
@@ -300,6 +314,7 @@ class ValutaMiRepository(
     private suspend fun applyBackupPayload(payload: ValutaMiBackupPayload) {
         val now = System.currentTimeMillis()
         dao.upsertCareers(payload.careers.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
+        dao.upsertAgendas(payload.agendas.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
         dao.upsertPeriods(payload.periods.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
         dao.upsertSubjects(payload.subjects.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
         dao.upsertSchoolGrades(payload.schoolGrades.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })

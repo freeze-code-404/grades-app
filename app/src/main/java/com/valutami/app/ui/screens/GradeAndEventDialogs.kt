@@ -1,16 +1,18 @@
 package com.valutami.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,15 +31,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.ExamStatus
 import com.valutami.app.data.local.entities.GradeCategory
-import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
@@ -45,6 +48,8 @@ import com.valutami.app.data.local.entities.WeekPattern
 import com.valutami.app.domain.calculator.GradeModifierParser
 import com.valutami.app.ui.components.formatMinutes
 import com.valutami.app.ui.components.italianDayName
+import com.valutami.app.ui.theme.SubjectColorPalette
+import com.valutami.app.ui.theme.parseHexColor
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -312,12 +317,16 @@ fun AddUniversityExamDialog(
 fun AddAgendaEventDialog(
     careerId: String,
     subjects: List<SubjectEntity>,
+    agendas: List<AgendaBoardEntity> = emptyList(),
+    initialAgendaId: String? = null,
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
     existing: AgendaEventEntity? = null,
     onDismiss: () -> Unit,
     onSave: (AgendaEventEntity) -> Unit
 ) {
     var type by remember { mutableStateOf(existing?.type ?: AgendaEventType.VERIFICA) }
+    var agendaId by remember { mutableStateOf(existing?.agendaId ?: initialAgendaId ?: agendas.firstOrNull()?.id) }
+    var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
     var subjectId by remember { mutableStateOf(existing?.subjectId ?: subjects.firstOrNull()?.id) }
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var desc by remember { mutableStateOf(existing?.description.orEmpty()) }
@@ -334,10 +343,24 @@ fun AddAgendaEventDialog(
         title = { Text(if (existing == null) "Nuovo Impegno" else "Modifica Impegno", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (agendas.isNotEmpty()) {
+                    Text("Agenda", style = MaterialTheme.typography.labelMedium)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        agendas.forEach { ag ->
+                            FilterChip(selected = agendaId == ag.id, onClick = { agendaId = ag.id }, label = { Text(ag.name) })
+                        }
+                    }
+                }
                 Text("Tipo", style = MaterialTheme.typography.labelMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     AgendaEventType.entries.forEach { t ->
                         FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
+                    }
+                }
+                Text("Priorità", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Normale", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
+                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
                     }
                 }
                 if (subjects.isNotEmpty()) {
@@ -381,8 +404,10 @@ fun AddAgendaEventDialog(
                             title = title.trim(),
                             dateEpochDay = epoch
                         )).copy(
+                            agendaId = agendaId,
                             subjectId = subjectId,
                             type = type,
+                            priority = priority,
                             title = title.trim(),
                             description = desc.trim(),
                             dateEpochDay = epoch,
@@ -394,6 +419,58 @@ fun AddAgendaEventDialog(
             ) {
                 Text("Salva")
             }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddAgendaBoardDialog(
+    careerId: String,
+    existing: AgendaBoardEntity? = null,
+    onDismiss: () -> Unit,
+    onSave: (AgendaBoardEntity) -> Unit
+) {
+    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
+    var selectedColor by remember { mutableStateOf(existing?.colorHex ?: SubjectColorPalette.first()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Nuova Agenda" else "Modifica Agenda", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome agenda (es. Maturità, Ripasso)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Descrizione (opzionale)") }, modifier = Modifier.fillMaxWidth())
+                Text("Colore identificativo", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SubjectColorPalette.take(8).forEach { hex ->
+                        Box(
+                            modifier = Modifier
+                                .size(if (selectedColor == hex) 30.dp else 24.dp)
+                                .clip(CircleShape)
+                                .background(parseHexColor(hex))
+                                .clickable { selectedColor = hex }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(enabled = name.isNotBlank(), onClick = {
+                onSave(
+                    (existing ?: AgendaBoardEntity(
+                        id = UUID.randomUUID().toString(),
+                        careerId = careerId,
+                        name = name.trim()
+                    )).copy(
+                        name = name.trim(),
+                        description = description.trim(),
+                        colorHex = selectedColor
+                    )
+                )
+            }) { Text(if (existing == null) "Crea" else "Salva") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
     )

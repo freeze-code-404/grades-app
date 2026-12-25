@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -19,6 +20,7 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
 @Database(
     entities = [
         CareerEntity::class,
+        AgendaBoardEntity::class,
         AcademicPeriodEntity::class,
         SubjectEntity::class,
         SchoolGradeEntity::class,
@@ -29,7 +31,7 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
         AttendanceRecordEntity::class,
         StudySessionEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 @TypeConverters(ValutaMiConverters::class)
@@ -46,7 +48,9 @@ abstract class ValutaMiDatabase : RoomDatabase() {
                     context.applicationContext,
                     ValutaMiDatabase::class.java,
                     "valutami_database.db"
-                ).build().also { instance = it }
+                ).fallbackToDestructiveMigration()
+                    .build()
+                    .also { instance = it }
             }
         }
     }

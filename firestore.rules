@@ -56,6 +56,7 @@ service cloud.firestore {
     function isValidEntityType(entityType) {
       return entityType is string && entityType in [
         'CAREER',
+        'AGENDA_BOARD',
         'PERIOD',
         'SUBJECT',
         'SCHOOL_GRADE',

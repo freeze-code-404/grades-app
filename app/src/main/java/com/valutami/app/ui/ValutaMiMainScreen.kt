@@ -1,13 +1,19 @@
 package com.valutami.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -48,7 +54,7 @@ fun ValutaMiMainScreen(
         listOf(
             NavTab("Oggi", Icons.Default.Home),
             NavTab("Calendario", Icons.Default.CalendarMonth),
-            NavTab("Carriera", Icons.Default.MenuBook),
+            NavTab("Carriera", Icons.AutoMirrored.Filled.MenuBook),
             NavTab("Rendimento", Icons.Default.Analytics),
             NavTab("Studio", Icons.Default.Timer)
         )
@@ -84,29 +90,37 @@ fun ValutaMiMainScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (selectedTab) {
-                0 -> HomeDashboardScreen(
-                    uiState = uiState,
-                    vm = vm,
-                    onNavigateTab = { selectedTab = it }
-                )
-                1 -> UnifiedCalendarScreen(
-                    uiState = uiState,
-                    vm = vm
-                )
-                2 -> CareerSubjectsScreen(
-                    uiState = uiState,
-                    vm = vm
-                )
-                3 -> AnalyticsAndSimulatorsScreen(
-                    uiState = uiState,
-                    vm = vm
-                )
-                4 -> StudyAndProfileScreen(
-                    activity = activity,
-                    uiState = uiState,
-                    vm = vm
-                )
+            AnimatedContent(
+                targetState = selectedTab,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 28 }) togetherWith fadeOut(tween(150))
+                },
+                label = "tabTransition"
+            ) { tabIndex ->
+                when (tabIndex) {
+                    0 -> HomeDashboardScreen(
+                        uiState = uiState,
+                        vm = vm,
+                        onNavigateTab = { selectedTab = it }
+                    )
+                    1 -> UnifiedCalendarScreen(
+                        uiState = uiState,
+                        vm = vm
+                    )
+                    2 -> CareerSubjectsScreen(
+                        uiState = uiState,
+                        vm = vm
+                    )
+                    3 -> AnalyticsAndSimulatorsScreen(
+                        uiState = uiState,
+                        vm = vm
+                    )
+                    4 -> StudyAndProfileScreen(
+                        activity = activity,
+                        uiState = uiState,
+                        vm = vm
+                    )
+                }
             }
         }
     }

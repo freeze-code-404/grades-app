@@ -1,6 +1,7 @@
 package com.valutami.app.data.local
 
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
@@ -276,15 +277,43 @@ object DemoDataSeeder {
             StudySessionEntity("demo-uss1", uniCareerId, "demo-u-bd", "demo-uev-1", today.minusDays(1).toEpochDay(), 100, 4, "Query SQL avanzate", updatedAt = now)
         )
 
+        val agendas = listOf(
+            AgendaBoardEntity("demo-ag-s-ver", schoolCareerId, "Verifiche & Interrogazioni", "#3949AB", "Prove scritte, orali e pratiche in classe", now),
+            AgendaBoardEntity("demo-ag-s-comp", schoolCareerId, "Compiti & Progetti", "#00897B", "Consegne ed esercizi", now),
+            AgendaBoardEntity("demo-ag-s-stu", schoolCareerId, "Piano di Studio", "#F4511E", "Ripasso personale", now),
+            AgendaBoardEntity("demo-ag-u-app", uniCareerId, "Appelli & Esami", "#8E24AA", "Sessioni ufficiali ed esoneri", now),
+            AgendaBoardEntity("demo-ag-u-lab", uniCareerId, "Progetti & Lab", "#00897B", "Consegne di laboratorio", now)
+        )
+
+        val linkedEvents = events.map { ev ->
+            val agId = when {
+                ev.careerId == schoolCareerId && ev.type.isGradable -> "demo-ag-s-ver"
+                ev.careerId == schoolCareerId -> "demo-ag-s-comp"
+                ev.type.isGradable -> "demo-ag-u-app"
+                else -> "demo-ag-u-lab"
+            }
+            ev.copy(agendaId = agId, priority = if (ev.type.isGradable) 2 else 1)
+        }
+
+        val enrichedSubjects = (schoolSubjects + uniSubjects).map { s ->
+            when (s.id) {
+                "demo-s-mat" -> s.copy(building = "Sede Centrale", teacherEmail = "bianchi@liceo.edu.it", syllabusNotes = "1|Funzioni esponenziali e logaritmi\n1|Limiti notevoli\n0|Derivate e studio di funzione")
+                "demo-s-fis" -> s.copy(building = "Ala Nord", syllabusNotes = "1|Dinamica e attrito\n1|Moto parabolico\n0|Lavoro ed energia")
+                "demo-u-bd" -> s.copy(building = "Edificio U2", teacherEmail = "rinaldi@uni.it", syllabusNotes = "1|Algebra relazionale\n1|SQL avanzato\n0|Normalizzazione BCNF")
+                else -> s
+            }
+        }
+
         return ValutaMiBackupPayload(
             careers = careers,
+            agendas = agendas,
             periods = periods,
-            subjects = schoolSubjects + uniSubjects,
+            subjects = enrichedSubjects,
             schoolGrades = schoolGrades,
             universityExams = uniExams,
             partialExams = partialExams,
             timetableSlots = timetable,
-            agendaEvents = events,
+            agendaEvents = linkedEvents,
             attendanceRecords = attendance,
             studySessions = studySessions
         )

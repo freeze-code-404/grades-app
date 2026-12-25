@@ -17,6 +17,7 @@ class CsvAndJsonSerializationTest {
         val decoded = JsonBackupManager.deserialize(raw).getOrThrow()
 
         assertEquals(original.careers.size, decoded.careers.size)
+        assertEquals(original.agendas.size, decoded.agendas.size)
         assertEquals(original.subjects.size, decoded.subjects.size)
         assertEquals(original.schoolGrades.size, decoded.schoolGrades.size)
         assertEquals(original.universityExams.size, decoded.universityExams.size)

@@ -75,6 +75,7 @@ enum class ThemeMode(val labelIt: String) {
 @Serializable
 enum class SyncEntityType {
     CAREER,
+    AGENDA_BOARD,
     PERIOD,
     SUBJECT,
     SCHOOL_GRADE,
@@ -147,6 +148,8 @@ data class SubjectEntity(
     val teacherName: String = "",
     val teacherEmail: String = "",
     val defaultRoom: String = "",
+    val building: String = "",
+    val syllabusNotes: String = "",
     val targetGrade: Double = 7.0,
     val cfu: Int = 6,
     val countsInAverage: Boolean = true,
@@ -249,14 +252,32 @@ data class TimetableSlotEntity(
 
 @Serializable
 @Entity(
+    tableName = "agendas",
+    indices = [Index("careerId")]
+)
+data class AgendaBoardEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val name: String,
+    val colorHex: String = "#3949AB",
+    val description: String = "",
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
+@Entity(
     tableName = "agenda_events",
-    indices = [Index("careerId"), Index("subjectId"), Index("dateEpochDay")]
+    indices = [Index("careerId"), Index("subjectId"), Index("agendaId"), Index("dateEpochDay")]
 )
 data class AgendaEventEntity(
     @PrimaryKey val id: String,
     val careerId: String,
+    val agendaId: String? = null,
     val subjectId: String? = null,
     val type: AgendaEventType,
+    val priority: Int = 1, // 0 = Normale, 1 = Media, 2 = Alta
     val title: String,
     val description: String = "",
     val dateEpochDay: Long,
@@ -311,9 +332,10 @@ data class StudySessionEntity(
 
 @Serializable
 data class ValutaMiBackupPayload(
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val careers: List<CareerEntity> = emptyList(),
+    val agendas: List<AgendaBoardEntity> = emptyList(),
     val periods: List<AcademicPeriodEntity> = emptyList(),
     val subjects: List<SubjectEntity> = emptyList(),
     val schoolGrades: List<SchoolGradeEntity> = emptyList(),
