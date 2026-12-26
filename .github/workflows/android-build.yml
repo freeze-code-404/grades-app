@@ -62,13 +62,16 @@ jobs:
           VALUTAMI_KEY_PASSWORD: ${{ secrets.VALUTAMI_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk
+          APK_VER="${GITHUB_REF_NAME:-v2.1.0}"
+          if [[ "$APK_VER" != v* ]]; then APK_VER="v2.1.0"; fi
+          echo "APK_NAME=ValutaMi-${APK_VER}-release.apk" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/ValutaMi-${APK_VER}-release.apk"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ValutaMi-release-apk
-          path: app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk
+          path: app/build/outputs/apk/release/${{ env.APK_NAME }}
           retention-days: 90
 
       - name: Publish GitHub Release APK
@@ -78,13 +81,14 @@ jobs:
           name: ValutaMi ${{ github.ref_name }}
           generate_release_notes: true
           body: |
-            ### ValutaMi ${{ github.ref_name }} — Design B (Ellie Editorial) + Design C (Appscuola Bento)
+            ### ValutaMi ${{ github.ref_name }} — Polish Estetico & Verifica Visiva Roborazzi
             - **Zero perdita dati**: migrazione Room DB sicura e idempotente (`v1 → v2 → v3 → v4`) senza cancellazione dei dati esistenti.
             - **Stessa firma crittografica** degli APK Release precedenti (`SHA-256 11e283e2...`).
-            - **Due design in 1 tap**: *Ellie Editorial (Design B)* predefinito + *Appscuola Bento (Design C)* attivabile in un tocco da `Oggi` o `Studio`.
-            - **ValutaMi Pro (Beta Gratuita)**: selettore in-app di 4 icone Android adattive reali.
-            - **Tutte le 8 nuove funzioni studenti**: Piano di Studio Automatico, Assenze con limite legale 25%, Pagella Ufficiale vs Media, Geofence *"Arrivi a scuola?"*, Brain Dump + Timebox + Replan rapido, Barra Focus Live + Schermo intero + Notifica persistente, Grafico Studio *Previsto vs Effettivo* + Energia, Font *OpenDyslexic*.
+            - **Design B (Ellie Editorial) vs Design C (Appscuola Bento)**: hero finalmente distinti (carta editoriale con evidenziatore Canvas giallo burro vs Bento blu reale con sparkline live smeraldo) e contrasto `AnimatedCircularGauge` corretto.
+            - **Selettore icone ValutaMi Pro**: anteprime reali dei 4 drawable vettoriali adattivi.
+            - **Migliorie UX studenti**: sotto-attività espandibili inline su `Oggi`, lezioni multi-ora continue nell'orario, controllo GPS automatico `ON_RESUME` e tasto `Verifica GPS ora`.
+            - **Qualità verificata**: screenshot testing automatico Jetpack Compose con Roborazzi + Robolectric.
 
-            **Scarica direttamente il file `ValutaMi-v2.0.0-release.apk` qui sotto.**
+            **Scarica direttamente il file `${{ env.APK_NAME }}` qui sotto.**
           files: |
-            app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk
+            app/build/outputs/apk/release/${{ env.APK_NAME }}
