@@ -120,14 +120,11 @@ fun ValutaMiMainScreen(
                             onStop = { vm.stopFocusSession(context) }
                         )
                     }
-                    if (isEditorial) {
-                        HorizontalDivider(color = visuals.cardBorderColor, thickness = 1.dp)
-                    }
+                    HorizontalDivider(color = visuals.cardBorderColor, thickness = 1.dp)
                     NavigationBar(
-                        containerColor = if (isEditorial) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = if (visuals.isDark) 0.0f else 0.98f).let {
-                            if (visuals.isDark) MaterialTheme.colorScheme.surface else Color.White
-                        },
-                        tonalElevation = if (isEditorial) 0.dp else 3.dp
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = if (visuals.isDark) MaterialTheme.colorScheme.surface else Color.White,
+                        tonalElevation = 0.dp
                     ) {
                         tabs.forEachIndexed { index, tab ->
                             val isSelected = selectedTab == index

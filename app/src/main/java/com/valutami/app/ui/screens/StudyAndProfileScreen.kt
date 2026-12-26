@@ -3,6 +3,7 @@ package com.valutami.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,12 +70,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.valutami.app.R
 import com.valutami.app.data.export.CsvImportExportManager
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.export.PdfReportGenerator
@@ -375,11 +380,17 @@ fun StudyAndProfileScreen(
                             pair.forEach { variant ->
                                 val selected = uiState.preferences.selectedAppIcon == variant
                                 val locked = variant.isPro && !isPro
-                                val swatchColors = when (variant) {
-                                    AppIconVariant.CLASSICA -> listOf(Color(0xFF1E1B4B), Color(0xFF4338CA))
-                                    AppIconVariant.EDITORIAL -> listOf(Color(0xFF121316), Color(0xFF4F46E5))
-                                    AppIconVariant.BENTO -> listOf(Color(0xFF1D4ED8), Color(0xFF10B981))
-                                    AppIconVariant.MIDNIGHT -> listOf(Color(0xFF0B0F17), Color(0xFF38BDF8))
+                                val iconBgRes = when (variant) {
+                                    AppIconVariant.CLASSICA -> R.drawable.ic_launcher_background
+                                    AppIconVariant.EDITORIAL -> R.drawable.ic_launcher_editorial_bg
+                                    AppIconVariant.BENTO -> R.drawable.ic_launcher_bento_bg
+                                    AppIconVariant.MIDNIGHT -> R.drawable.ic_launcher_midnight_bg
+                                }
+                                val iconFgRes = when (variant) {
+                                    AppIconVariant.CLASSICA -> R.drawable.ic_launcher_foreground
+                                    AppIconVariant.EDITORIAL -> R.drawable.ic_launcher_editorial_fg
+                                    AppIconVariant.BENTO -> R.drawable.ic_launcher_bento_fg
+                                    AppIconVariant.MIDNIGHT -> R.drawable.ic_launcher_midnight_fg
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
@@ -400,15 +411,22 @@ fun StudyAndProfileScreen(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Brush.linearGradient(swatchColors)),
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .border(0.5.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(11.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                "V",
-                                                color = if (variant == AppIconVariant.EDITORIAL) Color(0xFFFDE68A) else Color.White,
-                                                fontWeight = FontWeight.Bold
+                                            Image(
+                                                painter = painterResource(iconBgRes),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                            Image(
+                                                painter = painterResource(iconFgRes),
+                                                contentDescription = variant.labelIt,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
@@ -431,6 +449,7 @@ fun StudyAndProfileScreen(
         // Geofence: "Arrivi a scuola?" (Appscuola Android-native feature)
         item {
             var schoolNameEdit by remember(uiState.preferences.schoolName) { mutableStateOf(uiState.preferences.schoolName) }
+            val hasUnsavedSchoolName = schoolNameEdit.trim() != uiState.preferences.schoolName.trim()
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -451,6 +470,22 @@ fun StudyAndProfileScreen(
                         onValueChange = { schoolNameEdit = it },
                         label = { Text("Nome scuola / campus") },
                         singleLine = true,
+                        trailingIcon = {
+                            if (hasUnsavedSchoolName && schoolNameEdit.isNotBlank()) {
+                                IconButton(onClick = {
+                                    vm.updateSchoolGeofence(
+                                        uiState.preferences.schoolGeofenceEnabled,
+                                        schoolNameEdit.trim(),
+                                        uiState.preferences.schoolLat,
+                                        uiState.preferences.schoolLng,
+                                        uiState.preferences.schoolRadiusMeters,
+                                        uiState.preferences.autoSilentAtSchool
+                                    )
+                                }) {
+                                    Icon(Icons.Default.Check, contentDescription = "Salva nome scuola", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -460,7 +495,7 @@ fun StudyAndProfileScreen(
                             onCheckedChange = {
                                 vm.updateSchoolGeofence(
                                     uiState.preferences.schoolGeofenceEnabled,
-                                    schoolNameEdit,
+                                    schoolNameEdit.trim(),
                                     uiState.preferences.schoolLat,
                                     uiState.preferences.schoolLng,
                                     uiState.preferences.schoolRadiusMeters,
@@ -476,7 +511,7 @@ fun StudyAndProfileScreen(
                                 onClick = {
                                     vm.updateSchoolGeofence(
                                         uiState.preferences.schoolGeofenceEnabled,
-                                        schoolNameEdit,
+                                        schoolNameEdit.trim(),
                                         uiState.preferences.schoolLat,
                                         uiState.preferences.schoolLng,
                                         r,
@@ -490,12 +525,19 @@ fun StudyAndProfileScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = {
                             vm.updateSchoolGeofence(
-                                true, schoolNameEdit, uiState.preferences.schoolLat, uiState.preferences.schoolLng,
+                                true, schoolNameEdit.trim(), uiState.preferences.schoolLat, uiState.preferences.schoolLng,
                                 uiState.preferences.schoolRadiusMeters, uiState.preferences.autoSilentAtSchool
                             )
                             locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                         }) {
                             Text("Salva GPS", maxLines = 1)
+                        }
+                        if (uiState.preferences.schoolLat != null && uiState.preferences.schoolLng != null) {
+                            OutlinedButton(onClick = {
+                                vm.evaluateOrSimulateSchoolArrival(context, simulateArrival = false)
+                            }) {
+                                Text("Verifica GPS ora", maxLines = 1)
+                            }
                         }
                         if (!SchoolGeofenceManager.hasDndPermission(context)) {
                             OutlinedButton(onClick = { SchoolGeofenceManager.openDndPermissionSettings(context) }) {

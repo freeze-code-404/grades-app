@@ -168,6 +168,8 @@ fun AnimatedCircularGauge(
     subLabel: String = "",
     accentColor: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    centerTextColor: Color = MaterialTheme.colorScheme.onSurface,
+    subTextColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     sizeDp: Int = 88,
     strokeDp: Float = 8f,
     modifier: Modifier = Modifier
@@ -208,13 +210,14 @@ fun AnimatedCircularGauge(
             Text(
                 text = centerLabel,
                 style = if (sizeDp >= 80) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = centerTextColor
             )
             if (subLabel.isNotBlank()) {
                 Text(
                     text = subLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = subTextColor
                 )
             }
         }

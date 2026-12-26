@@ -2,6 +2,7 @@ package com.valutami.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +24,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -337,36 +347,47 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Design B (Ellie Editorial) Date Heading + Butter-Yellow Marker Highlight
+            // Design B (Ellie Editorial) Date Heading + Organic Butter-Yellow Marker Underline
             if (isEditorial) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = formattedDateTitle,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Surface(color = visuals.highlightMarkerColor, shape = RoundedCornerShape(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .drawBehind {
+                                        val markerHeight = size.height * 0.38f
+                                        drawRoundRect(
+                                            color = visuals.highlightMarkerColor,
+                                            topLeft = Offset(0f, size.height - markerHeight),
+                                            size = Size(size.width, markerHeight),
+                                            cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                                        )
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                            ) {
                                 Text(
                                     text = "${plannedMinutesToday / 60}h ${plannedMinutesToday % 60}m pianificate",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = visuals.onHighlightMarkerColor,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    color = visuals.onHighlightMarkerColor
                                 )
                             }
                             Surface(
                                 color = visuals.paperCardColor,
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(6.dp))
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(999.dp))
                             ) {
                                 Text(
-                                    text = "${dailyEnergy.badgeLabel} • ${timeboxTodos.size} oggi • ${brainDumpTodos.size} brain dump",
+                                    text = "${dailyEnergy.badgeLabel} • ${timeboxTodos.size} oggi • ${brainDumpTodos.size} dump",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -413,67 +434,134 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // Hero KPI Card
+            // Hero KPI Card — genuinely distinct between Design B (Editorial Paper) and Design C (Vivid Bento + Sparkline)
             item {
-                Box(
-                    modifier = Modifier
+                val recentTrendValues = remember(uiState.schoolGrades, uiState.universityExams, career.type) {
+                    if (career.type == CareerType.SCUOLA) {
+                        uiState.schoolGrades.sortedBy { it.dateEpochDay }.takeLast(8).map { it.numericValue.toFloat() }
+                    } else {
+                        uiState.universityExams.filter { it.grade != null }.sortedBy { it.dateEpochDay ?: 0L }.takeLast(8).mapNotNull { it.grade?.toFloat() }
+                    }
+                }
+                val heroBgModifier = if (isEditorial) {
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(22.dp))
+                } else {
+                    Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(24.dp))
                         .background(visuals.heroBrush)
+                }
+                val heroPrimaryText = if (isEditorial) MaterialTheme.colorScheme.onSurface else Color.White
+                val heroMutedText = if (isEditorial) MaterialTheme.colorScheme.onSurfaceVariant else visuals.heroMutedColor
+                val heroGaugeAccent = if (isEditorial) MaterialTheme.colorScheme.primary else Color(0xFF34D399)
+                val heroGaugeTrack = if (isEditorial) visuals.cardBorderColor else Color.White.copy(alpha = 0.22f)
+                val heroPillBg = if (isEditorial) visuals.paperCardColor else Color.White.copy(alpha = 0.16f)
+                val heroPillBorder = if (isEditorial) visuals.cardBorderColor else Color.Transparent
+
+                Box(
+                    modifier = heroBgModifier
                         .pressScale(0.985f)
                         .clickable { onNavigateTab(3) }
                         .animateContentSize()
-                        .padding(20.dp)
+                        .padding(18.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (career.type == CareerType.SCUOLA && schoolSummary != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AnimatedCircularGauge(
                                     progress = ((schoolSummary.overallAverage ?: 0.0) / 10.0).toFloat(),
                                     centerLabel = formatAvg(schoolSummary.overallAverage),
                                     subLabel = "su 10",
-                                    accentColor = Color.White,
-                                    trackColor = Color.White.copy(alpha = 0.22f),
-                                    sizeDp = 96,
+                                    accentColor = heroGaugeAccent,
+                                    trackColor = heroGaugeTrack,
+                                    centerTextColor = heroPrimaryText,
+                                    subTextColor = heroMutedText,
+                                    sizeDp = 92,
                                     strokeDp = 8f
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
                                     Text(
-                                        "MEDIA SCOLASTICA",
+                                        if (isEditorial) "ANDAMENTO • MEDIA" else "PROGRESSIONE",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = visuals.heroMutedColor,
+                                        color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = if (schoolSummary.insufficientSubjectsCount == 0) "Percorso solido" else "${schoolSummary.insufficientSubjectsCount} da recuperare",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = visuals.onHeroColor
+                                        color = heroPrimaryText
                                     )
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
+                                        Surface(
+                                            color = heroPillBg,
+                                            shape = RoundedCornerShape(999.dp),
+                                            modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
+                                        ) {
                                             Text(
                                                 "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount} obiettivi ✓",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color.White,
+                                                color = heroPrimaryText,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                         schoolSummary.creditEstimate?.let {
-                                            Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
+                                            Surface(
+                                                color = heroPillBg,
+                                                shape = RoundedCornerShape(999.dp),
+                                                modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
+                                            ) {
                                                 Text(
                                                     "Crediti ${it.minCredits}–${it.maxCredits}",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White,
+                                                    color = heroPrimaryText,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
+                                        }
+                                    }
+                                    if (!isEditorial && recentTrendValues.size >= 2) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Canvas(modifier = Modifier.weight(1f).height(26.dp)) {
+                                                val minV = (recentTrendValues.minOrNull() ?: 4f) - 0.5f
+                                                val maxV = (recentTrendValues.maxOrNull() ?: 10f) + 0.5f
+                                                val range = (maxV - minV).coerceAtLeast(1f)
+                                                val stepX = size.width / (recentTrendValues.size - 1).coerceAtLeast(1)
+                                                val path = Path()
+                                                recentTrendValues.forEachIndexed { i, v ->
+                                                    val x = i * stepX
+                                                    val y = size.height - ((v - minV) / range) * size.height
+                                                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                                                }
+                                                drawPath(
+                                                    path = path,
+                                                    color = Color(0xFF34D399),
+                                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                                                )
+                                                val lastX = (recentTrendValues.size - 1) * stepX
+                                                val lastY = size.height - ((recentTrendValues.last() - minV) / range) * size.height
+                                                drawCircle(color = Color.White, radius = 4.dp.toPx(), center = Offset(lastX, lastY))
+                                                drawCircle(color = Color(0xFF10B981), radius = 2.5.dp.toPx(), center = Offset(lastX, lastY))
+                                            }
+                                            Text(
+                                                "ultimi ${recentTrendValues.size}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.78f)
+                                            )
                                         }
                                     }
                                 }
@@ -481,48 +569,58 @@ fun HomeDashboardScreen(
                         } else if (uniSummary != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AnimatedCircularGauge(
                                     progress = (uniSummary.earnedCfu.toFloat() / career.totalTargetCfu.coerceAtLeast(1)),
                                     centerLabel = formatAvg(uniSummary.weightedAverage),
                                     subLabel = "media",
-                                    accentColor = Color.White,
-                                    trackColor = Color.White.copy(alpha = 0.22f),
-                                    sizeDp = 96,
+                                    accentColor = heroGaugeAccent,
+                                    trackColor = heroGaugeTrack,
+                                    centerTextColor = heroPrimaryText,
+                                    subTextColor = heroMutedText,
+                                    sizeDp = 92,
                                     strokeDp = 8f
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
                                     Text(
                                         "MEDIA PONDERATA CFU",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = visuals.heroMutedColor,
+                                        color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
                                         text = "Laurea ${uniSummary.projectedDegreeGrade?.let { String.format(Locale.ITALY, "%.1f/110", it) } ?: "—"}",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = visuals.onHeroColor
+                                        color = heroPrimaryText
                                     )
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
+                                        Surface(
+                                            color = heroPillBg,
+                                            shape = RoundedCornerShape(999.dp),
+                                            modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
+                                        ) {
                                             Text(
                                                 "${uniSummary.earnedCfu}/${career.totalTargetCfu} CFU",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
-                                                color = Color.White,
+                                                color = heroPrimaryText,
                                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                             )
                                         }
                                         if (uniSummary.lodeCount > 0) {
-                                            Surface(color = Color.White.copy(alpha = 0.18f), shape = RoundedCornerShape(999.dp)) {
+                                            Surface(
+                                                color = heroPillBg,
+                                                shape = RoundedCornerShape(999.dp),
+                                                modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
+                                            ) {
                                                 Text(
                                                     "${uniSummary.lodeCount} lodi",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White,
+                                                    color = heroPrimaryText,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                 )
                                             }
@@ -532,39 +630,63 @@ fun HomeDashboardScreen(
                             }
                         }
 
-                        FlowRow(
+                        if (isEditorial) {
+                            HorizontalDivider(color = visuals.cardBorderColor)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Button(
                                 onClick = { showAddGradeDialog = true },
                                 enabled = uiState.subjects.isNotEmpty(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = MaterialTheme.colorScheme.primary
-                                )
+                                modifier = Modifier.weight(1.15f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                colors = if (isEditorial) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = visuals.inkPillColor,
+                                        contentColor = visuals.onInkPillColor
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = visuals.bentoBlueColor
+                                    )
+                                }
                             ) {
-                                Icon(Icons.Default.Grade, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (career.type == CareerType.SCUOLA) "Nuovo voto" else "Registra esame", maxLines = 1)
+                                Icon(Icons.Default.Grade, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(if (career.type == CareerType.SCUOLA) "Voto" else "Esame", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { showAddEventDialog = true },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                                modifier = Modifier.weight(1.15f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = heroPrimaryText),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isEditorial) visuals.cardBorderColor else Color.White.copy(alpha = 0.55f)
+                                )
                             ) {
-                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Impegno", maxLines = 1)
+                                Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Impegno", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(
                                 onClick = { showStudyPlanDialog = true },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = heroPrimaryText),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.dp,
+                                    if (isEditorial) visuals.cardBorderColor else Color.White.copy(alpha = 0.55f)
+                                )
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Piano Studio", maxLines = 1)
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Piano", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -764,12 +886,39 @@ fun HomeDashboardScreen(
                                         }
                                         MonoDurationPill(todo.estimatedMinutes)
                                     }
+                                val subtasks = remember(todo.subtasksText) {
+                                    StudyAnalyticsCalculator.parseSubtasks(todo.subtasksText)
+                                }
+                                var subtasksExpanded by remember(todo.id) { mutableStateOf(false) }
                                     Row(
                                         modifier = Modifier.fillMaxWidth().padding(start = 34.dp),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         EnergyBadge(todo.energyLevel)
+                                        if (subtasks.isNotEmpty()) {
+                                            val doneCount = subtasks.count { it.first }
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (doneCount == subtasks.size) visuals.successContainer else visuals.paperCardColor,
+                                                modifier = Modifier
+                                                    .border(
+                                                        1.dp,
+                                                        if (doneCount == subtasks.size) visuals.successColor.copy(alpha = 0.45f) else visuals.cardBorderColor,
+                                                        RoundedCornerShape(999.dp)
+                                                    )
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable { subtasksExpanded = !subtasksExpanded }
+                                            ) {
+                                                Text(
+                                                    text = "✓ $doneCount/${subtasks.size}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (doneCount == subtasks.size) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
                                         Spacer(Modifier.weight(1f))
                                         if (!todo.isCompleted) {
                                             Surface(
@@ -822,6 +971,45 @@ fun HomeDashboardScreen(
                                             modifier = Modifier.size(26.dp)
                                         ) {
                                             Icon(Icons.Default.Delete, contentDescription = "Elimina", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    if (subtasksExpanded && subtasks.isNotEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 34.dp, top = 4.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(visuals.paperCardColor)
+                                                .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(10.dp))
+                                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            subtasks.forEachIndexed { sIdx, (isDone, title) ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable { vm.toggleTodoSubtask(todo, sIdx) }
+                                                        .padding(vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                        contentDescription = null,
+                                                        tint = if (isDone) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Text(
+                                                        text = title,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                                                        color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

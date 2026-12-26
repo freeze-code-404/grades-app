@@ -48,6 +48,27 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            androidx.compose.runtime.DisposableEffect(
+                lifecycleOwner,
+                uiState.preferences.schoolGeofenceEnabled,
+                uiState.preferences.schoolLat,
+                uiState.preferences.schoolLng
+            ) {
+                val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
+                        uiState.preferences.schoolGeofenceEnabled &&
+                        uiState.preferences.schoolLat != null &&
+                        uiState.preferences.schoolLng != null &&
+                        com.valutami.app.system.SchoolGeofenceManager.hasLocationPermission(this@MainActivity)
+                    ) {
+                        vm.evaluateOrSimulateSchoolArrival(this@MainActivity, simulateArrival = false)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
             ValutaMiTheme(
                 themeMode = uiState.preferences.themeMode,
                 dynamicColor = uiState.preferences.dynamicColorEnabled,

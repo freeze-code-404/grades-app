@@ -818,7 +818,7 @@ private fun WeeklyTimetableGrid(
             }
             hours.forEach { hour ->
                 Row(
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
@@ -834,52 +834,78 @@ private fun WeeklyTimetableGrid(
                             it.dayOfWeek == d && it.startMinuteOfDay / 60 <= hour && it.endMinuteOfDay > hour * 60
                         }
                         if (slot != null) {
+                            val isFirstHour = slot.startMinuteOfDay / 60 == hour
+                            val isLastHour = (slot.endMinuteOfDay - 1) / 60 == hour
+                            val blockShape = RoundedCornerShape(
+                                topStart = if (isFirstHour) 8.dp else 2.dp,
+                                topEnd = if (isFirstHour) 8.dp else 2.dp,
+                                bottomStart = if (isLastHour) 8.dp else 2.dp,
+                                bottomEnd = if (isLastHour) 8.dp else 2.dp
+                            )
                             val sub = subjectMap[slot.subjectId]
                             val baseColor = parseHexColor(sub?.colorHex ?: "#3344A8")
-                            val bg = if (isEditorial) baseColor.copy(alpha = if (visuals.isDark) 0.30f else 0.16f) else baseColor
+                            val bg = if (isEditorial) baseColor.copy(alpha = if (visuals.isDark) 0.30f else 0.14f) else baseColor
                             val fg = if (isEditorial) { if (visuals.isDark) Color.White else baseColor } else Color.White
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .height(if (isLastHour) 44.dp else 48.dp)
+                                    .clip(blockShape)
                                     .background(bg)
                                     .border(
                                         width = if (isEditorial) 1.dp else 0.dp,
-                                        color = if (isEditorial) baseColor.copy(alpha = 0.45f) else Color.Transparent,
-                                        shape = RoundedCornerShape(8.dp)
+                                        color = if (isEditorial) baseColor.copy(alpha = 0.42f) else Color.Transparent,
+                                        shape = blockShape
                                     )
                                     .clickable { onSlotClick(slot) }
-                                    .padding(horizontal = 3.dp, vertical = 3.dp),
+                                    .padding(horizontal = 3.dp, vertical = 2.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = sub?.shortCode ?: sub?.name?.take(4) ?: "Lez",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = fg,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Clip
-                                    )
-                                    if (slot.room.isNotBlank()) {
+                                if (isFirstHour) {
+                                    val durationHours = ((slot.endMinuteOfDay - slot.startMinuteOfDay) / 60f)
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            text = slot.room.take(6),
-                                            fontSize = 8.sp,
-                                            color = fg.copy(alpha = 0.85f),
+                                            text = sub?.shortCode ?: sub?.name?.take(4) ?: "Lez",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fg,
                                             maxLines = 1,
                                             overflow = TextOverflow.Clip
                                         )
+                                        val subText = buildString {
+                                            if (slot.room.isNotBlank()) append(slot.room.take(6))
+                                            if (durationHours >= 1.5f) {
+                                                if (isNotEmpty()) append("•")
+                                                append("${durationHours.toInt()}h")
+                                            }
+                                        }
+                                        if (subText.isNotBlank()) {
+                                            Text(
+                                                text = subText,
+                                                fontSize = 8.sp,
+                                                color = fg.copy(alpha = 0.85f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Clip
+                                            )
+                                        }
                                     }
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(2.dp)
+                                            .height(16.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(fg.copy(alpha = 0.35f))
+                                    )
                                 }
                             }
                         } else {
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .height(44.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
                             )
                         }
                     }
