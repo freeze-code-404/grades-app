@@ -77,4 +77,16 @@ class UniversityPerformanceCalculatorTest {
         val needed = UniversityPerformanceCalculator.requiredAverageForTargetGpa(28.0, 18, 18, 29.0)!!
         assertEquals(30.0, needed, 0.001)
     }
+
+    @Test
+    fun evaluatePartialAndGpaTargetsReportReachedProperly() {
+        val partials = listOf(PartialExamEntity("p1", "u1", "e1", "1° Esonero", 29.0, 50.0, 1L))
+        val pEval = UniversityPerformanceCalculator.evaluatePartialTarget(partials, 27.0)
+        assertEquals(true, pEval.isTargetReached)
+        assertEquals(true, pEval.message.contains("Obiettivo raggiunto"))
+
+        val gEval = UniversityPerformanceCalculator.evaluateGpaTarget(28.5, 60, 120, 28.0)
+        assertEquals(true, gEval.isTargetReached)
+        assertEquals(true, gEval.message.contains("Obiettivo raggiunto"))
+    }
 }

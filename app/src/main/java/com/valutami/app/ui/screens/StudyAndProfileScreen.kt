@@ -2,9 +2,16 @@ package com.valutami.app.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,14 +19,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -34,6 +45,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,8 +59,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import com.valutami.app.data.export.CsvImportExportManager
@@ -57,6 +73,8 @@ import com.valutami.app.data.export.PdfReportGenerator
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.FontPreset
+import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.SchoolYearTier
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.ThemeMode
@@ -64,12 +82,16 @@ import com.valutami.app.system.FileShareHelper
 import com.valutami.app.system.SmartNotificationScheduler
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.ui.components.pressScale
+import com.valutami.app.ui.theme.LocalValutaMiVisuals
+import com.valutami.app.ui.theme.gradientPreviewColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StudyAndProfileScreen(
     activity: FragmentActivity,
@@ -77,6 +99,7 @@ fun StudyAndProfileScreen(
     vm: ValutaMiViewModel
 ) {
     val career = uiState.activeCareer ?: return
+    val visuals = LocalValutaMiVisuals.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -115,6 +138,7 @@ fun StudyAndProfileScreen(
     }
 
     var showNewCareerDialog by remember { mutableStateOf(false) }
+    var showEditCareerDialog by remember { mutableStateOf(false) }
     var showFormulasDialog by remember { mutableStateOf(false) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
 
@@ -148,64 +172,275 @@ fun StudyAndProfileScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Text("Studio, Sync e Profilo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Studio, Estetica e Profilo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        // Pomodoro card
+        // Pomodoro card with hero gradient
         item {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isBreakPhase) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
-                ),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(visuals.heroBrush)
+                    .padding(18.dp)
             ) {
-                Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (isBreakPhase) "Pausa rigenerante" else "Timer Pomodoro Studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (isBreakPhase) "PAUSA RIGENERANTE" else "TIMER POMODORO STUDIO",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = visuals.heroMutedColor
+                    )
                     Text(
                         String.format(Locale.ITALY, "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60),
                         style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
                     )
                     val total = (if (isBreakPhase) breakSecondsTotal else focusSecondsTotal).coerceAtLeast(1)
                     LinearProgressIndicator(
                         progress = { ((total - remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.25f),
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
                     )
                     if (uiState.subjects.isNotEmpty()) {
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             uiState.subjects.forEach { s ->
-                                FilterChip(selected = selectedSubjectId == s.id, onClick = { selectedSubjectId = s.id }, label = { Text(s.name) })
+                                FilterChip(selected = selectedSubjectId == s.id, onClick = { selectedSubjectId = s.id }, label = { Text(s.shortCode, maxLines = 1) })
                             }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { isRunning = !isRunning }) {
+                        Button(
+                            onClick = { isRunning = !isRunning },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary)
+                        ) {
                             Icon(if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
                             Text(if (isRunning) "Pausa" else "Avvia")
                         }
-                        OutlinedButton(onClick = {
-                            isRunning = false
-                            remainingSeconds = if (isBreakPhase) breakSecondsTotal else focusSecondsTotal
-                        }) {
+                        OutlinedButton(
+                            onClick = {
+                                isRunning = false
+                                remainingSeconds = if (isBreakPhase) breakSecondsTotal else focusSecondsTotal
+                            },
+                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                        ) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(Modifier.width(4.dp))
                             Text("Reset")
                         }
                     }
-                    Text("Totale studiato: ${totalStudiedMinutes / 60}h ${totalStudiedMinutes % 60}m", style = MaterialTheme.typography.bodySmall)
+                    Text("Totale studiato: ${totalStudiedMinutes / 60}h ${totalStudiedMinutes % 60}m", style = MaterialTheme.typography.bodySmall, color = visuals.heroMutedColor)
                     if (minutesBySubject.isNotEmpty()) {
                         Text(
                             minutesBySubject.entries.take(3).joinToString(" • ") { (sid, mins) ->
                                 "${subjectMap[sid]?.shortCode ?: "Gen"}: ${mins}m"
                             },
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
+                            color = visuals.heroMutedColor
                         )
+                    }
+                }
+            }
+        }
+
+        // Gradient Themes & Typography Card (NEW in v1.5)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Estetica, Gradienti e Font", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Tema luminosità", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = uiState.preferences.themeMode == mode,
+                                onClick = { vm.setThemeMode(mode) },
+                                label = { Text(mode.labelIt) }
+                            )
+                        }
+                    }
+
+                    Text("Gradienti di colore predefinite", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GradientPreset.entries.chunked(2).forEach { pair ->
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { preset ->
+                                    val selected = !uiState.preferences.dynamicColorEnabled && uiState.preferences.gradientPreset == preset
+                                    val borderCol by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primary else visuals.cardBorderColor,
+                                        label = "gradBorder"
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (selected) 0.7f else 0.35f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .border(if (selected) 2.dp else 1.dp, borderCol, RoundedCornerShape(14.dp))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .pressScale(0.97f)
+                                            .clickable { vm.setGradientPreset(preset) }
+                                    ) {
+                                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(Brush.linearGradient(gradientPreviewColors(preset, visuals.isDark)))
+                                            ) {
+                                                if (selected) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .padding(4.dp)
+                                                            .size(18.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.White),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(12.dp))
+                                                    }
+                                                }
+                                            }
+                                            Text(preset.labelIt, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(preset.subtitleIt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text("Stile tipografico (numeri tabulari)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FontPreset.entries.forEach { fp ->
+                            val selected = uiState.preferences.fontPreset == fp
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { vm.setFontPreset(fp) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(fp.labelIt, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                        Text(fp.subtitleIt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Effetti animati obiettivi e bei voti", modifier = Modifier.weight(1f))
+                        Switch(checked = uiState.preferences.celebrationsEnabled, onCheckedChange = { vm.setCelebrationsEnabled(it) })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Colori dinamici Material You (sovrascrive gradiente)", modifier = Modifier.weight(1f))
+                        Switch(checked = uiState.preferences.dynamicColorEnabled, onCheckedChange = { vm.setDynamicColor(it) })
+                    }
+                }
+            }
+        }
+
+        // Careers & Formulas card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Carriere e Formule di calcolo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Attiva: ${career.name} (${career.type.labelIt}) • Obiettivo media ${String.format(Locale.ITALY, "%.1f", career.targetAverage)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { showNewCareerDialog = true }) { Text("+ Nuova carriera") }
+                        OutlinedButton(onClick = { showEditCareerDialog = true }) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Modifica")
+                        }
+                        OutlinedButton(onClick = { showFormulasDialog = true }) { Text("Formule") }
+                    }
+                }
+            }
+        }
+
+        // Export / Import / Backup card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Report PDF, Importazione e Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Il nuovo PDF v1.5 include grafici vettoriali, confronto obiettivi e previsioni.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                val file = PdfReportGenerator.generateCareerReportPdf(
+                                    context, career, uiState.periods, uiState.subjects,
+                                    uiState.schoolGrades, uiState.universityExams, uiState.attendanceRecords
+                                )
+                                FileShareHelper.shareFile(context, file, "application/pdf", "Esporta report PDF v1.5")
+                            }
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Report PDF con grafici")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val csv = if (career.type == CareerType.SCUOLA) {
+                                    CsvImportExportManager.exportSchoolGradesToCsv(uiState.subjects, uiState.periods, uiState.schoolGrades)
+                                } else {
+                                    CsvImportExportManager.exportUniversityExamsToCsv(uiState.subjects, uiState.universityExams)
+                                }
+                                val file = FileShareHelper.writeExportFile(context, "ValutaMi_${career.type.name.lowercase()}.csv", csv)
+                                FileShareHelper.shareFile(context, file, "text/csv", "Esporta CSV")
+                            }
+                        ) { Text("Esporta CSV") }
+                        OutlinedButton(onClick = { csvImportLauncher.launch("*/*") }) {
+                            Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Importa CSV")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val json = vm.buildBackupJson()
+                                    val file = FileShareHelper.writeExportFile(context, "ValutaMi_Backup_v1.5_${LocalDate.now()}.json", json)
+                                    FileShareHelper.shareFile(context, file, "application/json", "Salva backup JSON")
+                                }
+                            }
+                        ) { Text("Backup JSON") }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { jsonRestoreLauncher.launch("*/*") }) { Text("Ripristina backup JSON") }
+                        TextButton(onClick = { vm.loadDemoData() }) { Text("Carica dati demo") }
                     }
                 }
             }
@@ -213,7 +448,11 @@ fun StudyAndProfileScreen(
 
         // Cloud Sync card
         item {
-            Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Cloud, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -236,101 +475,17 @@ fun StudyAndProfileScreen(
             }
         }
 
-        // Careers & Formulas card
+        // Notifications & Security card
         item {
-            Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Carriere e Formule di calcolo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Carriera attiva: ${career.name} (${career.type.labelIt})", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { showNewCareerDialog = true }) { Text("+ Nuova carriera") }
-                        OutlinedButton(onClick = { showFormulasDialog = true }) { Text("Formule") }
-                    }
-                }
-            }
-        }
-
-        // Export / Import / Backup card
-        item {
-            Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Esportazione, Importazione e Backup", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Button(
-                            onClick = {
-                                val file = PdfReportGenerator.generateCareerReportPdf(
-                                    context, career, uiState.periods, uiState.subjects,
-                                    uiState.schoolGrades, uiState.universityExams, uiState.attendanceRecords
-                                )
-                                FileShareHelper.shareFile(context, file, "application/pdf", "Esporta report PDF")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Download, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("PDF")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val csv = if (career.type == CareerType.SCUOLA) {
-                                    CsvImportExportManager.exportSchoolGradesToCsv(uiState.subjects, uiState.periods, uiState.schoolGrades)
-                                } else {
-                                    CsvImportExportManager.exportUniversityExamsToCsv(uiState.subjects, uiState.universityExams)
-                                }
-                                val file = FileShareHelper.writeExportFile(context, "ValutaMi_${career.type.name.lowercase()}.csv", csv)
-                                FileShareHelper.shareFile(context, file, "text/csv", "Esporta CSV")
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Esporta CSV") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = { csvImportLauncher.launch("*/*") },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Default.Upload, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Importa CSV")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    val json = vm.buildBackupJson()
-                                    val file = FileShareHelper.writeExportFile(context, "ValutaMi_Backup_${LocalDate.now()}.json", json)
-                                    FileShareHelper.shareFile(context, file, "application/json", "Salva backup JSON")
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        ) { Text("Backup JSON") }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { jsonRestoreLauncher.launch("*/*") }) { Text("Ripristina backup JSON") }
-                        TextButton(onClick = { vm.loadDemoData() }) { Text("Carica dati demo") }
-                    }
-                }
-            }
-        }
-
-        // Settings card (Theme, Notifications, Biometric Lock)
-        item {
-            Card(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Preferenze App", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ThemeMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = uiState.preferences.themeMode == mode,
-                                onClick = { vm.setThemeMode(mode) },
-                                label = { Text(mode.labelIt) }
-                            )
-                        }
-                    }
+                    Text("Notifiche e Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Colori dinamici Material You")
-                        Switch(checked = uiState.preferences.dynamicColorEnabled, onCheckedChange = { vm.setDynamicColor(it) })
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Notifiche intelligenti e riepilogo serale")
+                        Text("Notifiche intelligenti e riepilogo serale", modifier = Modifier.weight(1f))
                         Switch(
                             checked = uiState.preferences.notificationsEnabled,
                             onCheckedChange = { enabled ->
@@ -343,9 +498,10 @@ fun StudyAndProfileScreen(
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("Blocco privacy biometrico (impronta/volto)")
+                        Text("Blocco privacy biometrico (impronta/volto)", modifier = Modifier.weight(1f))
                         Switch(checked = uiState.preferences.biometricLockEnabled, onCheckedChange = { vm.setBiometricLock(it) })
                     }
+                    Text("ValutaMi v1.5.0 • Tutti i dati salvati in locale in sicurezza", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -380,6 +536,33 @@ fun StudyAndProfileScreen(
                 }) { Text("Crea") }
             },
             dismissButton = { TextButton(onClick = { showNewCareerDialog = false }) { Text("Annulla") } }
+        )
+    }
+
+    if (showEditCareerDialog) {
+        var name by remember(career.id) { mutableStateOf(career.name) }
+        var year by remember(career.id) { mutableStateOf(career.academicYearLabel) }
+        var targetAvg by remember(career.id) { mutableStateOf(String.format(Locale.US, "%.1f", career.targetAverage)) }
+        AlertDialog(
+            onDismissRequest = { showEditCareerDialog = false },
+            title = { Text("Modifica Carriera") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome percorso") }, singleLine = true)
+                    OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Anno scolastico/accademico") }, singleLine = true)
+                    OutlinedTextField(value = targetAvg, onValueChange = { targetAvg = it }, label = { Text("Obiettivo media generale") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(enabled = name.isNotBlank(), onClick = {
+                    val parsedTarget = targetAvg.replace(",", ".").toDoubleOrNull()?.let {
+                        if (career.type == CareerType.SCUOLA) it.coerceIn(1.0, 10.0) else it.coerceIn(18.0, 30.0)
+                    } ?: career.targetAverage
+                    vm.saveCareer(career.copy(name = name.trim(), academicYearLabel = year.trim(), targetAverage = parsedTarget))
+                    showEditCareerDialog = false
+                }) { Text("Salva") }
+            },
+            dismissButton = { TextButton(onClick = { showEditCareerDialog = false }) { Text("Annulla") } }
         )
     }
 

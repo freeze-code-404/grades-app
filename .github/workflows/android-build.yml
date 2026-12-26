@@ -3,9 +3,13 @@ name: Android Build & Test
 on:
   push:
     branches: [ main ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -42,12 +46,43 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
-      - name: Build Release APK
-        run: ./gradlew assembleRelease --stacktrace
+      - name: Prepare Release Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.VALUTAMI_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "${{ runner.temp }}/valutami-release.jks"
+            echo "VALUTAMI_KEYSTORE_PATH=${{ runner.temp }}/valutami-release.jks" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Signed Release APK
+        env:
+          VALUTAMI_STORE_PASSWORD: ${{ secrets.VALUTAMI_STORE_PASSWORD }}
+          VALUTAMI_KEY_ALIAS: ${{ secrets.VALUTAMI_KEY_ALIAS }}
+          VALUTAMI_KEY_PASSWORD: ${{ secrets.VALUTAMI_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ValutaMi-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
-          retention-days: 30
+          path: app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk
+          retention-days: 90
+
+      - name: Publish GitHub Release APK
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ValutaMi ${{ github.ref_name }}
+          generate_release_notes: true
+          body: |
+            ### ValutaMi ${{ github.ref_name }} — Aggiornamento Android (Zero Perdita Dati)
+            - Migrazione Room DB sicura e idempotente (`v1 → v2 → v3`), senza cancellazione dei dati esistenti.
+            - **Stessa firma crittografica** dell'APK Release `v1.0.0` (SHA-256 `11e283e2d3a9f70ec38356e807f028963ddd8a2bbd2aad951ef90023794c1175`).
+            - Se in precedenza avevi installato lo zip di debug CI, esegui prima **Studio → Backup JSON** e poi ripristinalo dopo l'installazione.
+
+            **Scarica direttamente il file `ValutaMi-v1.5.0-release.apk` qui sotto.**
+          files: |
+            app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk

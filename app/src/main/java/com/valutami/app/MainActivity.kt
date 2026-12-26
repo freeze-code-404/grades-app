@@ -50,7 +50,9 @@ class MainActivity : FragmentActivity() {
 
             ValutaMiTheme(
                 themeMode = uiState.preferences.themeMode,
-                dynamicColor = uiState.preferences.dynamicColorEnabled
+                dynamicColor = uiState.preferences.dynamicColorEnabled,
+                gradientPreset = uiState.preferences.gradientPreset,
+                fontPreset = uiState.preferences.fontPreset
             ) {
                 when {
                     !uiState.isPrefsLoaded -> Unit

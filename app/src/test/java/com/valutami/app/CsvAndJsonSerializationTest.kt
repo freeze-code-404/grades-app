@@ -61,4 +61,51 @@ class CsvAndJsonSerializationTest {
         assertTrue(preview[1].isIdoneita)
         assertEquals(27.0, preview[2].parsedValue!!, 0.001)
     }
+
+    @Test
+    fun legacyBackupV1WithoutTodosOrAgendasDeserializesSafely() {
+        val legacyJson = """
+            {
+              "schemaVersion": 1,
+              "careers": [{"id":"c1","name":"Liceo Vecchio","type":"SCUOLA","academicYearLabel":"2025/2026"}],
+              "subjects": [{"id":"s1","careerId":"c1","name":"Matematica","shortCode":"MAT","colorHex":"#3949AB","targetGrade":7.5}],
+              "schoolGrades": [{"id":"g1","careerId":"c1","subjectId":"s1","periodId":"p1","numericValue":8.0,"displayLabel":"8","dateEpochDay":20000}]
+            }
+        """.trimIndent()
+        val decoded = JsonBackupManager.deserialize(legacyJson).getOrThrow()
+        assertEquals(1, decoded.careers.size)
+        assertEquals("Liceo Vecchio", decoded.careers.first().name)
+        assertEquals(1, decoded.schoolGrades.size)
+        assertEquals(0, decoded.todos.size)
+        assertEquals(0, decoded.agendas.size)
+    }
+
+    @Test
+    fun pdfReportAnalyticsBuilderPreparesChartsAndForecasts() {
+        val payload = DemoDataSeeder.buildDemoPayload()
+        val schoolCareer = payload.careers.first { it.type == CareerType.SCUOLA }
+        val schoolModel = PdfReportAnalyticsBuilder.build(
+            career = schoolCareer,
+            subjects = payload.subjects.filter { it.careerId == schoolCareer.id },
+            schoolGrades = payload.schoolGrades.filter { it.careerId == schoolCareer.id },
+            universityExams = emptyList(),
+            attendance = payload.attendanceRecords.filter { it.careerId == schoolCareer.id }
+        )
+        assertTrue(schoolModel.isSchool)
+        assertTrue(schoolModel.trendPoints.isNotEmpty())
+        assertTrue(schoolModel.subjectBars.isNotEmpty())
+        assertTrue(schoolModel.creditRangeText != null)
+
+        val uniCareer = payload.careers.first { it.type == CareerType.UNIVERSITA }
+        val uniModel = PdfReportAnalyticsBuilder.build(
+            career = uniCareer,
+            subjects = payload.subjects.filter { it.careerId == uniCareer.id },
+            schoolGrades = emptyList(),
+            universityExams = payload.universityExams.filter { it.careerId == uniCareer.id },
+            attendance = emptyList()
+        )
+        assertFalse(uniModel.isSchool)
+        assertEquals(4, uniModel.uniScenarios.size)
+        assertTrue(uniModel.projectedDegree110 != null)
+    }
 }

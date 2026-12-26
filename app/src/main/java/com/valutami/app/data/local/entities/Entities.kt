@@ -73,6 +73,23 @@ enum class ThemeMode(val labelIt: String) {
 }
 
 @Serializable
+enum class GradientPreset(val labelIt: String, val subtitleIt: String) {
+    INDACO_ACCADEMICO("Indaco Accademico", "Zaffiro intenso e ardesia"),
+    AURORA_SMERALDO("Aurora Smeraldo", "Verde smeraldo e acqua marina"),
+    TRAMONTO_AMBRA("Tramonto Ambra", "Corallo caldo e ambra dorata"),
+    OCEANO_ARTICO("Oceano Artico", "Blu profondo e ghiaccio nordico"),
+    FORESTA_SALVIA("Bosco & Salvia", "Verde botanico e carta naturale"),
+    BORDEAUX_IMPERIALE("Bordeaux Imperiale", "Granato accademico e rosa antico")
+}
+
+@Serializable
+enum class FontPreset(val labelIt: String, val subtitleIt: String) {
+    MODERNO_GEOMETRICO("Plus Jakarta Sans", "Moderno, arioso e super leggibile"),
+    EDITORIALE_CLASSICO("Editoriale Accademico", "Titoli con grazie ed eleganza classica"),
+    COMPATTO_TECNICO("Tecnico & Tabulare", "Compatto con numeri monospazio")
+}
+
+@Serializable
 enum class SyncEntityType {
     CAREER,
     AGENDA_BOARD,
@@ -84,7 +101,8 @@ enum class SyncEntityType {
     TIMETABLE_SLOT,
     AGENDA_EVENT,
     ATTENDANCE,
-    STUDY_SESSION
+    STUDY_SESSION,
+    STUDENT_TODO
 }
 
 @Serializable
@@ -95,6 +113,7 @@ data class CareerEntity(
     val type: CareerType,
     val academicYearLabel: String,
     val isActive: Boolean = true,
+    val targetAverage: Double = 7.5,
     // Parametri Scuola
     val plusModifier: Double = 0.25,
     val minusModifier: Double = -0.25,
@@ -331,8 +350,28 @@ data class StudySessionEntity(
 )
 
 @Serializable
+@Entity(
+    tableName = "student_todos",
+    indices = [Index("careerId"), Index("subjectId"), Index("isCompleted")]
+)
+data class StudentTodoEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val subjectId: String? = null,
+    val title: String,
+    val notes: String = "",
+    val dueDateEpochDay: Long? = null,
+    val priority: Int = 1, // 0 = Normale, 1 = Media, 2 = Alta
+    val isPinned: Boolean = false,
+    val isCompleted: Boolean = false,
+    val updatedAt: Long = System.currentTimeMillis(),
+    val isDeleted: Boolean = false,
+    val needsSync: Boolean = true
+)
+
+@Serializable
 data class ValutaMiBackupPayload(
-    val schemaVersion: Int = 2,
+    val schemaVersion: Int = 3,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val careers: List<CareerEntity> = emptyList(),
     val agendas: List<AgendaBoardEntity> = emptyList(),
@@ -344,5 +383,6 @@ data class ValutaMiBackupPayload(
     val timetableSlots: List<TimetableSlotEntity> = emptyList(),
     val agendaEvents: List<AgendaEventEntity> = emptyList(),
     val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
-    val studySessions: List<StudySessionEntity> = emptyList()
+    val studySessions: List<StudySessionEntity> = emptyList(),
+    val todos: List<StudentTodoEntity> = emptyList()
 )

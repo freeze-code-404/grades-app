@@ -14,6 +14,7 @@ import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SchoolYearTier
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
@@ -38,6 +39,7 @@ object DemoDataSeeder {
                 type = CareerType.SCUOLA,
                 academicYearLabel = academicYear,
                 isActive = true,
+                targetAverage = 7.5,
                 plusModifier = 0.25,
                 minusModifier = -0.25,
                 halfModifier = 0.50,
@@ -52,6 +54,7 @@ object DemoDataSeeder {
                 type = CareerType.UNIVERSITA,
                 academicYearLabel = academicYear,
                 isActive = false,
+                targetAverage = 28.0,
                 lodeValue = 30.0,
                 totalTargetCfu = 180,
                 degreeBaseMultiplier = 110.0 / 30.0,
@@ -304,7 +307,71 @@ object DemoDataSeeder {
             }
         }
 
+        val todos = listOf(
+            StudentTodoEntity(
+                id = "demo-todo-1",
+                careerId = schoolCareerId,
+                subjectId = "demo-s-mat",
+                title = "Ripassare teoremi sui limiti notevoli",
+                notes = "Pag. 214 es. 12-18 + scheda Classroom",
+                dueDateEpochDay = today.plusDays(1).toEpochDay(),
+                priority = 2,
+                isPinned = true,
+                isCompleted = false,
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-todo-2",
+                careerId = schoolCareerId,
+                subjectId = "demo-s-fis",
+                title = "Giustificare assenza del lab fisica",
+                notes = "Chiedere firma a casa",
+                dueDateEpochDay = today.plusDays(2).toEpochDay(),
+                priority = 1,
+                isPinned = false,
+                isCompleted = false,
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-todo-3",
+                careerId = schoolCareerId,
+                subjectId = "demo-s-ing",
+                title = "Rileggere essay su AI prima della consegna",
+                notes = "Controllare 250 parole esatte",
+                dueDateEpochDay = today.toEpochDay(),
+                priority = 1,
+                isPinned = false,
+                isCompleted = true,
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-utodo-1",
+                careerId = uniCareerId,
+                subjectId = "demo-u-bd",
+                title = "Completare schema ER e normalizzazione BCNF",
+                notes = "Esportare PDF per il colloquio",
+                dueDateEpochDay = today.plusDays(3).toEpochDay(),
+                priority = 2,
+                isPinned = true,
+                isCompleted = false,
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-utodo-2",
+                careerId = uniCareerId,
+                subjectId = "demo-u-so",
+                title = "Esercizi su semafori e deadlock",
+                notes = "Tracce appello 2025",
+                dueDateEpochDay = today.plusDays(6).toEpochDay(),
+                priority = 1,
+                isPinned = false,
+                isCompleted = false,
+                updatedAt = now
+            )
+        )
+
         return ValutaMiBackupPayload(
+            schemaVersion = 3,
             careers = careers,
             agendas = agendas,
             periods = periods,
@@ -315,7 +382,8 @@ object DemoDataSeeder {
             timetableSlots = timetable,
             agendaEvents = linkedEvents,
             attendanceRecords = attendance,
-            studySessions = studySessions
+            studySessions = studySessions,
+            todos = todos
         )
     }
 }

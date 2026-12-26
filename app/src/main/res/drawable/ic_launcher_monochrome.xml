@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Clean single-color silhouette for Android 13-16 Themed Icons -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.2"
+        android:strokeLineJoin="round"
+        android:pathData="M34,29 L70,29 C74.4,29 78,32.6 78,37 L78,70 C78,74.4 74.4,78 70,78 L34,78 C29.6,78 26,74.4 26,70 L26,37 C26,32.6 29.6,29 34,29 Z" />
+
+    <!-- Schedule pills -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.5,43 L42.5,43 C44.1,43 45.5,44.4 45.5,46 C45.5,47.6 44.1,49 42.5,49 L34.5,49 C32.9,49 31.5,47.6 31.5,46 C31.5,44.4 32.9,43 34.5,43 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M34.5,53 L40.5,53 C42.1,53 43.5,54.4 43.5,56 C43.5,57.6 42.1,59 40.5,59 L34.5,59 C32.9,59 31.5,57.6 31.5,56 C31.5,54.4 32.9,53 34.5,53 Z" />
+
+    <!-- Rising V checkmark -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="6.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M43,57 L54,68 L74.5,40.5" />
+
+    <!-- 4-point spark star -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M78,24 L79.8,29.2 L85,31 L79.8,32.8 L78,38 L76.2,32.8 L71,31 L76.2,29.2 Z" />
+</vector>

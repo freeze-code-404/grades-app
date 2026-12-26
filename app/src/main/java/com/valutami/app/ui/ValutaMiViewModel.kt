@@ -14,10 +14,14 @@ import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.ExamStatus
+import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SchoolYearTier
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.ThemeMode
@@ -25,6 +29,9 @@ import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.sync.CloudSyncState
 import com.valutami.app.data.sync.FirebaseSyncManager
+import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
+import com.valutami.app.ui.components.CelebrationEvent
+import com.valutami.app.ui.components.CelebrationKind
 import com.valutami.app.ui.theme.SubjectColorPalette
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +44,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 
 data class ValutaMiUiState(
@@ -54,6 +62,7 @@ data class ValutaMiUiState(
     val agendaEvents: List<AgendaEventEntity> = emptyList(),
     val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
     val studySessions: List<StudySessionEntity> = emptyList(),
+    val todos: List<StudentTodoEntity> = emptyList(),
     val syncState: CloudSyncState = CloudSyncState()
 )
 
@@ -65,6 +74,9 @@ class ValutaMiViewModel(
 
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
+    val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
     private val activeCareerFlow = combine(
         repository.observeCareers(),
@@ -84,12 +96,13 @@ class ValutaMiViewModel(
         val timetable: List<TimetableSlotEntity>,
         val events: List<AgendaEventEntity>,
         val attendance: List<AttendanceRecordEntity>,
-        val studySessions: List<StudySessionEntity>
+        val studySessions: List<StudySessionEntity>,
+        val todos: List<StudentTodoEntity>
     )
 
     private val bundleFlow = activeCareerFlow.flatMapLatest { (_, _, active) ->
         if (active == null) {
-            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
         } else {
             val partA = combine(
                 repository.observePeriods(active.id),
@@ -107,7 +120,9 @@ class ValutaMiViewModel(
                 repository.observeAgendas(active.id)
             ) { tt, ev, att, ss, ag -> arrayOf(tt, ev, att, ss, ag) }
 
-            combine(partA, partB) { a, b ->
+            val partC = repository.observeTodos(active.id)
+
+            combine(partA, partB, partC) { a, b, td ->
                 @Suppress("UNCHECKED_CAST")
                 CareerBundle(
                     agendas = b[4] as List<AgendaBoardEntity>,
@@ -119,7 +134,8 @@ class ValutaMiViewModel(
                     timetable = b[0] as List<TimetableSlotEntity>,
                     events = b[1] as List<AgendaEventEntity>,
                     attendance = b[2] as List<AttendanceRecordEntity>,
-                    studySessions = b[3] as List<StudySessionEntity>
+                    studySessions = b[3] as List<StudySessionEntity>,
+                    todos = td
                 )
             }
         }
@@ -145,6 +161,7 @@ class ValutaMiViewModel(
             agendaEvents = bundle.events,
             attendanceRecords = bundle.attendance,
             studySessions = bundle.studySessions,
+            todos = bundle.todos,
             syncState = sync
         )
     }.stateIn(
@@ -159,6 +176,20 @@ class ValutaMiViewModel(
 
     fun consumeMessage() {
         _toastMessage.value = null
+    }
+
+    fun consumeCelebration() {
+        _celebrationEvent.value = null
+    }
+
+    private fun triggerCelebration(title: String, subtitle: String, badgeText: String, kind: CelebrationKind) {
+        if (!uiState.value.preferences.celebrationsEnabled) return
+        _celebrationEvent.value = CelebrationEvent(
+            title = title,
+            subtitle = subtitle,
+            badgeText = badgeText,
+            kind = kind
+        )
     }
 
     fun selectCareer(careerId: String) = viewModelScope.launch {
@@ -185,6 +216,7 @@ class ValutaMiViewModel(
             type = type,
             academicYearLabel = yearLabel,
             isActive = true,
+            targetAverage = if (type == CareerType.SCUOLA) 7.5 else 27.0,
             updatedAt = now
         )
         repository.saveCareer(career, setActive = true)
@@ -323,45 +355,121 @@ class ValutaMiViewModel(
         showMessage("Materia rimossa.")
     }
 
-    fun saveSchoolGrade(grade: SchoolGradeEntity) = viewModelScope.launch {
+    private fun checkSchoolCelebration(grade: SchoolGradeEntity, isEdit: Boolean) {
+        val state = uiState.value
+        val career = state.activeCareer ?: return
+        val subject = state.subjects.firstOrNull { it.id == grade.subjectId } ?: return
+        val oldList = state.schoolGrades.filterNot { it.id == grade.id }
+        val newList = oldList + grade
+        val oldStats = SchoolPerformanceCalculator.computeSubjectStats(career, subject, oldList)
+        val newStats = SchoolPerformanceCalculator.computeSubjectStats(career, subject, newList)
+
+        when {
+            !oldStats.isTargetReached && newStats.isTargetReached && newStats.overallAverage != null -> {
+                triggerCelebration(
+                    title = "Obiettivo raggiunto!",
+                    subtitle = "${subject.name}: media ${String.format(Locale.ITALY, "%.2f", newStats.overallAverage)} (obiettivo ${String.format(Locale.ITALY, "%.1f", subject.targetGrade)})",
+                    badgeText = grade.displayLabel,
+                    kind = CelebrationKind.GOAL_REACHED
+                )
+            }
+            !isEdit && grade.numericValue >= 9.0 -> {
+                triggerCelebration(
+                    title = "Risultato eccellente!",
+                    subtitle = "Super voto in ${subject.name}. Continua così!",
+                    badgeText = grade.displayLabel,
+                    kind = CelebrationKind.HONORS
+                )
+            }
+            !isEdit && grade.numericValue >= 8.0 -> {
+                triggerCelebration(
+                    title = "Ottimo voto!",
+                    subtitle = "Bel passo avanti in ${subject.name}!",
+                    badgeText = grade.displayLabel,
+                    kind = CelebrationKind.GREAT_GRADE
+                )
+            }
+        }
+    }
+
+    private fun checkUniCelebration(exam: UniversityExamEntity, subjectName: String, targetGrade: Double, isEdit: Boolean) {
+        if (exam.status != ExamStatus.SUPERATO || exam.isIdoneita) return
+        val g = exam.grade ?: return
+        when {
+            exam.isLode -> {
+                triggerCelebration(
+                    title = "30 e Lode! Spettacolare!",
+                    subtitle = "Massimo risultato in $subjectName!",
+                    badgeText = "30L",
+                    kind = CelebrationKind.HONORS
+                )
+            }
+            !isEdit && g >= targetGrade -> {
+                triggerCelebration(
+                    title = "Obiettivo superato!",
+                    subtitle = "Esame di $subjectName oltre il target (${targetGrade.toInt()}/30).",
+                    badgeText = "$g",
+                    kind = CelebrationKind.GOAL_REACHED
+                )
+            }
+            !isEdit && g >= 28 -> {
+                triggerCelebration(
+                    title = "Esame superato alla grande!",
+                    subtitle = "Ottimo voto verbalizzato in $subjectName.",
+                    badgeText = "$g",
+                    kind = CelebrationKind.GREAT_GRADE
+                )
+            }
+        }
+    }
+
+    fun saveSchoolGrade(grade: SchoolGradeEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.saveSchoolGrade(grade)
-        showMessage("Voto salvato.")
+        checkSchoolCelebration(grade, isEdit)
+        showMessage(if (isEdit) "Voto aggiornato." else "Voto salvato.")
     }
 
     fun deleteSchoolGrade(gradeId: String) = viewModelScope.launch {
         repository.deleteSchoolGrade(gradeId)
+        showMessage("Voto eliminato.")
     }
 
-    fun saveUniversityExam(exam: UniversityExamEntity) = viewModelScope.launch {
+    fun saveUniversityExam(exam: UniversityExamEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.saveUniversityExam(exam)
-        showMessage("Esame salvato.")
+        val sub = uiState.value.subjects.firstOrNull { it.id == exam.subjectId }
+        if (sub != null) {
+            checkUniCelebration(exam, sub.name, sub.targetGrade, isEdit)
+        }
+        showMessage(if (isEdit) "Esame aggiornato." else "Esame salvato.")
     }
 
     fun deleteUniversityExam(examId: String) = viewModelScope.launch {
         repository.deleteUniversityExam(examId)
     }
 
-    fun savePartialExam(partial: PartialExamEntity) = viewModelScope.launch {
+    fun savePartialExam(partial: PartialExamEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.savePartialExam(partial)
-        showMessage("Prova parziale salvata.")
+        showMessage(if (isEdit) "Prova parziale aggiornata." else "Prova parziale salvata.")
     }
 
     fun deletePartialExam(partialId: String) = viewModelScope.launch {
         repository.deletePartialExam(partialId)
+        showMessage("Prova parziale eliminata.")
     }
 
-    fun saveTimetableSlot(slot: TimetableSlotEntity) = viewModelScope.launch {
+    fun saveTimetableSlot(slot: TimetableSlotEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.saveTimetableSlot(slot)
-        showMessage("Lezione aggiunta all'orario.")
+        showMessage(if (isEdit) "Lezione aggiornata." else "Lezione aggiunta all'orario.")
     }
 
     fun deleteTimetableSlot(slotId: String) = viewModelScope.launch {
         repository.deleteTimetableSlot(slotId)
+        showMessage("Lezione rimossa dall'orario.")
     }
 
-    fun saveAgendaEvent(event: AgendaEventEntity) = viewModelScope.launch {
+    fun saveAgendaEvent(event: AgendaEventEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.saveAgendaEvent(event)
-        showMessage("Evento salvato in agenda.")
+        showMessage(if (isEdit) "Impegno aggiornato." else "Evento salvato in agenda.")
     }
 
     fun toggleEventCompleted(event: AgendaEventEntity) = viewModelScope.launch {
@@ -370,6 +478,25 @@ class ValutaMiViewModel(
 
     fun deleteAgendaEvent(eventId: String) = viewModelScope.launch {
         repository.deleteAgendaEvent(eventId)
+        showMessage("Evento eliminato.")
+    }
+
+    fun saveTodo(todo: StudentTodoEntity, isEdit: Boolean = false) = viewModelScope.launch {
+        repository.saveTodo(todo)
+        showMessage(if (isEdit) "Appunto aggiornato." else "Aggiunto alle cose da fare.")
+    }
+
+    fun toggleTodoCompleted(todo: StudentTodoEntity) = viewModelScope.launch {
+        repository.saveTodo(todo.copy(isCompleted = !todo.isCompleted))
+    }
+
+    fun toggleTodoPinned(todo: StudentTodoEntity) = viewModelScope.launch {
+        repository.saveTodo(todo.copy(isPinned = !todo.isPinned))
+    }
+
+    fun deleteTodo(todoId: String) = viewModelScope.launch {
+        repository.deleteTodo(todoId)
+        showMessage("Attività rimossa.")
     }
 
     fun convertEventToSchoolGrade(
@@ -386,6 +513,23 @@ class ValutaMiViewModel(
         repository.convertEventToSchoolGrade(
             event, subjectId, periodId, numericValue, displayLabel, category, weightPercent, countsInAverage, notes
         )
+        checkSchoolCelebration(
+            SchoolGradeEntity(
+                id = "temp-${System.nanoTime()}",
+                careerId = event.careerId,
+                subjectId = subjectId,
+                periodId = periodId,
+                numericValue = numericValue,
+                displayLabel = displayLabel,
+                category = category,
+                weightPercent = weightPercent,
+                countsInAverage = countsInAverage,
+                dateEpochDay = event.dateEpochDay,
+                topic = event.title,
+                notes = notes
+            ),
+            isEdit = false
+        )
         showMessage("Evento convertito in voto!")
     }
 
@@ -401,6 +545,24 @@ class ValutaMiViewModel(
     ) = viewModelScope.launch {
         repository.convertEventToUniversityExam(
             event, subject, periodId, grade, isLode, isIdoneita, countsInAverage, notes
+        )
+        checkUniCelebration(
+            UniversityExamEntity(
+                id = "temp-${System.nanoTime()}",
+                careerId = event.careerId,
+                subjectId = subject.id,
+                periodId = periodId,
+                status = ExamStatus.SUPERATO,
+                grade = grade,
+                isLode = isLode,
+                isIdoneita = isIdoneita,
+                cfu = subject.cfu,
+                countsInAverage = countsInAverage,
+                dateEpochDay = event.dateEpochDay
+            ),
+            subjectName = subject.name,
+            targetGrade = subject.targetGrade,
+            isEdit = false
         )
         showMessage("Esame verbalizzato dall'agenda!")
     }
@@ -429,6 +591,18 @@ class ValutaMiViewModel(
 
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch {
         repository.prefs.setDynamicColorEnabled(enabled)
+    }
+
+    fun setGradientPreset(preset: GradientPreset) = viewModelScope.launch {
+        repository.prefs.setGradientPreset(preset)
+    }
+
+    fun setFontPreset(preset: FontPreset) = viewModelScope.launch {
+        repository.prefs.setFontPreset(preset)
+    }
+
+    fun setCelebrationsEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setCelebrationsEnabled(enabled)
     }
 
     fun setBiometricLock(enabled: Boolean) = viewModelScope.launch {

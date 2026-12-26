@@ -49,7 +49,7 @@
         "entityType": {
           "type": "string",
           "description": "Entity type identifier",
-          "pattern": "^(CAREER|AGENDA_BOARD|PERIOD|SUBJECT|SCHOOL_GRADE|UNIVERSITY_EXAM|PARTIAL_EXAM|TIMETABLE_SLOT|AGENDA_EVENT|ATTENDANCE|STUDY_SESSION)$"
+          "pattern": "^(CAREER|AGENDA_BOARD|PERIOD|SUBJECT|SCHOOL_GRADE|UNIVERSITY_EXAM|PARTIAL_EXAM|TIMETABLE_SLOT|AGENDA_EVENT|ATTENDANCE|STUDY_SESSION|STUDENT_TODO)$"
         },
         "payloadJson": {
           "type": "string",

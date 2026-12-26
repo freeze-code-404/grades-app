@@ -11,6 +11,7 @@ import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
@@ -330,4 +331,32 @@ interface ValutaMiDao {
 
     @Query("UPDATE agendas SET needsSync = 0 WHERE id = :id")
     suspend fun markAgendaSynced(id: String)
+
+    // --- Student Todos & Quick Notes CRUD & sync ---
+    @Query("SELECT * FROM student_todos WHERE careerId = :careerId AND isDeleted = 0 ORDER BY isCompleted ASC, isPinned DESC, priority DESC, updatedAt DESC")
+    fun observeTodos(careerId: String): Flow<List<StudentTodoEntity>>
+
+    @Query("SELECT * FROM student_todos WHERE isDeleted = 0")
+    suspend fun getAllActiveTodos(): List<StudentTodoEntity>
+
+    @Query("SELECT * FROM student_todos WHERE id = :id LIMIT 1")
+    suspend fun getTodoById(id: String): StudentTodoEntity?
+
+    @Query("SELECT * FROM student_todos WHERE needsSync = 1")
+    suspend fun getUnsyncedTodos(): List<StudentTodoEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTodo(item: StudentTodoEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTodos(items: List<StudentTodoEntity>)
+
+    @Query("UPDATE student_todos SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE id = :id")
+    suspend fun softDeleteTodo(id: String, ts: Long)
+
+    @Query("UPDATE student_todos SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
+    suspend fun softDeleteTodosByCareer(careerId: String, ts: Long)
+
+    @Query("UPDATE student_todos SET needsSync = 0 WHERE id = :id")
+    suspend fun markTodoSynced(id: String)
 }

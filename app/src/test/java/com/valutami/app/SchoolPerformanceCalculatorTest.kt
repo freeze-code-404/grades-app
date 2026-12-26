@@ -84,4 +84,47 @@ class SchoolPerformanceCalculatorTest {
         assertEquals(10, fourth.minCredits)
         assertEquals(11, fourth.maxCredits)
     }
+
+    @Test
+    fun targetReachedWhenAverageExceedsTarget_regressionBugFix() {
+        // Bug segnalato: obiettivo 7.5, media 8.0 (es. un voto da 8.0 peso 100%)
+        val res = SchoolPerformanceCalculator.calculateRequiredGrade(
+            currentWeightedSum = 8.0, currentTotalWeight = 1.0, targetAverage = 7.5, nextWeightPercent = 100.0
+        )
+        assertTrue(res.isTargetReached)
+        assertTrue(res.message.contains("Obiettivo raggiunto"))
+        assertEquals(0.5, res.targetDelta!!, 0.001)
+        assertEquals(7.0, res.maintenanceNumeric!!, 0.001)
+        assertTrue(res.secondaryHint.contains("7,00"))
+
+        // Esattamente uguale all'obiettivo
+        val exact = SchoolPerformanceCalculator.calculateRequiredGrade(
+            currentWeightedSum = 7.5, currentTotalWeight = 1.0, targetAverage = 7.5, nextWeightPercent = 100.0
+        )
+        assertTrue(exact.isTargetReached)
+        assertTrue(exact.message.contains("Obiettivo raggiunto"))
+
+        // Sotto l'obiettivo
+        val below = SchoolPerformanceCalculator.calculateRequiredGrade(
+            currentWeightedSum = 7.0, currentTotalWeight = 1.0, targetAverage = 7.5, nextWeightPercent = 100.0
+        )
+        assertFalse(below.isTargetReached)
+        assertEquals(8.0, below.requiredNumeric!!, 0.001)
+    }
+
+    @Test
+    fun summaryCountsTargetsReachedAndStats() {
+        val phy = SubjectEntity("s2", "c1", name = "Fisica", shortCode = "FIS", colorHex = "#00897B", targetGrade = 7.5)
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 8.0, "8", GradeCategory.SCRITTO, 100.0, true, 1L),
+            SchoolGradeEntity("g2", "c1", "s2", "p1", 8.0, "8", GradeCategory.ORALE, 100.0, true, 2L),
+            SchoolGradeEntity("g3", "c1", "s1", "p1", 6.0, "6", GradeCategory.ORALE, 100.0, true, 3L)
+        )
+        val summary = SchoolPerformanceCalculator.computeSummary(career, listOf(math, phy), grades)
+        assertEquals(2, summary.gradedSubjectsCount)
+        assertEquals(1, summary.targetsReachedCount) // FIS 8.0 >= 7.5, MAT 7.0 < 8.0
+        assertEquals(6.0, summary.minGrade!!, 0.001)
+        assertEquals(8.0, summary.maxGrade!!, 0.001)
+        assertEquals(8.0, summary.medianGrade!!, 0.001)
+    }
 }

@@ -2,74 +2,411 @@ package com.valutami.app.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.valutami.app.data.local.entities.FontPreset
+import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.ThemeMode
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF3949AB),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E7FF),
-    onPrimaryContainer = Color(0xFF1E1B4B),
-    secondary = Color(0xFF00796B),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCCFBF1),
-    onSecondaryContainer = Color(0xFF042F2E),
-    tertiary = Color(0xFFE65100),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFFEDD5),
-    onTertiaryContainer = Color(0xFF431407),
-    background = Color(0xFFF8FAFC),
-    onBackground = Color(0xFF0F172A),
-    surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFEEF2F6),
-    onSurfaceVariant = Color(0xFF475569),
-    error = Color(0xFFDC2626),
-    onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D)
+@Immutable
+data class ValutaMiVisuals(
+    val preset: GradientPreset,
+    val isDark: Boolean,
+    val heroBrush: Brush,
+    val accentBrush: Brush,
+    val screenWashBrush: Brush,
+    val onHeroColor: Color,
+    val heroMutedColor: Color,
+    val gradientColors: List<Color>,
+    val successColor: Color,
+    val successContainer: Color,
+    val warningColor: Color,
+    val cardBorderColor: Color
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFA5B4FC),
-    onPrimary = Color(0xFF1E1B4B),
-    primaryContainer = Color(0xFF312E81),
-    onPrimaryContainer = Color(0xFFE0E7FF),
-    secondary = Color(0xFF5EEAD4),
-    onSecondary = Color(0xFF042F2E),
-    secondaryContainer = Color(0xFF115E59),
-    onSecondaryContainer = Color(0xFFCCFBF1),
-    tertiary = Color(0xFFFDBA74),
-    onTertiary = Color(0xFF431407),
-    tertiaryContainer = Color(0xFF7C2D12),
-    onTertiaryContainer = Color(0xFFFFEDD5),
-    background = Color(0xFF0B1120),
-    onBackground = Color(0xFFE2E8F0),
-    surface = Color(0xFF111827),
-    onSurface = Color(0xFFF1F5F9),
-    surfaceVariant = Color(0xFF1E293B),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    error = Color(0xFFFCA5A5),
-    onError = Color(0xFF7F1D1D),
-    errorContainer = Color(0xFF7F1D1D),
-    onErrorContainer = Color(0xFFFEE2E2)
+private data class GradientSpec(
+    val light: ColorScheme,
+    val dark: ColorScheme,
+    val lightHero: List<Color>,
+    val darkHero: List<Color>,
+    val lightWash: List<Color>,
+    val darkWash: List<Color>
 )
+
+private fun buildGradientSpec(preset: GradientPreset): GradientSpec = when (preset) {
+    GradientPreset.INDACO_ACCADEMICO -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFF3344A8),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFE2E8FF),
+            onPrimaryContainer = Color(0xFF172059),
+            secondary = Color(0xFF0E7A70),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFD2F4EE),
+            onSecondaryContainer = Color(0xFF063732),
+            tertiary = Color(0xFFC86416),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFFFEAD6),
+            onTertiaryContainer = Color(0xFF471F04),
+            background = Color(0xFFF6F8FC),
+            onBackground = Color(0xFF0F172A),
+            surface = Color.White,
+            onSurface = Color(0xFF0F172A),
+            surfaceVariant = Color(0xFFECF0F8),
+            onSurfaceVariant = Color(0xFF475569),
+            error = Color(0xFFCC2936),
+            onError = Color.White,
+            errorContainer = Color(0xFFFDE8EA),
+            onErrorContainer = Color(0xFF71131B)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFFA8B6FF),
+            onPrimary = Color(0xFF172059),
+            primaryContainer = Color(0xFF28347D),
+            onPrimaryContainer = Color(0xFFE2E8FF),
+            secondary = Color(0xFF5EEAD4),
+            onSecondary = Color(0xFF05332E),
+            secondaryContainer = Color(0xFF115852),
+            onSecondaryContainer = Color(0xFFCCFBF1),
+            tertiary = Color(0xFFFDBA74),
+            onTertiary = Color(0xFF4A2005),
+            tertiaryContainer = Color(0xFF7C370C),
+            onTertiaryContainer = Color(0xFFFFEDD5),
+            background = Color(0xFF0B1020),
+            onBackground = Color(0xFFE8EDF8),
+            surface = Color(0xFF121A2E),
+            onSurface = Color(0xFFF1F5FB),
+            surfaceVariant = Color(0xFF1D2842),
+            onSurfaceVariant = Color(0xFF9FB0CC),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFF2B3A99), Color(0xFF4F67D8)),
+        darkHero = listOf(Color(0xFF1E2A70), Color(0xFF3349A8)),
+        lightWash = listOf(Color(0xFFE8EEFF), Color(0xFFF6F8FC), Color(0xFFF8FAFC)),
+        darkWash = listOf(Color(0xFF141E3C), Color(0xFF0B1020), Color(0xFF090D1A))
+    )
+
+    GradientPreset.AURORA_SMERALDO -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFF0B7A5D),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFD0F4E8),
+            onPrimaryContainer = Color(0xFF05382B),
+            secondary = Color(0xFF0D7490),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFD4F1F9),
+            onSecondaryContainer = Color(0xFF063442),
+            tertiary = Color(0xFFD97706),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFFEF0C7),
+            onTertiaryContainer = Color(0xFF472503),
+            background = Color(0xFFF3FAF7),
+            onBackground = Color(0xFF0E1F1B),
+            surface = Color.White,
+            onSurface = Color(0xFF0E1F1B),
+            surfaceVariant = Color(0xFFE5F2ED),
+            onSurfaceVariant = Color(0xFF415952),
+            error = Color(0xFFCC2936),
+            onError = Color.White,
+            errorContainer = Color(0xFFFDE8EA),
+            onErrorContainer = Color(0xFF71131B)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFF6EE7B7),
+            onPrimary = Color(0xFF05382B),
+            primaryContainer = Color(0xFF0E5A47),
+            onPrimaryContainer = Color(0xFFD0F4E8),
+            secondary = Color(0xFF67E8F9),
+            onSecondary = Color(0xFF063442),
+            secondaryContainer = Color(0xFF0F4C5E),
+            onSecondaryContainer = Color(0xFFD4F1F9),
+            tertiary = Color(0xFFFCD34D),
+            onTertiary = Color(0xFF452404),
+            tertiaryContainer = Color(0xFF783E0A),
+            onTertiaryContainer = Color(0xFFFEF3C7),
+            background = Color(0xFF071614),
+            onBackground = Color(0xFFE2F4EE),
+            surface = Color(0xFF0E211D),
+            onSurface = Color(0xFFEEF9F5),
+            surfaceVariant = Color(0xFF17322C),
+            onSurfaceVariant = Color(0xFF94B9AF),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFF08664F), Color(0xFF0F92A4)),
+        darkHero = listOf(Color(0xFF0A4B3C), Color(0xFF0E667A)),
+        lightWash = listOf(Color(0xFFDDF5ED), Color(0xFFF3FAF7), Color(0xFFF7FCFA)),
+        darkWash = listOf(Color(0xFF0C2D27), Color(0xFF071614), Color(0xFF06110F))
+    )
+
+    GradientPreset.TRAMONTO_AMBRA -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFFC2410C),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFFE4D5),
+            onPrimaryContainer = Color(0xFF4A1804),
+            secondary = Color(0xFFB45309),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFFEF3C7),
+            onSecondaryContainer = Color(0xFF451E03),
+            tertiary = Color(0xFF9F1239),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFFFE4EA),
+            onTertiaryContainer = Color(0xFF4C0519),
+            background = Color(0xFFFFF8F3),
+            onBackground = Color(0xFF231712),
+            surface = Color.White,
+            onSurface = Color(0xFF231712),
+            surfaceVariant = Color(0xFFF7EAE2),
+            onSurfaceVariant = Color(0xFF664E43),
+            error = Color(0xFFB91C1C),
+            onError = Color.White,
+            errorContainer = Color(0xFFFEE2E2),
+            onErrorContainer = Color(0xFF7F1D1D)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFFFDBA74),
+            onPrimary = Color(0xFF4A1804),
+            primaryContainer = Color(0xFF7C2D12),
+            onPrimaryContainer = Color(0xFFFFE4D5),
+            secondary = Color(0xFFFCD34D),
+            onSecondary = Color(0xFF451E03),
+            secondaryContainer = Color(0xFF78350F),
+            onSecondaryContainer = Color(0xFFFEF3C7),
+            tertiary = Color(0xFFFDA4AF),
+            onTertiary = Color(0xFF4C0519),
+            tertiaryContainer = Color(0xFF881337),
+            onTertiaryContainer = Color(0xFFFFE4E6),
+            background = Color(0xFF1A100C),
+            onBackground = Color(0xFFF9ECE6),
+            surface = Color(0xFF241611),
+            onSurface = Color(0xFFFCF3EE),
+            surfaceVariant = Color(0xFF332019),
+            onSurfaceVariant = Color(0xFFC5A69A),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFFB53B0B), Color(0xFFD97706)),
+        darkHero = listOf(Color(0xFF7D2A0B), Color(0xFF9E5109)),
+        lightWash = listOf(Color(0xFFFFEADF), Color(0xFFFFF8F3), Color(0xFFFFFBF8)),
+        darkWash = listOf(Color(0xFF2E170F), Color(0xFF1A100C), Color(0xFF140C09))
+    )
+
+    GradientPreset.OCEANO_ARTICO -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFF0369A1),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFD8F0FF),
+            onPrimaryContainer = Color(0xFF052E47),
+            secondary = Color(0xFF1D4ED8),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFDBEAFE),
+            onSecondaryContainer = Color(0xFF102A6B),
+            tertiary = Color(0xFF0F766E),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFCCFBF1),
+            onTertiaryContainer = Color(0xFF042F2E),
+            background = Color(0xFFF2F8FC),
+            onBackground = Color(0xFF0B1926),
+            surface = Color.White,
+            onSurface = Color(0xFF0B1926),
+            surfaceVariant = Color(0xFFE3EFF7),
+            onSurfaceVariant = Color(0xFF42596E),
+            error = Color(0xFFCC2936),
+            onError = Color.White,
+            errorContainer = Color(0xFFFDE8EA),
+            onErrorContainer = Color(0xFF71131B)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFF7DD3FC),
+            onPrimary = Color(0xFF052E47),
+            primaryContainer = Color(0xFF0C4A6E),
+            onPrimaryContainer = Color(0xFFE0F2FE),
+            secondary = Color(0xFF93C5FD),
+            onSecondary = Color(0xFF102A6B),
+            secondaryContainer = Color(0xFF1E3A8A),
+            onSecondaryContainer = Color(0xFFDBEAFE),
+            tertiary = Color(0xFF5EEAD4),
+            onTertiary = Color(0xFF042F2E),
+            tertiaryContainer = Color(0xFF115E59),
+            onTertiaryContainer = Color(0xFFCCFBF1),
+            background = Color(0xFF07131E),
+            onBackground = Color(0xFFE2F1FC),
+            surface = Color(0xFF0E1D2C),
+            onSurface = Color(0xFFEEF7FD),
+            surfaceVariant = Color(0xFF182C40),
+            onSurfaceVariant = Color(0xFF93B2CC),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFF075985), Color(0xFF2563EB)),
+        darkHero = listOf(Color(0xFF0A3F5E), Color(0xFF1B409B)),
+        lightWash = listOf(Color(0xFFDCEDFA), Color(0xFFF2F8FC), Color(0xFFF7FBFE)),
+        darkWash = listOf(Color(0xFF0B253A), Color(0xFF07131E), Color(0xFF060E16))
+    )
+
+    GradientPreset.FORESTA_SALVIA -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFF2D6A4F),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFD8F3DC),
+            onPrimaryContainer = Color(0xFF123023),
+            secondary = Color(0xFF52796F),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFE2EDE9),
+            onSecondaryContainer = Color(0xFF1E322D),
+            tertiary = Color(0xFF9C6644),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFF3E5DA),
+            onTertiaryContainer = Color(0xFF3E2414),
+            background = Color(0xFFF6F8F4),
+            onBackground = Color(0xFF18221D),
+            surface = Color.White,
+            onSurface = Color(0xFF18221D),
+            surfaceVariant = Color(0xFFE8EFE6),
+            onSurfaceVariant = Color(0xFF4B5C51),
+            error = Color(0xFFBC2C3B),
+            onError = Color.White,
+            errorContainer = Color(0xFFFCE8EA),
+            onErrorContainer = Color(0xFF6B131C)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFF95D5B2),
+            onPrimary = Color(0xFF123023),
+            primaryContainer = Color(0xFF1B4332),
+            onPrimaryContainer = Color(0xFFD8F3DC),
+            secondary = Color(0xFFA7C4BC),
+            onSecondary = Color(0xFF1E322D),
+            secondaryContainer = Color(0xFF314942),
+            onSecondaryContainer = Color(0xFFE2EDE9),
+            tertiary = Color(0xFFDDB892),
+            onTertiary = Color(0xFF3E2414),
+            tertiaryContainer = Color(0xFF6C452B),
+            onTertiaryContainer = Color(0xFFF3E5DA),
+            background = Color(0xFF0E1612),
+            onBackground = Color(0xFFE6EFE8),
+            surface = Color(0xFF15201A),
+            onSurface = Color(0xFFF0F6F2),
+            surfaceVariant = Color(0xFF213028),
+            onSurfaceVariant = Color(0xFF9EB3A5),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFF1F543D), Color(0xFF4E856B)),
+        darkHero = listOf(Color(0xFF173D2D), Color(0xFF315E49)),
+        lightWash = listOf(Color(0xFFE2EFE3), Color(0xFFF6F8F4), Color(0xFFF9FAF7)),
+        darkWash = listOf(Color(0xFF14241C), Color(0xFF0E1612), Color(0xFF0A100D))
+    )
+
+    GradientPreset.BORDEAUX_IMPERIALE -> GradientSpec(
+        light = lightColorScheme(
+            primary = Color(0xFF881337),
+            onPrimary = Color.White,
+            primaryContainer = Color(0xFFFCE2E8),
+            onPrimaryContainer = Color(0xFF44071A),
+            secondary = Color(0xFF9A3412),
+            onSecondary = Color.White,
+            secondaryContainer = Color(0xFFFFE6D6),
+            onSecondaryContainer = Color(0xFF461504),
+            tertiary = Color(0xFF374151),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFE5E7EB),
+            onTertiaryContainer = Color(0xFF111827),
+            background = Color(0xFFFBF6F7),
+            onBackground = Color(0xFF231419),
+            surface = Color.White,
+            onSurface = Color(0xFF231419),
+            surfaceVariant = Color(0xFFF3E7EA),
+            onSurfaceVariant = Color(0xFF654A53),
+            error = Color(0xFFDC2626),
+            onError = Color.White,
+            errorContainer = Color(0xFFFEE2E2),
+            onErrorContainer = Color(0xFF7F1D1D)
+        ),
+        dark = darkColorScheme(
+            primary = Color(0xFFFDA4AF),
+            onPrimary = Color(0xFF44071A),
+            primaryContainer = Color(0xFF6B122C),
+            onPrimaryContainer = Color(0xFFFCE2E8),
+            secondary = Color(0xFFFDBA74),
+            onSecondary = Color(0xFF461504),
+            secondaryContainer = Color(0xFF72290F),
+            onSecondaryContainer = Color(0xFFFFE6D6),
+            tertiary = Color(0xFFD1D5DB),
+            onTertiary = Color(0xFF111827),
+            tertiaryContainer = Color(0xFF374151),
+            onTertiaryContainer = Color(0xFFF3F4F6),
+            background = Color(0xFF170D11),
+            onBackground = Color(0xFFF7E9ED),
+            surface = Color(0xFF211319),
+            onSurface = Color(0xFFFCF2F5),
+            surfaceVariant = Color(0xFF311E26),
+            onSurfaceVariant = Color(0xFFC2A3AE),
+            error = Color(0xFFFCA5A5),
+            onError = Color(0xFF671019),
+            errorContainer = Color(0xFF7F1D1D),
+            onErrorContainer = Color(0xFFFEE2E2)
+        ),
+        lightHero = listOf(Color(0xFF7A1031), Color(0xFFB43D4F)),
+        darkHero = listOf(Color(0xFF5A0D25), Color(0xFF83273A)),
+        lightWash = listOf(Color(0xFFF6E4E9), Color(0xFFFBF6F7), Color(0xFFFCF9FA)),
+        darkWash = listOf(Color(0xFF2A121B), Color(0xFF170D11), Color(0xFF12090D))
+    )
+}
+
+fun gradientPreviewColors(preset: GradientPreset, isDark: Boolean = false): List<Color> {
+    val spec = buildGradientSpec(preset)
+    return if (isDark) spec.darkHero else spec.lightHero
+}
+
+val LocalValutaMiVisuals = staticCompositionLocalOf {
+    ValutaMiVisuals(
+        preset = GradientPreset.INDACO_ACCADEMICO,
+        isDark = false,
+        heroBrush = Brush.linearGradient(listOf(Color(0xFF2B3A99), Color(0xFF4F67D8))),
+        accentBrush = Brush.horizontalGradient(listOf(Color(0xFF3344A8), Color(0xFF0E7A70))),
+        screenWashBrush = Brush.verticalGradient(listOf(Color(0xFFE8EEFF), Color(0xFFF6F8FC))),
+        onHeroColor = Color.White,
+        heroMutedColor = Color.White.copy(alpha = 0.84f),
+        gradientColors = listOf(Color(0xFF2B3A99), Color(0xFF4F67D8)),
+        successColor = Color(0xFF059669),
+        successContainer = Color(0xFFD1FAE5),
+        warningColor = Color(0xFFD97706),
+        cardBorderColor = Color(0x140F172A)
+    )
+}
 
 val SubjectColorPalette = listOf(
-    "#3949AB", "#1E88E5", "#039BE5", "#00897B",
-    "#43A047", "#7CB342", "#C0CA33", "#FFB300",
-    "#FB8C00", "#F4511E", "#E53935", "#D81B60",
-    "#8E24AA", "#5E35B1", "#6D4C41", "#546E7A"
+    "#3344A8", "#1E88E5", "#039BE5", "#00897B",
+    "#2D6A4F", "#7CB342", "#D97706", "#EA580C",
+    "#C2410C", "#DC2626", "#BE123C", "#881337",
+    "#0F766E", "#475569", "#6D4C41", "#546E7A"
 )
 
-fun parseHexColor(hex: String, fallback: Color = Color(0xFF3949AB)): Color {
+fun parseHexColor(hex: String, fallback: Color = Color(0xFF3344A8)): Color {
     return runCatching {
         Color(android.graphics.Color.parseColor(hex))
     }.getOrDefault(fallback)
@@ -78,7 +415,9 @@ fun parseHexColor(hex: String, fallback: Color = Color(0xFF3949AB)): Color {
 @Composable
 fun ValutaMiTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
+    gradientPreset: GradientPreset = GradientPreset.INDACO_ACCADEMICO,
+    fontPreset: FontPreset = FontPreset.MODERNO_GEOMETRICO,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -87,15 +426,53 @@ fun ValutaMiTheme(
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
+    val spec = buildGradientSpec(gradientPreset)
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        darkTheme -> DarkColors
-        else -> LightColors
+        darkTheme -> spec.dark
+        else -> spec.light
     }
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
+    val heroColors = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        listOf(colorScheme.primary, colorScheme.secondary)
+    } else if (darkTheme) {
+        spec.darkHero
+    } else {
+        spec.lightHero
+    }
+    val washColors = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        listOf(colorScheme.primaryContainer.copy(alpha = if (darkTheme) 0.25f else 0.45f), colorScheme.background)
+    } else if (darkTheme) {
+        spec.darkWash
+    } else {
+        spec.lightWash
+    }
+    val visuals = ValutaMiVisuals(
+        preset = gradientPreset,
+        isDark = darkTheme,
+        heroBrush = Brush.linearGradient(
+            colors = heroColors,
+            start = Offset.Zero,
+            end = Offset(900f, 520f)
+        ),
+        accentBrush = Brush.horizontalGradient(
+            colors = listOf(colorScheme.primary, colorScheme.secondary)
+        ),
+        screenWashBrush = Brush.verticalGradient(colors = washColors),
+        onHeroColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme) Color(0xFF0B1120) else Color.White,
+        heroMutedColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme) Color(0xFF0B1120).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.84f),
+        gradientColors = heroColors,
+        successColor = if (darkTheme) Color(0xFF6EE7B7) else Color(0xFF047857),
+        successContainer = if (darkTheme) Color(0xFF064E3B) else Color(0xFFD1FAE5),
+        warningColor = if (darkTheme) Color(0xFFFCD34D) else Color(0xFFB45309),
+        cardBorderColor = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.07f)
     )
+    CompositionLocalProvider(LocalValutaMiVisuals provides visuals) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = buildValutaMiTypography(fontPreset),
+            content = content
+        )
+    }
 }

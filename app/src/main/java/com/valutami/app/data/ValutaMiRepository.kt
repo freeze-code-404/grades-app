@@ -15,6 +15,7 @@ import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
@@ -41,6 +42,7 @@ class ValutaMiRepository(
     fun observeAgendaEvents(careerId: String): Flow<List<AgendaEventEntity>> = dao.observeAgendaEvents(careerId)
     fun observeAttendanceRecords(careerId: String): Flow<List<AttendanceRecordEntity>> = dao.observeAttendanceRecords(careerId)
     fun observeStudySessions(careerId: String): Flow<List<StudySessionEntity>> = dao.observeStudySessions(careerId)
+    fun observeTodos(careerId: String): Flow<List<StudentTodoEntity>> = dao.observeTodos(careerId)
 
     private fun notifyChanged() {
         ValutaMiWidgetUpdater.enqueueRefresh(context)
@@ -68,6 +70,7 @@ class ValutaMiRepository(
         dao.softDeleteAgendaByCareer(careerId, ts)
         dao.softDeleteAttendanceByCareer(careerId, ts)
         dao.softDeleteStudySessionsByCareer(careerId, ts)
+        dao.softDeleteTodosByCareer(careerId, ts)
         notifyChanged()
     }
 
@@ -172,6 +175,16 @@ class ValutaMiRepository(
         notifyChanged()
     }
 
+    suspend fun saveTodo(todo: StudentTodoEntity) {
+        dao.upsertTodo(todo.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        notifyChanged()
+    }
+
+    suspend fun deleteTodo(todoId: String) {
+        dao.softDeleteTodo(todoId, System.currentTimeMillis())
+        notifyChanged()
+    }
+
     suspend fun convertEventToSchoolGrade(
         event: AgendaEventEntity,
         subjectId: String,
@@ -269,6 +282,7 @@ class ValutaMiRepository(
 
     suspend fun buildBackupJson(): String {
         val payload = ValutaMiBackupPayload(
+            schemaVersion = 3,
             careers = dao.getActiveCareers(),
             agendas = dao.getAllActiveAgendas(),
             periods = dao.getAllActivePeriods(),
@@ -279,7 +293,8 @@ class ValutaMiRepository(
             timetableSlots = dao.getAllActiveTimetableSlots(),
             agendaEvents = dao.getAllActiveAgendaEvents(),
             attendanceRecords = dao.getAllActiveAttendanceRecords(),
-            studySessions = dao.getAllActiveStudySessions()
+            studySessions = dao.getAllActiveStudySessions(),
+            todos = dao.getAllActiveTodos()
         )
         return JsonBackupManager.serialize(payload)
     }
@@ -324,5 +339,6 @@ class ValutaMiRepository(
         dao.upsertAgendaEvents(payload.agendaEvents.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
         dao.upsertAttendanceRecords(payload.attendanceRecords.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
         dao.upsertStudySessions(payload.studySessions.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
+        dao.upsertTodos(payload.todos.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
     }
 }

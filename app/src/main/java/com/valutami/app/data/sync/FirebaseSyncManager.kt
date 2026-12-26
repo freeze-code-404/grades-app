@@ -18,6 +18,7 @@ import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.SyncEntityType
@@ -179,7 +180,8 @@ class FirebaseSyncManager(
                 SyncEntityType.TIMETABLE_SLOT,
                 SyncEntityType.AGENDA_EVENT,
                 SyncEntityType.ATTENDANCE,
-                SyncEntityType.STUDY_SESSION
+                SyncEntityType.STUDY_SESSION,
+                SyncEntityType.STUDENT_TODO
             )
             order.forEach { entityType ->
                 docsByType[entityType.name].orEmpty().forEach { doc ->
@@ -286,6 +288,9 @@ class FirebaseSyncManager(
         dao.getUnsyncedStudySessions().forEach {
             pushItem(SyncEntityType.STUDY_SESSION, it.id, json.encodeToString(it.copy(needsSync = false)), it.updatedAt, it.isDeleted) { dao.markStudySessionSynced(it.id) }
         }
+        dao.getUnsyncedTodos().forEach {
+            pushItem(SyncEntityType.STUDENT_TODO, it.id, json.encodeToString(it.copy(needsSync = false)), it.updatedAt, it.isDeleted) { dao.markTodoSynced(it.id) }
+        }
         return count
     }
 
@@ -377,6 +382,14 @@ class FirebaseSyncManager(
                     val local = dao.getStudySessionById(item.id)
                     if (local == null || remoteTs > local.updatedAt) {
                         dao.upsertStudySession(item.copy(needsSync = false))
+                        true
+                    } else false
+                }
+                SyncEntityType.STUDENT_TODO -> {
+                    val item = json.decodeFromString<StudentTodoEntity>(payloadJson)
+                    val local = dao.getTodoById(item.id)
+                    if (local == null || remoteTs > local.updatedAt) {
+                        dao.upsertTodo(item.copy(needsSync = false))
                         true
                     } else false
                 }

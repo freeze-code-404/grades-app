@@ -41,6 +41,9 @@ import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.ExamStatus
 import com.valutami.app.data.local.entities.GradeCategory
+import com.valutami.app.data.local.entities.PartialExamEntity
+import com.valutami.app.data.local.entities.SchoolGradeEntity
+import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
@@ -64,19 +67,25 @@ fun AddSchoolGradeDialog(
     initialTopic: String = "",
     initialCategory: GradeCategory = GradeCategory.SCRITTO,
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
-    titleText: String = "Nuovo Voto",
+    existingGrade: SchoolGradeEntity? = null,
+    titleText: String = if (existingGrade != null) "Modifica Voto" else "Nuovo Voto",
     onDismiss: () -> Unit,
     onSave: (subjectId: String, periodId: String, numeric: Double, label: String, category: GradeCategory, weight: Double, countsInAvg: Boolean, dateEpochDay: Long, topic: String, notes: String) -> Unit
 ) {
-    var selectedSubjectId by remember { mutableStateOf(initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
-    var selectedPeriodId by remember { mutableStateOf(periods.firstOrNull()?.id.orEmpty()) }
-    var gradeInput by remember { mutableStateOf("7+") }
-    var category by remember { mutableStateOf(initialCategory) }
-    var weightInput by remember { mutableStateOf("100") }
-    var countsInAverage by remember { mutableStateOf(true) }
-    var topic by remember { mutableStateOf(initialTopic) }
-    var notes by remember { mutableStateOf("") }
-    var dateText by remember { mutableStateOf(LocalDate.ofEpochDay(initialDateEpochDay).format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))) }
+    var selectedSubjectId by remember { mutableStateOf(existingGrade?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
+    var selectedPeriodId by remember { mutableStateOf(existingGrade?.periodId ?: periods.firstOrNull()?.id.orEmpty()) }
+    var gradeInput by remember { mutableStateOf(existingGrade?.displayLabel ?: "7+") }
+    var category by remember { mutableStateOf(existingGrade?.category ?: initialCategory) }
+    var weightInput by remember { mutableStateOf(existingGrade?.weightPercent?.toInt()?.toString() ?: "100") }
+    var countsInAverage by remember { mutableStateOf(existingGrade?.countsInAverage ?: true) }
+    var topic by remember { mutableStateOf(existingGrade?.topic ?: initialTopic) }
+    var notes by remember { mutableStateOf(existingGrade?.notes.orEmpty()) }
+    var dateText by remember {
+        mutableStateOf(
+            LocalDate.ofEpochDay(existingGrade?.dateEpochDay ?: initialDateEpochDay)
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        )
+    }
 
     val parsedValue = GradeModifierParser.parse(gradeInput, career.plusModifier, career.minusModifier, career.halfModifier)
 
@@ -430,6 +439,7 @@ fun AddAgendaBoardDialog(
     careerId: String,
     existing: AgendaBoardEntity? = null,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (AgendaBoardEntity) -> Unit
 ) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
@@ -453,6 +463,11 @@ fun AddAgendaBoardDialog(
                                 .background(parseHexColor(hex))
                                 .clickable { selectedColor = hex }
                         )
+                    }
+                }
+                if (existing != null && onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Elimina agenda", color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -482,20 +497,22 @@ fun AddTimetableSlotDialog(
     careerId: String,
     subjects: List<SubjectEntity>,
     initialDayOfWeek: Int = LocalDate.now().dayOfWeek.value,
+    existingSlot: TimetableSlotEntity? = null,
     onDismiss: () -> Unit,
     onSave: (TimetableSlotEntity) -> Unit
 ) {
-    var subjectId by remember { mutableStateOf(subjects.firstOrNull()?.id.orEmpty()) }
-    var dayOfWeek by remember { mutableIntStateOf(initialDayOfWeek) }
-    var startText by remember { mutableStateOf("08:15") }
-    var endText by remember { mutableStateOf("09:15") }
-    var pattern by remember { mutableStateOf(WeekPattern.EVERY_WEEK) }
-    var room by remember { mutableStateOf(subjects.firstOrNull()?.defaultRoom.orEmpty()) }
-    var building by remember { mutableStateOf("") }
+    var subjectId by remember { mutableStateOf(existingSlot?.subjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
+    var dayOfWeek by remember { mutableIntStateOf(existingSlot?.dayOfWeek ?: initialDayOfWeek) }
+    var startText by remember { mutableStateOf(existingSlot?.let { formatMinutes(it.startMinuteOfDay) } ?: "08:15") }
+    var endText by remember { mutableStateOf(existingSlot?.let { formatMinutes(it.endMinuteOfDay) } ?: "09:15") }
+    var pattern by remember { mutableStateOf(existingSlot?.weekPattern ?: WeekPattern.EVERY_WEEK) }
+    var room by remember { mutableStateOf(existingSlot?.room ?: subjects.firstOrNull()?.defaultRoom.orEmpty()) }
+    var building by remember { mutableStateOf(existingSlot?.building.orEmpty()) }
+    var notes by remember { mutableStateOf(existingSlot?.notes.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Aggiungi Lezione", fontWeight = FontWeight.Bold) },
+        title = { Text(if (existingSlot == null) "Aggiungi Lezione" else "Modifica Lezione", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Materia", style = MaterialTheme.typography.labelMedium)
@@ -537,6 +554,7 @@ fun AddTimetableSlotDialog(
                     OutlinedTextField(value = room, onValueChange = { room = it }, label = { Text("Aula") }, singleLine = true, modifier = Modifier.weight(1f))
                     OutlinedTextField(value = building, onValueChange = { building = it }, label = { Text("Edificio / Ala") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (opzionale)") }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
@@ -552,22 +570,201 @@ fun AddTimetableSlotDialog(
                     val startMin = parseMin(startText, 8 * 60 + 15)
                     val endMin = parseMin(endText, startMin + 60).coerceAtLeast(startMin + 15)
                     onSave(
-                        TimetableSlotEntity(
+                        (existingSlot ?: TimetableSlotEntity(
                             id = UUID.randomUUID().toString(),
                             careerId = careerId,
+                            subjectId = subjectId,
+                            dayOfWeek = dayOfWeek,
+                            startMinuteOfDay = startMin,
+                            endMinuteOfDay = endMin
+                        )).copy(
                             subjectId = subjectId,
                             dayOfWeek = dayOfWeek,
                             startMinuteOfDay = startMin,
                             endMinuteOfDay = endMin,
                             weekPattern = pattern,
                             room = room.trim(),
-                            building = building.trim()
+                            building = building.trim(),
+                            notes = notes.trim()
                         )
                     )
                 }
             ) {
-                Text("Aggiungi")
+                Text(if (existingSlot == null) "Aggiungi" else "Salva")
             }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+    )
+}
+
+@Composable
+fun AddEditPartialExamDialog(
+    careerId: String,
+    examId: String,
+    defaultIndex: Int = 1,
+    existing: PartialExamEntity? = null,
+    onDismiss: () -> Unit,
+    onSave: (PartialExamEntity) -> Unit
+) {
+    var title by remember { mutableStateOf(existing?.title ?: "${defaultIndex}° Esonero") }
+    var scoreText by remember { mutableStateOf(existing?.score?.toString() ?: "27") }
+    var weightText by remember { mutableStateOf(existing?.weightPercent?.toInt()?.toString() ?: "50") }
+    var dateText by remember {
+        mutableStateOf(
+            LocalDate.ofEpochDay(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        )
+    }
+    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Nuova Prova Parziale" else "Modifica Prova Parziale", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = scoreText, onValueChange = { scoreText = it }, label = { Text("Voto (0–30)") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("Peso %") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("Data (gg/mm/aaaa)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (opzionale)") }, modifier = Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                val s = scoreText.replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 30.0) ?: 24.0
+                val w = weightText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 100.0) ?: 50.0
+                val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
+                    .getOrDefault(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
+                onSave(
+                    (existing ?: PartialExamEntity(
+                        id = UUID.randomUUID().toString(),
+                        careerId = careerId,
+                        examId = examId,
+                        title = title.trim().ifBlank { "Prova parziale" },
+                        score = s,
+                        weightPercent = w,
+                        dateEpochDay = epoch
+                    )).copy(
+                        title = title.trim().ifBlank { "Prova parziale" },
+                        score = s,
+                        weightPercent = w,
+                        dateEpochDay = epoch,
+                        notes = notes.trim()
+                    )
+                )
+            }) { Text("Salva") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+    )
+}
+
+@Composable
+fun AddEditTodoDialog(
+    careerId: String,
+    subjects: List<SubjectEntity>,
+    existing: StudentTodoEntity? = null,
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onSave: (StudentTodoEntity) -> Unit
+) {
+    var title by remember { mutableStateOf(existing?.title.orEmpty()) }
+    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
+    var subjectId by remember { mutableStateOf(existing?.subjectId) }
+    var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
+    var isPinned by remember { mutableStateOf(existing?.isPinned ?: false) }
+    var hasDueDate by remember { mutableStateOf(existing?.dueDateEpochDay != null) }
+    var dueDateText by remember {
+        mutableStateOf(
+            LocalDate.ofEpochDay(existing?.dueDateEpochDay ?: LocalDate.now().plusDays(1).toEpochDay())
+                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) "Nuovo Appunto / Da Fare" else "Modifica Attività", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Cosa devi fare?") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Appunti, pagine o dettagli") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (subjects.isNotEmpty()) {
+                    Text("Materia (opzionale)", style = MaterialTheme.typography.labelMedium)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Generale") })
+                        subjects.forEach { s ->
+                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.shortCode) })
+                        }
+                    }
+                }
+                Text("Priorità", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Normale", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
+                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Fissa in alto")
+                    Switch(checked = isPinned, onCheckedChange = { isPinned = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Imposta scadenza")
+                    Switch(checked = hasDueDate, onCheckedChange = { hasDueDate = it })
+                }
+                if (hasDueDate) {
+                    OutlinedTextField(
+                        value = dueDateText,
+                        onValueChange = { dueDateText = it },
+                        label = { Text("Scadenza (gg/mm/aaaa)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (existing != null && onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text("Elimina attività", color = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank(),
+                onClick = {
+                    val dueEpoch = if (hasDueDate) {
+                        runCatching { LocalDate.parse(dueDateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
+                            .getOrNull()
+                    } else null
+                    onSave(
+                        (existing ?: StudentTodoEntity(
+                            id = UUID.randomUUID().toString(),
+                            careerId = careerId,
+                            title = title.trim()
+                        )).copy(
+                            subjectId = subjectId,
+                            title = title.trim(),
+                            notes = notes.trim(),
+                            dueDateEpochDay = dueEpoch,
+                            priority = priority,
+                            isPinned = isPinned
+                        )
+                    )
+                }
+            ) { Text("Salva") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
     )

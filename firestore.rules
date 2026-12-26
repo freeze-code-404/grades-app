@@ -65,7 +65,8 @@ service cloud.firestore {
         'TIMETABLE_SLOT',
         'AGENDA_EVENT',
         'ATTENDANCE',
-        'STUDY_SESSION'
+        'STUDY_SESSION',
+        'STUDENT_TODO'
       ];
     }
 
