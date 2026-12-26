@@ -614,6 +614,24 @@ fun PlannedVsActualBarChart(
             }
         }
 
+        if (totalPlanned == 0 && totalActual == 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(84.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Avvia un Timer Focus o un Timebox per tracciare lo studio settimanale.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+            }
+        } else {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -672,6 +690,7 @@ fun PlannedVsActualBarChart(
                     )
                 }
             }
+        }
         }
     }
 }

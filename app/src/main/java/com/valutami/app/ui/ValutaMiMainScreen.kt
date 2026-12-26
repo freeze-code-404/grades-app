@@ -1,10 +1,14 @@
 package com.valutami.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -29,30 +33,34 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.valutami.app.data.local.entities.DesignStyle
+import com.valutami.app.system.HapticStyle
+import com.valutami.app.system.LocalValutaMiHaptics
+import com.valutami.app.system.ValutaMiHapticsController
 import com.valutami.app.ui.components.CelebrationOverlay
 import com.valutami.app.ui.components.FullScreenFocusOverlay
 import com.valutami.app.ui.components.LiveFocusMiniBar
 import com.valutami.app.ui.screens.AnalyticsAndSimulatorsScreen
 import com.valutami.app.ui.screens.CareerSubjectsScreen
 import com.valutami.app.ui.screens.HomeDashboardScreen
+import com.valutami.app.ui.screens.SettingsScreen
 import com.valutami.app.ui.screens.StudyAndProfileScreen
 import com.valutami.app.ui.screens.UnifiedCalendarScreen
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
@@ -78,13 +86,25 @@ fun ValutaMiMainScreen(
         )
     }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
     val celebrationEvent by vm.celebrationEvent.collectAsStateWithLifecycle()
     val focusState by vm.focusState.collectAsStateWithLifecycle()
     val visuals = LocalValutaMiVisuals.current
-    val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+
+    val hapticsController = remember(
+        context,
+        uiState.preferences.hapticsEnabled,
+        uiState.preferences.hapticIntensity
+    ) {
+        ValutaMiHapticsController(
+            context = context,
+            enabled = uiState.preferences.hapticsEnabled,
+            intensity = uiState.preferences.hapticIntensity
+        )
+    }
 
     val isEditorial = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
     val focusSubjectName = remember(focusState.subjectId, uiState.subjects) {
@@ -94,6 +114,11 @@ fun ValutaMiMainScreen(
         uiState.todos.firstOrNull { it.id == focusState.linkedTodoId }
     }
 
+    BackHandler(enabled = showSettings) {
+        hapticsController.trigger(HapticStyle.CLICK)
+        showSettings = false
+    }
+
     LaunchedEffect(toastMessage) {
         toastMessage?.let { msg ->
             snackbarHostState.showSnackbar(msg)
@@ -101,131 +126,174 @@ fun ValutaMiMainScreen(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(visuals.screenWashBrush)
-    ) {
-        Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-            bottomBar = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (focusState.isActive && !focusState.isFullScreen) {
-                        LiveFocusMiniBar(
-                            focusState = focusState,
-                            subjectName = focusSubjectName,
-                            onTogglePause = { vm.toggleFocusPause(context) },
-                            onExpand = { vm.setFocusFullScreen(true) },
-                            onStop = { vm.stopFocusSession(context) }
-                        )
+    CompositionLocalProvider(LocalValutaMiHaptics provides hapticsController) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(visuals.screenWashBrush)
+        ) {
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                bottomBar = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (focusState.isActive && !focusState.isFullScreen) {
+                            LiveFocusMiniBar(
+                                focusState = focusState,
+                                subjectName = focusSubjectName,
+                                onTogglePause = {
+                                    hapticsController.trigger(HapticStyle.CLICK)
+                                    vm.toggleFocusPause(context)
+                                },
+                                onExpand = {
+                                    hapticsController.trigger(HapticStyle.CLICK)
+                                    vm.setFocusFullScreen(true)
+                                },
+                                onStop = {
+                                    hapticsController.trigger(HapticStyle.WARNING)
+                                    vm.stopFocusSession(context)
+                                }
+                            )
+                        }
+                        HorizontalDivider(color = visuals.cardBorderColor, thickness = 1.dp)
+                        NavigationBar(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = if (visuals.isDark) MaterialTheme.colorScheme.surface else Color.White,
+                            tonalElevation = 0.dp
+                        ) {
+                            tabs.forEachIndexed { index, tab ->
+                                val isSelected = selectedTab == index
+                                NavigationBarItem(
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (selectedTab != index) {
+                                            hapticsController.trigger(HapticStyle.TICK)
+                                            selectedTab = index
+                                        }
+                                    },
+                                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                                    label = {
+                                        Text(
+                                            text = tab.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    colors = if (isEditorial) {
+                                        NavigationBarItemDefaults.colors(
+                                            selectedIconColor = if (visuals.isDark) Color(0xFFFDE68A) else visuals.inkPillColor,
+                                            selectedTextColor = if (visuals.isDark) Color(0xFFFDE68A) else visuals.inkPillColor,
+                                            indicatorColor = if (visuals.isDark) Color(0xFF282E42) else visuals.highlightMarkerColor.copy(alpha = 0.72f),
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    } else {
+                                        NavigationBarItemDefaults.colors(
+                                            selectedIconColor = Color.White,
+                                            selectedTextColor = if (visuals.isDark) Color(0xFF93C5FD) else visuals.bentoBlueColor,
+                                            indicatorColor = visuals.bentoBlueColor,
+                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    },
+                                    alwaysShowLabel = true
+                                )
+                            }
+                        }
                     }
-                    HorizontalDivider(color = visuals.cardBorderColor, thickness = 1.dp)
-                    NavigationBar(
-                        modifier = Modifier.fillMaxWidth(),
-                        containerColor = if (visuals.isDark) MaterialTheme.colorScheme.surface else Color.White,
-                        tonalElevation = 0.dp
-                    ) {
-                        tabs.forEachIndexed { index, tab ->
-                            val isSelected = selectedTab == index
-                            NavigationBarItem(
-                                selected = isSelected,
-                                onClick = {
-                                    if (selectedTab != index) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedTab = index
-                                    }
+                }
+            ) { padding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            val enterOffset: (Int) -> Int = { w -> if (forward) w / 8 else -w / 8 }
+                            val exitOffset: (Int) -> Int = { w -> if (forward) -w / 10 else w / 10 }
+                            (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                slideInHorizontally(tween(260, easing = FastOutSlowInEasing), enterOffset)) togetherWith
+                                (fadeOut(tween(160)) +
+                                    slideOutHorizontally(tween(200, easing = FastOutSlowInEasing), exitOffset))
+                        },
+                        label = "tabTransition"
+                    ) { tabIndex ->
+                        when (tabIndex) {
+                            0 -> HomeDashboardScreen(
+                                uiState = uiState,
+                                vm = vm,
+                                onNavigateTab = {
+                                    hapticsController.trigger(HapticStyle.TICK)
+                                    selectedTab = it
                                 },
-                                icon = { Icon(tab.icon, contentDescription = tab.label) },
-                                label = {
-                                    Text(
-                                        text = tab.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                colors = if (isEditorial) {
-                                    NavigationBarItemDefaults.colors(
-                                        selectedIconColor = visuals.inkPillColor,
-                                        selectedTextColor = visuals.inkPillColor,
-                                        indicatorColor = visuals.highlightMarkerColor.copy(alpha = 0.65f),
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    NavigationBarItemDefaults.colors(
-                                        selectedIconColor = Color.White,
-                                        selectedTextColor = visuals.bentoBlueColor,
-                                        indicatorColor = visuals.bentoBlueColor,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                alwaysShowLabel = true
+                                onOpenSettings = {
+                                    hapticsController.trigger(HapticStyle.CLICK)
+                                    showSettings = true
+                                }
+                            )
+                            1 -> UnifiedCalendarScreen(
+                                uiState = uiState,
+                                vm = vm
+                            )
+                            2 -> CareerSubjectsScreen(
+                                uiState = uiState,
+                                vm = vm
+                            )
+                            3 -> AnalyticsAndSimulatorsScreen(
+                                uiState = uiState,
+                                vm = vm
+                            )
+                            4 -> StudyAndProfileScreen(
+                                activity = activity,
+                                uiState = uiState,
+                                vm = vm,
+                                onOpenSettings = {
+                                    hapticsController.trigger(HapticStyle.CLICK)
+                                    showSettings = true
+                                }
                             )
                         }
                     }
                 }
             }
-        ) { padding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
+
+            // Dedicated full-screen Settings overlay with smooth directional slide transition
+            AnimatedVisibility(
+                visible = showSettings,
+                enter = slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(220)),
+                exit = slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(160))
             ) {
-                AnimatedContent(
-                    targetState = selectedTab,
-                    transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 28 }) togetherWith fadeOut(tween(150))
-                    },
-                    label = "tabTransition"
-                ) { tabIndex ->
-                    when (tabIndex) {
-                        0 -> HomeDashboardScreen(
-                            uiState = uiState,
-                            vm = vm,
-                            onNavigateTab = { selectedTab = it }
-                        )
-                        1 -> UnifiedCalendarScreen(
-                            uiState = uiState,
-                            vm = vm
-                        )
-                        2 -> CareerSubjectsScreen(
-                            uiState = uiState,
-                            vm = vm
-                        )
-                        3 -> AnalyticsAndSimulatorsScreen(
-                            uiState = uiState,
-                            vm = vm
-                        )
-                        4 -> StudyAndProfileScreen(
-                            activity = activity,
-                            uiState = uiState,
-                            vm = vm
-                        )
-                    }
-                }
+                SettingsScreen(
+                    activity = activity,
+                    uiState = uiState,
+                    vm = vm,
+                    onBack = { showSettings = false }
+                )
             }
+
+            FullScreenFocusOverlay(
+                focusState = focusState,
+                subjectName = focusSubjectName,
+                linkedTodo = focusLinkedTodo,
+                onToggleSubtask = { todo, idx -> vm.toggleTodoSubtask(todo, idx) },
+                onTogglePause = { vm.toggleFocusPause(context) },
+                onEarlyBreak = { vm.startEarlyBreak(context) },
+                onComplete = { vm.completeFocusNow(context) },
+                onMinimize = { vm.setFocusFullScreen(false) },
+                onStop = { vm.stopFocusSession(context) }
+            )
+
+            CelebrationOverlay(
+                event = celebrationEvent,
+                onDismiss = { vm.consumeCelebration() }
+            )
         }
-
-        FullScreenFocusOverlay(
-            focusState = focusState,
-            subjectName = focusSubjectName,
-            linkedTodo = focusLinkedTodo,
-            onToggleSubtask = { todo, idx -> vm.toggleTodoSubtask(todo, idx) },
-            onTogglePause = { vm.toggleFocusPause(context) },
-            onEarlyBreak = { vm.startEarlyBreak(context) },
-            onComplete = { vm.completeFocusNow(context) },
-            onMinimize = { vm.setFocusFullScreen(false) },
-            onStop = { vm.stopFocusSession(context) }
-        )
-
-        CelebrationOverlay(
-            event = celebrationEvent,
-            onDismiss = { vm.consumeCelebration() }
-        )
     }
 }

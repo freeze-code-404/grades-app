@@ -1,8 +1,10 @@
 package com.valutami.app.ui.theme
 
+import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -11,11 +13,14 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
@@ -60,10 +65,10 @@ private fun buildGradientSpec(preset: GradientPreset): GradientSpec = when (pres
             onPrimary = Color.White,
             primaryContainer = Color(0xFFE2E8FF),
             onPrimaryContainer = Color(0xFF172059),
-            secondary = Color(0xFF0E7A70),
+            secondary = Color(0xFF3344A8),
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFFD2F4EE),
-            onSecondaryContainer = Color(0xFF063732),
+            secondaryContainer = Color(0xFFE0E7FF),
+            onSecondaryContainer = Color(0xFF1E1B4B),
             tertiary = Color(0xFFC86416),
             onTertiary = Color.White,
             tertiaryContainer = Color(0xFFFFEAD6),
@@ -84,10 +89,10 @@ private fun buildGradientSpec(preset: GradientPreset): GradientSpec = when (pres
             onPrimary = Color(0xFF172059),
             primaryContainer = Color(0xFF28347D),
             onPrimaryContainer = Color(0xFFE2E8FF),
-            secondary = Color(0xFF5EEAD4),
-            onSecondary = Color(0xFF05332E),
-            secondaryContainer = Color(0xFF115852),
-            onSecondaryContainer = Color(0xFFCCFBF1),
+            secondary = Color(0xFFA5B4FC),
+            onSecondary = Color(0xFF172059),
+            secondaryContainer = Color(0xFF2A3569),
+            onSecondaryContainer = Color(0xFFE0E7FF),
             tertiary = Color(0xFFFDBA74),
             onTertiary = Color(0xFF4A2005),
             tertiaryContainer = Color(0xFF7C370C),
@@ -454,6 +459,8 @@ fun ValutaMiTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> baseScheme
         designStyle == DesignStyle.ELLIE_EDITORIAL && !darkTheme -> baseScheme.copy(
             primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF4F46E5) else baseScheme.primary,
+            secondaryContainer = Color(0xFFF3EFE4),
+            onSecondaryContainer = Color(0xFF18181B),
             background = Color(0xFFFFFFFF),
             surface = Color(0xFFFFFFFF),
             surfaceVariant = Color(0xFFF5F3EE),
@@ -463,6 +470,8 @@ fun ValutaMiTheme(
         )
         designStyle == DesignStyle.ELLIE_EDITORIAL && darkTheme -> baseScheme.copy(
             primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFFA5B4FC) else baseScheme.primary,
+            secondaryContainer = Color(0xFF282E42),
+            onSecondaryContainer = Color(0xFFF5F3EE),
             background = Color(0xFF0E1014),
             surface = Color(0xFF171A21),
             surfaceVariant = Color(0xFF212530),
@@ -474,6 +483,8 @@ fun ValutaMiTheme(
             primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF2563EB) else baseScheme.primary,
             primaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFFDBEAFE) else baseScheme.primaryContainer,
             onPrimaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF1E3A8A) else baseScheme.onPrimaryContainer,
+            secondaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFFDBEAFE) else baseScheme.secondaryContainer,
+            onSecondaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF1E3A8A) else baseScheme.onSecondaryContainer,
             background = Color(0xFFF2F6FC),
             surface = Color.White,
             surfaceVariant = Color(0xFFE8EFF9),
@@ -507,6 +518,21 @@ fun ValutaMiTheme(
         else -> spec.lightWash
     }
 
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = (context as? Activity)?.window
+            if (window != null) {
+                runCatching {
+                    WindowCompat.getInsetsController(window, view).apply {
+                        isAppearanceLightStatusBars = !darkTheme
+                        isAppearanceLightNavigationBars = !darkTheme
+                    }
+                }
+            }
+        }
+    }
+
     val visuals = ValutaMiVisuals(
         preset = gradientPreset,
         designStyle = designStyle,
@@ -538,16 +564,19 @@ fun ValutaMiTheme(
             darkTheme -> Color(0xFF121A2E)
             else -> Color.White
         },
-        highlightMarkerColor = if (darkTheme) Color(0xFF6B4F10) else Color(0xFFFDE68A),
+        highlightMarkerColor = if (darkTheme) Color(0xFF5C4514) else Color(0xFFFDE68A),
         onHighlightMarkerColor = if (darkTheme) Color(0xFFFEF3C7) else Color(0xFF111111),
         inkPillColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111111),
         onInkPillColor = if (darkTheme) Color(0xFF111111) else Color.White,
         bentoBlueColor = if (darkTheme) Color(0xFF1D4ED8) else Color(0xFF2563EB)
     )
-    CompositionLocalProvider(LocalValutaMiVisuals provides visuals) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            typography = buildValutaMiTypography(fontPreset, designStyle),
+    MaterialTheme(
+        colorScheme = colorScheme,
+        typography = buildValutaMiTypography(fontPreset, designStyle)
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides colorScheme.onBackground,
+            LocalValutaMiVisuals provides visuals,
             content = content
         )
     }

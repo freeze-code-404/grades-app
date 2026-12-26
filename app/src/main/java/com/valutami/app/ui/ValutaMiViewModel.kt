@@ -38,7 +38,9 @@ import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.planner.StudyPlanStep
 import com.valutami.app.system.AppIconSwitcher
 import com.valutami.app.system.FocusTimerNotificationManager
+import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.SchoolGeofenceManager
+import com.valutami.app.system.ValutaMiHapticsController
 import com.valutami.app.ui.components.CelebrationEvent
 import com.valutami.app.ui.components.CelebrationKind
 import com.valutami.app.ui.theme.SubjectColorPalette
@@ -653,6 +655,18 @@ class ValutaMiViewModel(
         repository.prefs.setPomodoroDurations(focusMin, breakMin)
     }
 
+    fun setHapticsEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setHapticsEnabled(enabled)
+    }
+
+    fun setHapticIntensity(intensity: Int) = viewModelScope.launch {
+        repository.prefs.setHapticIntensity(intensity)
+    }
+
+    fun setTimerVibrationEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setTimerVibrationEnabled(enabled)
+    }
+
     fun setDesignStyle(style: DesignStyle) = viewModelScope.launch {
         repository.prefs.setDesignStyle(style)
         showMessage("Stile attivo: ${style.labelIt}")
@@ -900,6 +914,14 @@ class ValutaMiViewModel(
     }
 
     private suspend fun handleFocusPhaseFinished(appContext: Context, finished: LiveFocusState) {
+        val prefs = uiState.value.preferences
+        if (prefs.hapticsEnabled && prefs.timerVibrationEnabled) {
+            ValutaMiHapticsController.performVibration(
+                appContext,
+                HapticStyle.TIMER_DONE,
+                prefs.hapticIntensity
+            )
+        }
         if (!finished.isBreakPhase) {
             recordFocusMinutes(finished)
             val breakSeconds = uiState.value.preferences.pomodoroBreakMinutes * 60

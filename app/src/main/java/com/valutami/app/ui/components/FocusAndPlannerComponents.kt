@@ -1,16 +1,24 @@
 package com.valutami.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -285,21 +293,46 @@ fun FullScreenFocusOverlay(
 ) {
     val visuals = LocalValutaMiVisuals.current
     val isB = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
+    val isDark = visuals.isDark
+    val haptics = com.valutami.app.system.LocalValutaMiHaptics.current
+    var viewMode by remember { mutableIntStateOf(0) } // 0 = Anello, 1 = Zen, 2 = Checklist
+
     val progress by animateFloatAsState(
         targetValue = ((focusState.totalSeconds - focusState.remainingSeconds).toFloat() / focusState.totalSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
-        animationSpec = tween(450),
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
         label = "focusProgressRing"
+    )
+    val infiniteTransition = rememberInfiniteTransition(label = "focusAura")
+    val auraScale1 by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.09f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "aura1"
+    )
+    val auraScale2 by infiniteTransition.animateFloat(
+        initialValue = 1.02f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(tween(2800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "aura2"
     )
     val timeText = String.format(Locale.ITALY, "%02d:%02d", focusState.remainingSeconds / 60, focusState.remainingSeconds % 60)
 
-    val bgBrush = if (isB) {
-        Brush.verticalGradient(listOf(Color(0xFFFAF6EE), Color(0xFFF3ECE0), Color(0xFFFFFFFF)))
-    } else {
-        Brush.verticalGradient(listOf(Color(0xFF1E3A8A), Color(0xFF2563EB), Color(0xFF4F46E5)))
+    val bgBrush = when {
+        isB && !isDark -> Brush.verticalGradient(listOf(Color(0xFFFAF6EE), Color(0xFFF3ECE0), Color(0xFFFFFFFF)))
+        isB && isDark -> Brush.verticalGradient(listOf(Color(0xFF0D1017), Color(0xFF151926), Color(0xFF0A0D14)))
+        else -> Brush.verticalGradient(listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF2563EB)))
     }
-    val fgMain = if (isB) Color(0xFF141414) else Color.White
-    val fgMuted = if (isB) Color(0xFF5A5D66) else Color.White.copy(alpha = 0.8f)
-    val ringColor = if (focusState.isBreakPhase) Color(0xFF10B981) else if (isB) Color(0xFF4F46E5) else Color(0xFFFDE68A)
+    val fgMain = if (isB && !isDark) Color(0xFF141414) else Color.White
+    val fgMuted = if (isB && !isDark) Color(0xFF5A5D66) else Color.White.copy(alpha = 0.78f)
+    val trackColor = if (isB && !isDark) Color(0xFFE5E0D5) else Color.White.copy(alpha = 0.16f)
+    val ringColor = when {
+        focusState.isBreakPhase -> Color(0xFF10B981)
+        isB && !isDark -> Color(0xFF4F46E5)
+        isB && isDark -> Color(0xFFFDE68A)
+        else -> Color(0xFF6EE7B7)
+    }
+    val isBreakReadyToStart = focusState.isBreakPhase && !focusState.isRunning && focusState.remainingSeconds == focusState.totalSeconds
+    val subtasks = linkedTodo?.let { StudyAnalyticsCalculator.parseSubtasks(it.subtasksText) }.orEmpty()
 
     AnimatedVisibility(
         visible = focusState.isActive && focusState.isFullScreen,
@@ -310,114 +343,300 @@ fun FullScreenFocusOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .background(bgBrush)
-                .padding(horizontal = 24.dp, vertical = 32.dp)
+                .padding(horizontal = 22.dp, vertical = 30.dp)
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top controls
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (isB) Color(0xFF111111) else Color.White.copy(alpha = 0.18f)
+                // Top controls + 3 view mode pills
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = if (focusState.isBreakPhase) "PAUSA" else "FOCUS LIVE",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isB && !isDark) Color(0xFF111111) else Color.White.copy(alpha = 0.16f)
+                        ) {
+                            AnimatedStatusText(
+                                text = when {
+                                    isBreakReadyToStart -> "COMPLETATA"
+                                    focusState.isBreakPhase -> "PAUSA"
+                                    else -> "FOCUS LIVE"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (focusState.isBreakPhase) Color(0xFF6EE7B7) else Color.White,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                        IconButton(onClick = {
+                            haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                            onMinimize()
+                        }) {
+                            Icon(Icons.Default.ExpandMore, contentDescription = "Riduci", tint = fgMain, modifier = Modifier.size(28.dp))
+                        }
                     }
-                    IconButton(onClick = onMinimize) {
-                        Icon(Icons.Default.ExpandMore, contentDescription = "Riduci", tint = fgMain, modifier = Modifier.size(28.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isB && !isDark) Color(0xFFEAE5D9) else Color.White.copy(alpha = 0.12f)
+                        ) {
+                            Row(modifier = Modifier.padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("Anello", "Zen", "Checklist").forEachIndexed { idx, label ->
+                                    val selected = viewMode == idx
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (selected) {
+                                            if (isB && !isDark) Color(0xFF111111) else Color.White
+                                        } else Color.Transparent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                haptics?.trigger(com.valutami.app.system.HapticStyle.TICK)
+                                                viewMode = idx
+                                            }
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                if (isB && !isDark) Color.White else Color(0xFF0F172A)
+                                            } else fgMuted,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                // Giant Timer Ring
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val strokeWidth = 14.dp.toPx()
-                            val pad = strokeWidth / 2
-                            drawArc(
-                                color = if (isB) Color(0xFFE5E0D5) else Color.White.copy(alpha = 0.2f),
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                topLeft = Offset(pad, pad),
-                                size = Size(size.width - strokeWidth, size.height - strokeWidth),
-                                style = Stroke(strokeWidth, cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = ringColor,
-                                startAngle = -90f,
-                                sweepAngle = 360f * progress,
-                                useCenter = false,
-                                topLeft = Offset(pad, pad),
-                                size = Size(size.width - strokeWidth, size.height - strokeWidth),
-                                style = Stroke(strokeWidth, cap = StrokeCap.Round)
-                            )
+                // Center View switched smoothly
+                AnimatedContent(
+                    targetState = if (isBreakReadyToStart) 99 else viewMode,
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+                    label = "focusCenterMode"
+                ) { mode ->
+                    when (mode) {
+                        99 -> {
+                            Surface(
+                                shape = RoundedCornerShape(26.dp),
+                                color = if (isB && !isDark) Color.White else Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, if (isB && !isDark) Color(0xFFE5E7EB) else Color.White.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text("Sessione completata!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = fgMain)
+                                    Text(
+                                        "Ottimo lavoro su ${focusState.title}. Prenditi ${focusState.totalSeconds / 60} minuti di pausa o chiudi la sessione.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = fgMuted,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                         }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = timeText,
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 54.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = fgMain
-                            )
-                            Text(
-                                text = if (focusState.isBreakPhase) "RIGENERA LA MENTE" else (subjectName?.uppercase(Locale.ITALY) ?: "STUDIO"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = fgMuted,
-                                letterSpacing = 1.sp
-                            )
-                        }
-                    }
 
-                    // Active task card + inline subtasks
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (isB) Color.White else Color.White.copy(alpha = 0.14f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(1.dp, if (isB) Color(0xFFE5E7EB) else Color.White.copy(alpha = 0.24f), RoundedCornerShape(20.dp))
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = focusState.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = fgMain,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            val subtasks = linkedTodo?.let { StudyAnalyticsCalculator.parseSubtasks(it.subtasksText) }.orEmpty()
-                            if (subtasks.isNotEmpty() && linkedTodo != null) {
-                                HorizontalDivider(color = if (isB) Color(0xFFECEAE4) else Color.White.copy(alpha = 0.15f))
-                                subtasks.take(4).forEachIndexed { idx, (done, label) ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
+                        1 -> {
+                            // Zen Mode: ultra-minimal breathing aura
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(270.dp)) {
+                                    Box(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onToggleSubtask(linkedTodo, idx) }
-                                    ) {
-                                        Checkbox(checked = done, onCheckedChange = { onToggleSubtask(linkedTodo, idx) })
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = fgMain,
-                                            textDecoration = if (done) TextDecoration.LineThrough else null,
-                                            maxLines = 2
+                                            .size(250.dp)
+                                            .graphicsLayer {
+                                                val s = if (focusState.isRunning) auraScale2 else 1f
+                                                scaleX = s; scaleY = s
+                                                alpha = if (focusState.isRunning) 0.16f else 0.08f
+                                            }
+                                            .clip(CircleShape)
+                                            .background(ringColor)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(198.dp)
+                                            .graphicsLayer {
+                                                val s = if (focusState.isRunning) auraScale1 else 1f
+                                                scaleX = s; scaleY = s
+                                                alpha = if (focusState.isRunning) 0.26f else 0.14f
+                                            }
+                                            .clip(CircleShape)
+                                            .background(ringColor)
+                                    )
+                                    AnimatedRollingText(
+                                        text = timeText,
+                                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 58.sp),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        color = fgMain
+                                    )
+                                }
+                                Text(
+                                    text = if (focusState.isBreakPhase) "Respira profondamente • Riposa gli occhi" else "Respira • Resta nel flusso",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = fgMuted
+                                )
+                            }
+                        }
+
+                        2 -> {
+                            // Checklist Mode: compact ring + full subtask checklist
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val stroke = 6.dp.toPx()
+                                            val pad = stroke / 2f
+                                            drawArc(trackColor, 0f, 360f, false, Offset(pad, pad), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
+                                            drawArc(ringColor, -90f, 360f * progress, false, Offset(pad, pad), Size(size.width - stroke, size.height - stroke), style = Stroke(stroke, cap = StrokeCap.Round))
+                                        }
+                                        AnimatedRollingText(
+                                            text = timeText,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            color = fgMain
                                         )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(focusState.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fgMain, maxLines = 2)
+                                        Text(subjectName ?: "Sessione di studio", style = MaterialTheme.typography.bodySmall, color = fgMuted)
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isB && !isDark) Color.White else Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(max = 280.dp)
+                                        .border(1.dp, if (isB && !isDark) Color(0xFFE5E7EB) else Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                                ) {
+                                    if (subtasks.isEmpty() || linkedTodo == null) {
+                                        Text(
+                                            "Nessuna sotto-attività collegata a questa sessione.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = fgMuted,
+                                            modifier = Modifier.padding(18.dp)
+                                        )
+                                    } else {
+                                        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            subtasks.forEachIndexed { idx, (done, label) ->
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                                                            onToggleSubtask(linkedTodo, idx)
+                                                        }
+                                                        .padding(vertical = 4.dp)
+                                                ) {
+                                                    Checkbox(checked = done, onCheckedChange = {
+                                                        haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                                                        onToggleSubtask(linkedTodo, idx)
+                                                    })
+                                                    Text(
+                                                        text = label,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = fgMain,
+                                                        textDecoration = if (done) TextDecoration.LineThrough else null
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        else -> {
+                            // Classic Ring Mode + Aura + Task summary
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(264.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(258.dp)
+                                            .graphicsLayer {
+                                                val s = if (focusState.isRunning) auraScale2 else 1f
+                                                scaleX = s; scaleY = s
+                                                alpha = if (focusState.isRunning) 0.14f else 0.05f
+                                            }
+                                            .clip(CircleShape)
+                                            .border(2.dp, ringColor, CircleShape)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(240.dp)
+                                            .graphicsLayer {
+                                                val s = if (focusState.isRunning) auraScale1 else 1f
+                                                scaleX = s; scaleY = s
+                                                alpha = if (focusState.isRunning) 0.22f else 0.08f
+                                            }
+                                            .clip(CircleShape)
+                                            .border(1.5.dp, ringColor, CircleShape)
+                                    )
+                                    Canvas(modifier = Modifier.size(226.dp)) {
+                                        val strokeWidth = 14.dp.toPx()
+                                        val pad = strokeWidth / 2
+                                        drawArc(trackColor, 0f, 360f, false, Offset(pad, pad), Size(size.width - strokeWidth, size.height - strokeWidth), style = Stroke(strokeWidth, cap = StrokeCap.Round))
+                                        drawArc(ringColor, -90f, 360f * progress, false, Offset(pad, pad), Size(size.width - strokeWidth, size.height - strokeWidth), style = Stroke(strokeWidth, cap = StrokeCap.Round))
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        AnimatedRollingText(
+                                            text = timeText,
+                                            style = MaterialTheme.typography.displayLarge.copy(fontSize = 52.sp),
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fgMain
+                                        )
+                                        Text(
+                                            text = if (focusState.isBreakPhase) "RIGENERA LA MENTE" else (subjectName?.uppercase(Locale.ITALY) ?: "STUDIO"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = fgMuted,
+                                            letterSpacing = 1.sp
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isB && !isDark) Color.White else Color.White.copy(alpha = 0.12f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(1.dp, if (isB && !isDark) Color(0xFFE5E7EB) else Color.White.copy(alpha = 0.2f), RoundedCornerShape(20.dp))
+                                ) {
+                                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = focusState.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = fgMain,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (subtasks.isNotEmpty()) {
+                                            val doneCnt = subtasks.count { it.first }
+                                            Text(
+                                                "Sotto-attività: $doneCnt/${subtasks.size} completate (apri Checklist per spuntarle)",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = fgMuted,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -428,26 +647,38 @@ fun FullScreenFocusOverlay(
                 // Bottom action pills
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     if (!focusState.isBreakPhase) {
-                        TextButton(onClick = onEarlyBreak) {
+                        TextButton(onClick = {
+                            haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                            onEarlyBreak()
+                        }) {
                             Text("Pausa anticipata", color = fgMuted, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
-                            onClick = onTogglePause,
+                            onClick = {
+                                haptics?.trigger(com.valutami.app.system.HapticStyle.HEAVY)
+                                onTogglePause()
+                            },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isB) Color(0xFF111111) else Color.White,
-                                contentColor = if (isB) Color.White else Color(0xFF1E3A8A)
+                                containerColor = if (isB && !isDark) Color(0xFF111111) else Color.White,
+                                contentColor = if (isB && !isDark) Color.White else Color(0xFF0F172A)
                             ),
                             shape = RoundedCornerShape(999.dp),
                             modifier = Modifier.weight(1f).height(50.dp)
                         ) {
                             Icon(if (focusState.isRunning) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (focusState.isRunning) "Pausa" else "Riprendi", fontWeight = FontWeight.Bold)
+                            Text(
+                                if (focusState.isRunning) "Pausa" else if (isBreakReadyToStart) "Avvia Pausa" else "Riprendi",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                         Button(
-                            onClick = onComplete,
+                            onClick = {
+                                haptics?.trigger(com.valutami.app.system.HapticStyle.SUCCESS)
+                                onComplete()
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF059669),
                                 contentColor = Color.White
@@ -461,9 +692,12 @@ fun FullScreenFocusOverlay(
                         }
                     }
                     OutlinedButton(
-                        onClick = onStop,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (isB) Color(0xFFDC2626).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.4f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isB) Color(0xFFDC2626) else Color.White),
+                        onClick = {
+                            haptics?.trigger(com.valutami.app.system.HapticStyle.WARNING)
+                            onStop()
+                        },
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (isB && !isDark) Color(0xFFDC2626).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.4f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = if (isB && !isDark) Color(0xFFDC2626) else Color.White),
                         shape = RoundedCornerShape(999.dp),
                         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
                     ) {

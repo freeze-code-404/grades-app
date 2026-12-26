@@ -135,6 +135,7 @@ fun CareerSubjectsScreen(
         } else {
             Scaffold(
                 containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 floatingActionButton = {
                     FloatingActionButton(
                         onClick = { if (sectionMode == 0) showAddSubject = true else showAddAttendance = true },
@@ -161,6 +162,7 @@ fun CareerSubjectsScreen(
                             text = if (career.type == CareerType.SCUOLA) "Materie e Voti" else "Corsi ed Esami",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -182,7 +184,18 @@ fun CareerSubjectsScreen(
                         }
                     }
 
-            if (sectionMode == 0) {
+            androidx.compose.animation.AnimatedContent(
+                targetState = sectionMode,
+                transitionSpec = {
+                    val fwd = targetState > initialState
+                    (androidx.compose.animation.fadeIn(tween(200)) + androidx.compose.animation.slideInHorizontally(tween(220)) { if (fwd) it / 12 else -it / 12 }) togetherWith
+                        androidx.compose.animation.fadeOut(tween(140))
+                },
+                label = "subjectsTabSwitch",
+                modifier = Modifier.weight(1f)
+            ) { activeSection ->
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (activeSection == 0) {
                 if (uiState.periods.isNotEmpty()) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = selectedPeriodId == null, onClick = { selectedPeriodId = null }, label = { Text("Tutti", maxLines = 1) })
@@ -202,7 +215,7 @@ fun CareerSubjectsScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
-                        contentPadding = PaddingValues(bottom = 96.dp)
+                        contentPadding = PaddingValues(bottom = 112.dp)
                     ) {
                         items(filteredSubjects, key = { it.id }) { sub ->
                             if (career.type == CareerType.SCUOLA) {
@@ -235,7 +248,7 @@ fun CareerSubjectsScreen(
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
                                                 if (stats.isTargetReached) {
-                                                    TargetReachedPill(text = "✓ Ob.")
+                                                    TargetReachedPill(text = "Obiettivo")
                                                 }
                                             }
                                             val subBreakdown = buildList {
@@ -260,34 +273,47 @@ fun CareerSubjectsScreen(
                                         val officialOverride = if (activeTermIndex == 2) sub.officialReportCardTerm2 else sub.officialReportCardTerm1
                                         val pagellaGrade = avg?.let { StudyAnalyticsCalculator.resolvePagellaGrade(it, officialOverride) } ?: officialOverride
                                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            // Media Esatta badge
+                                            // Media Esatta badge (harmonized for Light & Dark mode)
+                                            val mediaBg = when {
+                                                isEditorial -> MaterialTheme.colorScheme.surfaceVariant
+                                                avg == null -> MaterialTheme.colorScheme.surfaceVariant
+                                                visuals.isDark && avg >= 7.0 -> Color(0xFF064E3B)
+                                                visuals.isDark && avg >= career.passingGrade -> Color(0xFF451A03)
+                                                visuals.isDark -> Color(0xFF450A0A)
+                                                avg >= 7.0 -> Color(0xFFD1FAE5)
+                                                avg >= career.passingGrade -> Color(0xFFFEF3C7)
+                                                else -> Color(0xFFFEE2E2)
+                                            }
+                                            val mediaLabelFg = when {
+                                                isEditorial || avg == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                visuals.isDark -> Color.White.copy(alpha = 0.74f)
+                                                else -> Color(0xFF334155)
+                                            }
+                                            val mediaValueFg = when {
+                                                isEditorial -> MaterialTheme.colorScheme.onSurface
+                                                avg == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                visuals.isDark && avg >= 7.0 -> Color(0xFF6EE7B7)
+                                                visuals.isDark && avg >= career.passingGrade -> Color(0xFFFCD34D)
+                                                visuals.isDark -> Color(0xFFFCA5A5)
+                                                avg >= 7.0 -> Color(0xFF065F46)
+                                                avg >= career.passingGrade -> Color(0xFF92400E)
+                                                else -> Color(0xFF991B1B)
+                                            }
                                             Surface(
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = when {
-                                                    isEditorial -> MaterialTheme.colorScheme.surfaceVariant
-                                                    avg == null -> MaterialTheme.colorScheme.surfaceVariant
-                                                    avg >= 7.0 -> Color(0xFFD1FAE5)
-                                                    avg >= career.passingGrade -> Color(0xFFFEF3C7)
-                                                    else -> Color(0xFFFEE2E2)
-                                                }
+                                                color = mediaBg
                                             ) {
                                                 Column(
                                                     horizontalAlignment = Alignment.CenterHorizontally,
                                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                                                 ) {
-                                                    Text("Media", style = MaterialTheme.typography.labelSmall, color = if (isEditorial) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF334155))
+                                                    Text("Media", style = MaterialTheme.typography.labelSmall, color = mediaLabelFg)
                                                     Text(
                                                         formatAvg(avg),
                                                         fontFamily = if (isEditorial) JetBrainsMonoFontFamily else null,
                                                         style = MaterialTheme.typography.titleSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = when {
-                                                            isEditorial -> MaterialTheme.colorScheme.onSurface
-                                                            avg == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                            avg >= 7.0 -> Color(0xFF065F46)
-                                                            avg >= career.passingGrade -> Color(0xFF92400E)
-                                                            else -> Color(0xFF991B1B)
-                                                        }
+                                                        color = mediaValueFg
                                                     )
                                                 }
                                             }
@@ -366,7 +392,7 @@ fun CareerSubjectsScreen(
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
-                                                if (targetHit) TargetReachedPill(text = "✓ Ob.")
+                                                if (targetHit) TargetReachedPill(text = "Obiettivo")
                                             }
                                             Text(
                                                 "${sub.cfu} CFU • ${exam?.status?.labelIt ?: "Da pianificare"}" +
@@ -430,8 +456,8 @@ fun CareerSubjectsScreen(
                                         Column {
                                             Text("Assenze totali", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fgMain)
                                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text(
-                                                    schoolSummary.totalAbsenceDays.toString(),
+                                                com.valutami.app.ui.components.AnimatedRollingText(
+                                                    text = schoolSummary.totalAbsenceDays.toString(),
                                                     style = MaterialTheme.typography.displayMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = fgMain
@@ -534,7 +560,12 @@ fun CareerSubjectsScreen(
                     }
 
                     item {
-                        Text("Storico presenze e assenze", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Storico presenze e assenze",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
                     }
                     if (uiState.attendanceRecords.isEmpty()) {
                         item { EmptyStateCard("Nessuna registrazione", "Tocca + per annotare un'assenza, un ritardo o una presenza.") }
@@ -569,6 +600,8 @@ fun CareerSubjectsScreen(
                     }
                         }
                     }
+                }
+                }
                 }
             }
         }
@@ -709,6 +742,7 @@ private fun SubjectDetailView(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
@@ -950,7 +984,7 @@ private fun SubjectDetailView(
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("Prove parziali / Esoneri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    if (targetEval.isTargetReached) TargetReachedPill(text = "✓ Ob.")
+                                    if (targetEval.isTargetReached) TargetReachedPill(text = "Obiettivo")
                                 }
                                 Text(
                                     "Media parziali: ${formatAvg(proposal.average)} • Proposto: ${proposal.roundedGrade ?: "—"} (${proposal.totalWeightPercent.toInt()}%)",

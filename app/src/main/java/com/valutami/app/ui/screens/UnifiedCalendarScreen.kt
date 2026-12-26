@@ -146,6 +146,7 @@ fun UnifiedCalendarScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { if (viewMode == 2) showAddLesson = true else showAddEvent = true },
@@ -172,6 +173,7 @@ fun UnifiedCalendarScreen(
                     "Calendario e Agende",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
@@ -180,7 +182,11 @@ fun UnifiedCalendarScreen(
                     val ics = SystemCalendarBridge.exportEventsToIcs(context, career.name, uiState.agendaEvents, uiState.subjects)
                     FileShareHelper.shareFile(context, ics, "text/calendar", "Esporta calendario .ics")
                 }) {
-                    Icon(Icons.Default.IosShare, contentDescription = "Esporta .ics")
+                    Icon(
+                        Icons.Default.IosShare,
+                        contentDescription = "Esporta .ics",
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
                 }
             }
 
@@ -294,11 +300,16 @@ fun UnifiedCalendarScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 IconButton(onClick = { visibleMonth = visibleMonth.minusMonths(1) }) {
-                                    Icon(Icons.Default.ChevronLeft, contentDescription = "Mese precedente")
+                                    Icon(Icons.Default.ChevronLeft, contentDescription = "Mese precedente", tint = MaterialTheme.colorScheme.onBackground)
                                 }
-                                Text(monthTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    monthTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
                                 IconButton(onClick = { visibleMonth = visibleMonth.plusMonths(1) }) {
-                                    Icon(Icons.Default.ChevronRight, contentDescription = "Mese successivo")
+                                    Icon(Icons.Default.ChevronRight, contentDescription = "Mese successivo", tint = MaterialTheme.colorScheme.onBackground)
                                 }
                             }
 
@@ -377,7 +388,8 @@ fun UnifiedCalendarScreen(
                                     Text(
                                         "Impegni del ${selectedDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale.ITALIAN))}",
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onBackground
                                     )
                                 }
                                 if (dayEvents.isEmpty() && dayLessons.isEmpty()) {
@@ -912,11 +924,13 @@ private fun WeeklyTimetableGrid(
                 }
             }
             Text(
-                text = if (isEditorial) "Stile Ellie Timebox • Tocca una lezione per modificarla" else "Stile Appscuola Blocchi Colore • Tocca una lezione per modificarla",
+                text = if (slots.isEmpty()) "Nessuna lezione in orario • Tocca + per aggiungere"
+                else if (isEditorial) "Stile Ellie Timebox • Tocca una lezione per modificarla"
+                else "Stile Appscuola Blocchi Colore • Tocca una lezione per modificarla",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
             )
         }
     }

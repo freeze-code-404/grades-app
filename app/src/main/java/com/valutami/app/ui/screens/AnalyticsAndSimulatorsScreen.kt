@@ -96,7 +96,12 @@ fun AnalyticsAndSimulatorsScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Rendimento e Simulatori", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Rendimento e Simulatori",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 if (career.type == CareerType.SCUOLA && uiState.periods.isNotEmpty()) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = selectedPeriodId == null, onClick = { selectedPeriodId = null }, label = { Text("Tutto l'anno") })
@@ -158,8 +163,8 @@ fun AnalyticsAndSimulatorsScreen(
                         StatMiniCard(
                             label = "Obiettivi raggiunti",
                             content = {
-                                Text(
-                                    "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount}",
+                                com.valutami.app.ui.components.AnimatedRollingText(
+                                    text = "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount}",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (schoolSummary.targetsReachedCount > 0) visuals.successColor else MaterialTheme.colorScheme.onSurface

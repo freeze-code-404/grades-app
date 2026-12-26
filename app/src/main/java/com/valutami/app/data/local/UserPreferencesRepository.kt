@@ -51,6 +51,9 @@ data class UserPreferences(
     val schoolRadiusMeters: Int = 200,
     val autoSilentAtSchool: Boolean = true,
     val isAtSchoolActive: Boolean = false,
+    val hapticsEnabled: Boolean = true,
+    val hapticIntensity: Int = 1,
+    val timerVibrationEnabled: Boolean = true,
     val lastCloudSyncMillis: Long = 0L,
     val lastPulledRemoteUpdatedAt: Long = 0L
 )
@@ -83,6 +86,9 @@ class UserPreferencesRepository(private val context: Context) {
         val SCHOOL_RADIUS_METERS = intPreferencesKey("school_radius_meters")
         val AUTO_SILENT_AT_SCHOOL = booleanPreferencesKey("auto_silent_at_school")
         val IS_AT_SCHOOL_ACTIVE = booleanPreferencesKey("is_at_school_active")
+        val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
+        val HAPTIC_INTENSITY = intPreferencesKey("haptic_intensity")
+        val TIMER_VIBRATION_ENABLED = booleanPreferencesKey("timer_vibration_enabled")
         val LAST_CLOUD_SYNC = longPreferencesKey("last_cloud_sync")
         val LAST_PULLED_AT = longPreferencesKey("last_pulled_at")
     }
@@ -127,6 +133,9 @@ class UserPreferencesRepository(private val context: Context) {
             schoolRadiusMeters = prefs[Keys.SCHOOL_RADIUS_METERS] ?: 200,
             autoSilentAtSchool = prefs[Keys.AUTO_SILENT_AT_SCHOOL] ?: true,
             isAtSchoolActive = prefs[Keys.IS_AT_SCHOOL_ACTIVE] ?: false,
+            hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
+            hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 1).coerceIn(0, 2),
+            timerVibrationEnabled = prefs[Keys.TIMER_VIBRATION_ENABLED] ?: true,
             lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC] ?: 0L,
             lastPulledRemoteUpdatedAt = prefs[Keys.LAST_PULLED_AT] ?: 0L
         )
@@ -228,6 +237,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setAtSchoolActive(active: Boolean) {
         context.valutaMiDataStore.edit { it[Keys.IS_AT_SCHOOL_ACTIVE] = active }
+    }
+
+    suspend fun setHapticsEnabled(enabled: Boolean) {
+        context.valutaMiDataStore.edit { it[Keys.HAPTICS_ENABLED] = enabled }
+    }
+
+    suspend fun setHapticIntensity(intensity: Int) {
+        context.valutaMiDataStore.edit { it[Keys.HAPTIC_INTENSITY] = intensity.coerceIn(0, 2) }
+    }
+
+    suspend fun setTimerVibrationEnabled(enabled: Boolean) {
+        context.valutaMiDataStore.edit { it[Keys.TIMER_VIBRATION_ENABLED] = enabled }
     }
 
     suspend fun updateSyncTimestamps(lastSyncMillis: Long, lastPulledRemote: Long) {

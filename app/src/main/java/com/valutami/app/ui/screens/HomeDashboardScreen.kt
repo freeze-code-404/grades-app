@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,7 +124,8 @@ import java.util.UUID
 fun HomeDashboardScreen(
     uiState: ValutaMiUiState,
     vm: ValutaMiViewModel,
-    onNavigateTab: (Int) -> Unit
+    onNavigateTab: (Int) -> Unit,
+    onOpenSettings: () -> Unit = {}
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
@@ -242,23 +244,13 @@ fun HomeDashboardScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    if (uiState.subjects.isNotEmpty()) showAddGradeDialog = true else showAddEventDialog = true
-                },
-                containerColor = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor,
-                contentColor = if (isEditorial) visuals.onInkPillColor else Color.White
-            ) {
-                Icon(Icons.Default.Add, contentDescription = "Aggiungi")
-            }
-        }
+        contentColor = MaterialTheme.colorScheme.onBackground
     ) { padding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
@@ -271,7 +263,7 @@ fun HomeDashboardScreen(
                         careers = uiState.careers,
                         activeCareer = career,
                         onSelectCareer = { vm.selectCareer(it) },
-                        onAddCareer = { onNavigateTab(4) },
+                        onAddCareer = onOpenSettings,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -293,6 +285,20 @@ fun HomeDashboardScreen(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Settings,
+                                contentDescription = "Impostazioni",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

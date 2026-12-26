@@ -1,10 +1,19 @@
 package com.valutami.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,11 +52,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -207,7 +219,7 @@ fun AnimatedCircularGauge(
             )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
+            AnimatedRollingText(
                 text = centerLabel,
                 style = if (sizeDp >= 80) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
@@ -282,7 +294,12 @@ fun EmptyStateCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -330,7 +347,12 @@ fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -349,14 +371,14 @@ fun SectionHeader(
     }
 }
 
-fun Modifier.pressScale(scaleDown: Float = 0.97f): Modifier = composed {
+fun Modifier.pressScale(scaleDown: Float = 0.975f): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var isPressed by remember { mutableStateOf(false) }
 
     val targetScale = when {
         isPressed -> scaleDown
-        isHovered -> 1.012f
+        isHovered -> 1.015f
         else -> 1f
     }
     val scale by animateFloatAsState(
@@ -380,12 +402,116 @@ fun Modifier.pressScale(scaleDown: Float = 0.97f): Modifier = composed {
         }
 }
 
+fun Modifier.interactiveSurfaceHover(
+    hoverBorderColor: Color,
+    baseBorderColor: Color,
+    shape: Shape = RoundedCornerShape(18.dp),
+    scaleDown: Float = 0.98f
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    var isPressed by remember { mutableStateOf(false) }
+
+    val targetScale = when {
+        isPressed -> scaleDown
+        isHovered -> 1.015f
+        else -> 1f
+    }
+    val scale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "hoverScale"
+    )
+    val borderCol by animateColorAsState(
+        targetValue = if (isHovered || isPressed) hoverBorderColor else baseBorderColor,
+        animationSpec = tween(160),
+        label = "hoverBorder"
+    )
+    this
+        .hoverable(interactionSource)
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    isPressed = event.changes.any { it.pressed }
+                }
+            }
+        }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .border(if (isHovered) 1.5.dp else 1.dp, borderCol, shape)
+}
+
+@Composable
+fun AnimatedRollingText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    fontWeight: FontWeight = FontWeight.Bold,
+    fontFamily: FontFamily? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        text.forEachIndexed { index, char ->
+            AnimatedContent(
+                targetState = char,
+                transitionSpec = {
+                    (slideInVertically(tween(180)) { it / 2 } + fadeIn(tween(180))) togetherWith
+                        (slideOutVertically(tween(140)) { -it / 2 } + fadeOut(tween(140)))
+                },
+                label = "rollChar_$index"
+            ) { ch ->
+                Text(
+                    text = ch.toString(),
+                    style = style,
+                    color = color,
+                    fontWeight = fontWeight,
+                    fontFamily = fontFamily ?: style.fontFamily,
+                    softWrap = false,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AnimatedStatusText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    fontWeight: FontWeight = FontWeight.Bold,
+    maxLines: Int = 1,
+    modifier: Modifier = Modifier
+) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (slideInVertically(tween(220)) { it / 3 } + fadeIn(tween(200))) togetherWith
+                (slideOutVertically(tween(160)) { -it / 3 } + fadeOut(tween(160)))
+        },
+        modifier = modifier,
+        label = "statusText"
+    ) { value ->
+        Text(
+            text = value,
+            style = style,
+            color = color,
+            fontWeight = fontWeight,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 fun AnimatedMetricValue(
     value: Double?,
     decimals: Int = 2,
     suffix: String = "",
-    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineSmall,
+    style: TextStyle = MaterialTheme.typography.headlineSmall,
     color: Color = MaterialTheme.colorScheme.onSurface
 ) {
     val target = value?.toFloat() ?: 0f
