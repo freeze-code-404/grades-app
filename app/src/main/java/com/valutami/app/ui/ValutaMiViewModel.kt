@@ -9,6 +9,7 @@ import com.valutami.app.data.ValutaMiRepository
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.ActivityHistoryEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
@@ -92,6 +93,7 @@ data class ValutaMiUiState(
     val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
     val studySessions: List<StudySessionEntity> = emptyList(),
     val todos: List<StudentTodoEntity> = emptyList(),
+    val activityHistory: List<ActivityHistoryEntity> = emptyList(),
     val syncState: CloudSyncState = CloudSyncState()
 )
 
@@ -130,12 +132,13 @@ class ValutaMiViewModel(
         val events: List<AgendaEventEntity>,
         val attendance: List<AttendanceRecordEntity>,
         val studySessions: List<StudySessionEntity>,
-        val todos: List<StudentTodoEntity>
+        val todos: List<StudentTodoEntity>,
+        val activityHistory: List<ActivityHistoryEntity>
     )
 
     private val bundleFlow = activeCareerFlow.flatMapLatest { (_, _, active) ->
         if (active == null) {
-            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+            flowOf(CareerBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
         } else {
             val partA = combine(
                 repository.observePeriods(active.id),
@@ -153,9 +156,12 @@ class ValutaMiViewModel(
                 repository.observeAgendas(active.id)
             ) { tt, ev, att, ss, ag -> arrayOf(tt, ev, att, ss, ag) }
 
-            val partC = repository.observeTodos(active.id)
+            val partC = combine(
+                repository.observeTodos(active.id),
+                repository.observeActivityHistory(active.id)
+            ) { td, hist -> td to hist }
 
-            combine(partA, partB, partC) { a, b, td ->
+            combine(partA, partB, partC) { a, b, (td, hist) ->
                 @Suppress("UNCHECKED_CAST")
                 CareerBundle(
                     agendas = b[4] as List<AgendaBoardEntity>,
@@ -168,7 +174,8 @@ class ValutaMiViewModel(
                     events = b[1] as List<AgendaEventEntity>,
                     attendance = b[2] as List<AttendanceRecordEntity>,
                     studySessions = b[3] as List<StudySessionEntity>,
-                    todos = td
+                    todos = td,
+                    activityHistory = hist
                 )
             }
         }
@@ -195,6 +202,7 @@ class ValutaMiViewModel(
             attendanceRecords = bundle.attendance,
             studySessions = bundle.studySessions,
             todos = bundle.todos,
+            activityHistory = bundle.activityHistory,
             syncState = sync
         )
     }.stateIn(
@@ -243,13 +251,19 @@ class ValutaMiViewModel(
     ) = viewModelScope.launch {
         val now = System.currentTimeMillis()
         val careerId = UUID.randomUUID().toString()
+        val defaultCareerName = when (type) {
+            CareerType.SCUOLA_MEDIA -> "Scuola Media"
+            CareerType.SCUOLA -> "Scuola Superiore"
+            CareerType.UNIVERSITA -> "Corso di Laurea"
+        }
         val career = CareerEntity(
             id = careerId,
-            name = name.trim().ifBlank { if (type == CareerType.SCUOLA) "Scuola Superiore" else "Corso di Laurea" },
+            name = name.trim().ifBlank { defaultCareerName },
             type = type,
             academicYearLabel = yearLabel,
             isActive = true,
-            targetAverage = if (type == CareerType.SCUOLA) 7.5 else 27.0,
+            targetAverage = if (type.isSchool1To10) 7.5 else 27.0,
+            schoolYearTier = if (type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else SchoolYearTier.QUARTO_ANNO,
             updatedAt = now
         )
         repository.saveCareer(career, setActive = true)
@@ -257,7 +271,7 @@ class ValutaMiViewModel(
             AgendaBoardEntity(
                 id = UUID.randomUUID().toString(),
                 careerId = careerId,
-                name = if (type == CareerType.SCUOLA) "Verifiche & Interrogazioni" else "Appelli & Esami",
+                name = if (type.isSchool1To10) "Verifiche & Interrogazioni" else "Appelli & Esami",
                 colorHex = "#3949AB",
                 description = "Prove principali",
                 updatedAt = now
@@ -303,7 +317,7 @@ class ValutaMiViewModel(
                     name = sName,
                     shortCode = sName.take(3).uppercase(),
                     colorHex = SubjectColorPalette[idx % SubjectColorPalette.size],
-                    targetGrade = if (type == CareerType.SCUOLA) 7.5 else 27.0,
+                    targetGrade = if (type.isSchool1To10) 7.5 else 27.0,
                     cfu = 6,
                     updatedAt = now
                 )
@@ -640,6 +654,19 @@ class ValutaMiViewModel(
 
     fun setBiometricLock(enabled: Boolean) = viewModelScope.launch {
         repository.prefs.setBiometricLockEnabled(enabled)
+    }
+
+    fun setProtectSensitiveActions(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setProtectSensitiveActions(enabled)
+    }
+
+    fun clearActivityHistory(careerId: String? = uiState.value.activeCareer?.id) = viewModelScope.launch {
+        repository.clearActivityHistory(careerId)
+    }
+
+    fun resetAllLocalData() = viewModelScope.launch {
+        repository.resetAllLocalData()
+        showMessage("Tutti i dati locali sono stati azzerati.")
     }
 
     fun setWeekAMonday(epochDay: Long) = viewModelScope.launch {

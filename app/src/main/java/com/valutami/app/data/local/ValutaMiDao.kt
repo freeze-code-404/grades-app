@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.ActivityHistoryEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
@@ -359,4 +360,37 @@ interface ValutaMiDao {
 
     @Query("UPDATE student_todos SET needsSync = 0 WHERE id = :id")
     suspend fun markTodoSynced(id: String)
+
+    // --- Activity History (Cronologia) ---
+    @Query("SELECT * FROM activity_history WHERE careerId = :careerId ORDER BY timestampMillis DESC LIMIT 500")
+    fun observeActivityHistory(careerId: String): Flow<List<ActivityHistoryEntity>>
+
+    @Query("SELECT * FROM activity_history ORDER BY timestampMillis DESC")
+    suspend fun getAllActivityHistory(): List<ActivityHistoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertActivityHistory(item: ActivityHistoryEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertActivityHistoryList(items: List<ActivityHistoryEntity>)
+
+    @Query("DELETE FROM activity_history WHERE careerId = :careerId")
+    suspend fun clearActivityHistoryForCareer(careerId: String)
+
+    @Query("DELETE FROM activity_history")
+    suspend fun clearAllActivityHistory()
+
+    // --- Full Local Reset (protected by owner verification) ---
+    @Query("DELETE FROM careers") suspend fun wipeCareers()
+    @Query("DELETE FROM agendas") suspend fun wipeAgendas()
+    @Query("DELETE FROM academic_periods") suspend fun wipePeriods()
+    @Query("DELETE FROM subjects") suspend fun wipeSubjects()
+    @Query("DELETE FROM school_grades") suspend fun wipeSchoolGrades()
+    @Query("DELETE FROM university_exams") suspend fun wipeUniversityExams()
+    @Query("DELETE FROM partial_exams") suspend fun wipePartialExams()
+    @Query("DELETE FROM timetable_slots") suspend fun wipeTimetableSlots()
+    @Query("DELETE FROM agenda_events") suspend fun wipeAgendaEvents()
+    @Query("DELETE FROM attendance_records") suspend fun wipeAttendanceRecords()
+    @Query("DELETE FROM study_sessions") suspend fun wipeStudySessions()
+    @Query("DELETE FROM student_todos") suspend fun wipeTodos()
 }

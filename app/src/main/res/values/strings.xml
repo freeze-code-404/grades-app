@@ -2,9 +2,21 @@
     <string name="app_name">ValutaMi</string>
     <string name="widget_name">ValutaMi • Oggi</string>
     <string name="widget_description">Media attuale, lezioni di oggi e prossime verifiche o esami.</string>
+    <string name="widget_timetable_name">ValutaMi • Orario Live</string>
+    <string name="widget_timetable_description">Lezione in corso, prossima ora, aula e settimana A/B.</string>
+    <string name="widget_agenda_name">ValutaMi • Agenda &amp; Impegni</string>
+    <string name="widget_agenda_description">Prossime verifiche, interrogazioni, compiti ed esami con countdown.</string>
+    <string name="widget_focus_name">ValutaMi • Timer Focus</string>
+    <string name="widget_focus_description">Minuti studiati oggi, stato timer e avvio rapido Pomodoro.</string>
     <string name="widget_loading">Caricamento ValutaMi…</string>
     <string name="notif_channel_events_name">Verifiche ed Esami</string>
-    <string name="notif_channel_events_desc">Preavvisi per verifiche, interrogazioni, esami e prompt per inserire il voto.</string>
+    <string name="notif_channel_events_desc">Preavvisi personalizzabili per verifiche, interrogazioni, esami e compiti.</string>
+    <string name="notif_channel_urgent_name">Avvisi Urgenti (Stile Chiamata)</string>
+    <string name="notif_channel_urgent_desc">Sveglie e avvisi a schermo intero con suoneria per prove ed esami importanti.</string>
+    <string name="notif_channel_post_name">Com\'è andata? (Post-prova)</string>
+    <string name="notif_channel_post_desc">Promemoria amichevoli dopo una prova per registrare voto o stima.</string>
+    <string name="notif_channel_focus_done_name">Fine Timer Focus</string>
+    <string name="notif_channel_focus_done_desc">Suoneria e avviso al termine delle sessioni Pomodoro e delle pause.</string>
     <string name="notif_channel_digest_name">Riepilogo Serale</string>
     <string name="notif_channel_digest_desc">Riepilogo quotidiano delle lezioni e scadenze di domani.</string>
 </resources>

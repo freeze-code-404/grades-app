@@ -7,8 +7,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 enum class CareerType(val labelIt: String) {
-    SCUOLA("Scuola"),
-    UNIVERSITA("Università")
+    SCUOLA("Scuola Superiore"),
+    SCUOLA_MEDIA("Scuola Media"),
+    UNIVERSITA("Università");
+
+    val isSchool1To10: Boolean
+        get() = this == SCUOLA || this == SCUOLA_MEDIA
 }
 
 @Serializable
@@ -19,7 +23,8 @@ enum class CategoryAverageMode(val labelIt: String) {
 
 @Serializable
 enum class SchoolYearTier(val labelIt: String) {
-    BIENNIO("Biennio / Medie"),
+    SCUOLA_MEDIA("Scuola Media (1ª–3ª)"),
+    BIENNIO("Biennio Superiori (1ª–2ª)"),
     TERZO_ANNO("3° Anno (Triennio)"),
     QUARTO_ANNO("4° Anno (Triennio)"),
     QUINTO_ANNO("5° Anno (Maturità)")
@@ -107,6 +112,21 @@ enum class AppIconVariant(
     EDITORIAL("Editorial Paper", "Foglio avorio su antracite • Stile B", true, "com.valutami.app.MainActivityAliasEditorial"),
     BENTO("Vivid Bento", "Griglia 2×2 colorata • Stile C", true, "com.valutami.app.MainActivityAliasBento"),
     MIDNIGHT("Midnight Neon", "Anello ciano-lime su nero OLED", true, "com.valutami.app.MainActivityAliasMidnight")
+}
+
+@Serializable
+enum class TimerRingtonePreset(
+    val labelIt: String,
+    val subtitleIt: String,
+    val isPro: Boolean = false
+) {
+    CAMPANA_ZEN("Campana Zen", "Armonica rilassante a fine sessione"),
+    ARPA_ACCADEMICA("Arpa Accademica", "Accordo ascendente luminoso"),
+    CARILLON_CRISTALLO("Carillon Cristallo", "Melodia delicata a tre note"),
+    SVEGLIA_CLASSICA("Sveglia Classica", "Doppio squillo deciso per non distrarsi"),
+    IMPULSO_DIGITALE("Impulso Digitale", "Beep tecnico rapido"),
+    SISTEMA_PREDEFINITA("Suoneria di Sistema", "Usa il tono notifiche/sveglia del telefono"),
+    FILE_PERSONALE_PRO("File Audio (.mp3 / .m4a)", "Scegli una tua canzone o suoneria • PRO", isPro = true)
 }
 
 @Serializable
@@ -344,6 +364,7 @@ data class AgendaEventEntity(
     val energyLevel: Int = 1,
     val estimatedMinutes: Int = 45,
     val actualMinutes: Int = 0,
+    val urgentCallAlert: Boolean = false,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
     val needsSync: Boolean = true
@@ -408,14 +429,30 @@ data class StudentTodoEntity(
     val scheduledStartMinute: Int? = null,
     val energyLevel: Int = 1,
     val subtasksText: String = "",
+    val reminderMinutesBefore: Int? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
     val needsSync: Boolean = true
 )
 
 @Serializable
+@Entity(
+    tableName = "activity_history",
+    indices = [Index("careerId"), Index("timestampMillis")]
+)
+data class ActivityHistoryEntity(
+    @PrimaryKey val id: String,
+    val careerId: String,
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val category: String, // VOTO, ESAME, AGENDA, ORARIO, MATERIA, STUDIO, BACKUP, SICUREZZA
+    val actionTitle: String,
+    val details: String = "",
+    val entityId: String? = null
+)
+
+@Serializable
 data class ValutaMiBackupPayload(
-    val schemaVersion: Int = 4,
+    val schemaVersion: Int = 5,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val careers: List<CareerEntity> = emptyList(),
     val agendas: List<AgendaBoardEntity> = emptyList(),
@@ -428,5 +465,6 @@ data class ValutaMiBackupPayload(
     val agendaEvents: List<AgendaEventEntity> = emptyList(),
     val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
     val studySessions: List<StudySessionEntity> = emptyList(),
-    val todos: List<StudentTodoEntity> = emptyList()
+    val todos: List<StudentTodoEntity> = emptyList(),
+    val activityHistory: List<ActivityHistoryEntity> = emptyList()
 )

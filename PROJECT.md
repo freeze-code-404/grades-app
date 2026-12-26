@@ -1,0 +1,67 @@
+# Project: ValutaMi v2.6.0
+
+## Architecture
+Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk = 26`, `targetSdk = 35`, `compileSdk = 35`, `versionCode = 6`, `versionName = "2.6.0"`), offline-first with Room (`valutami_database.db`, schema v5, idempotent migrations `1→2→3→4→5`, ZERO `.fallbackToDestructiveMigration()`), DataStore Preferences (`valutami_prefs`), Keystore AES-GCM secret storage (`valutami_secure_keystore.xml`, excluded from backup), WorkManager + `AlarmManager` notifications/reminders, `ForegroundService` Focus Timer, Glance AppWidgets, ML Kit on-device OCR, and optional Firebase Auth/Firestore sync (`BuildConfig.FIREBASE_ENABLED = false` until user provides `app/google-services.json`).
+
+**Historical tags preserved**: `v1.5.0`, `v2.0.0`, `v2.1.0`, `v2.2.0` (`e21301e`).
+**Immutable config**: NEVER modify `settings.gradle.kts` (Aliyun mirrors + `google()`). Keep `applicationId = "com.valutami.app"`. Never commit `.agents/teamwork/`.
+
+## Code Layout
+- `app/src/main/java/com/valutami/app/`
+  - `MainActivity.kt`, `ValutaMiApplication.kt`
+  - `data/ValutaMiRepository.kt`
+  - `data/local/` (`ValutaMiDatabase.kt`, `ValutaMiDao.kt`, `ValutaMiConverters.kt`, `UserPreferencesRepository.kt`, `DemoDataSeeder.kt`, `entities/Entities.kt`)
+  - `data/export/` (`CsvImportExportManager.kt`, `JsonBackupManager.kt`, `PdfReportGenerator.kt`, `TimetableExporter.kt` [P3], `TimetableOcrParser.kt` [P3])
+  - `data/sync/` (`FirebaseSyncManager.kt`, `CloudSyncWorker.kt`, `GoogleDriveBackupWorker.kt` [P4])
+  - `data/ai/` (`SecureKeyStore.kt` [P4], `ValutaMiAiClient.kt` [P4], `AiActionModels.kt` [P4])
+  - `domain/calculator/` (`AttendanceCalculator.kt`, `GradeModifierParser.kt`, `SchoolPerformanceCalculator.kt`, `StudyAnalyticsCalculator.kt`, `UniversityPerformanceCalculator.kt`)
+  - `domain/planner/` (`StudyPlanGenerator.kt`)
+  - `domain/notifications/` (`PostEventPrompts.kt` [P2])
+  - `system/` (`AppIconSwitcher.kt`, `BiometricLockManager.kt`, `FileShareHelper.kt`, `FocusTimerNotificationManager.kt`, `FocusTimerService.kt` [P2], `RingtonePlayer.kt` [P2], `SchoolGeofenceManager.kt`, `SmartNotificationScheduler.kt`, `ExactAlarmScheduler.kt` [P2], `ValutaMiAlarmReceiver.kt` [P2], `ValutaMiBootReceiver.kt` [P2], `SystemCalendarBridge.kt`, `ValutaMiHaptics.kt`)
+  - `widget/` (`ValutaMiTodayWidget.kt`, `ValutaMiTimetableWidget.kt` [P3], `ValutaMiAgendaWidget.kt` [P3], `ValutaMiFocusWidget.kt` [P3], `WidgetConfigActivity.kt` [P3])
+  - `ui/` (`ValutaMiMainScreen.kt`, `ValutaMiViewModel.kt`, `BiometricLockScreen.kt`, `onboarding/OnboardingScreen.kt`, `theme/`, `components/`, `screens/`)
+- `app/src/main/res/xml/` (`backup_rules.xml`, `data_extraction_rules.xml`, `file_paths.xml`, widget info XMLs)
+- `app/src/test/java/com/valutami/app/` (unit tests, migration tests, Roborazzi screenshot tests)
+
+## Feature Inventory (All 21 Requirements Assigned)
+| # | Feature | Phase | Source |
+|---|---------|-------|--------|
+| 1 | Push/local notifications, reminders, urgent call-style alerts & ringtones | P2 | ORIGINAL_REQUEST #1 |
+| 2 | Customizable widgets (agenda, live timetable, focus/commitments) | P3 | ORIGINAL_REQUEST #2 |
+| 3 | Focus Timer v2 (ForegroundService, widget, ringtones, optional sound, Pro MP3/M4A picker, Focus Shield) | P2 | ORIGINAL_REQUEST #3 |
+| 4 | Improved GPS school geofence + DND (active check + restore previous filter) | P2 | ORIGINAL_REQUEST #4 |
+| 5 | Activity history (`cronologia`) + double-confirm delete + biometric gate | P1 | ORIGINAL_REQUEST #5 |
+| 6 | Owner verification (biometric/device credential) for sensitive actions & reset (API 26–35 safe) | P1 | ORIGINAL_REQUEST #6 |
+| 7 | AI planner & assistant (BYO Keystore API key, read app context, confirmed actions) | P4 | ORIGINAL_REQUEST #7 |
+| 8 | Enhanced deterministic non-AI study/work planner | P4 | ORIGINAL_REQUEST #8 |
+| 9 | Student-friendly Guide / Help screen (10–18 yo Italian students) | P5 | ORIGINAL_REQUEST #9 |
+| 10 | Interactive, skippable, re-runnable first-use tutorial | P5 | ORIGINAL_REQUEST #10 |
+| 11 | Google/Cloud backup (reinstall & multi-device: Auto Backup + SAF Drive + Firebase rules) | P4 | ORIGINAL_REQUEST #11 |
+| 12 | Timetable import (camera/gallery OCR + text) & export (PDF, image, Excel `.xlsx`, print) | P3 | ORIGINAL_REQUEST #12 |
+| 13 | Rich post-test notifications ("Com'è andata?", "Quanto hai preso?", quick actions) | P2 | ORIGINAL_REQUEST #13 |
+| 14 | Middle school track ("Scuola Media" / `CareerType.SCUOLA_MEDIA` + presets) | P1 | ORIGINAL_REQUEST #14 |
+| 15 | Design switcher (`B-Ellie`, etc.) ONLY in Settings, never Home/main screens | P1 | ORIGINAL_REQUEST #15 |
+| 16 | Circular grey `?` info icon beside every function/calculation/setting | P5 | ORIGINAL_REQUEST #16 |
+| 17 | Automatic & customizable event/homework/task reminders | P2 | ORIGINAL_REQUEST #17 |
+| 18 | Improved Agenda / Calendar / Timetable UX (fixes, week-strip, now line, clickable slots) | P3 | ORIGINAL_REQUEST #18 |
+| 19 | Font & text hierarchy evaluation (`OpenDyslexic`, `displayLarge`/`Small`, no tiny `8.sp`/`10.sp`) | P5 | ORIGINAL_REQUEST #19 |
+| 20 | Interactive overall UX (keypads, sliders, chips, fewer plain boxes) | P5 | ORIGINAL_REQUEST #20 |
+| 21 | Release readiness, security audit, R8 build, CI update, full interactive emulator walkthrough | P6 | ORIGINAL_REQUEST #21 |
+
+## Milestones / Phases
+| Phase | Name | Requirements | Dependencies | Status | Commit |
+|-------|------|-------------|--------------|--------|--------|
+| P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | IN_PROGRESS | pending |
+| P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | PLANNED | pending |
+| P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | PLANNED | pending |
+| P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | PLANNED | pending |
+| P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
+| P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
+
+## Interface Contracts
+- **Room v5 (`ValutaMiDatabase`)**: Idempotent `MIGRATION_1_2`..`MIGRATION_4_5` (`hasColumn`, `IF NOT EXISTS`). `ValutaMiBackupPayload.schemaVersion = 5`, includes `activityHistory: List<ActivityHistoryEntity> = emptyList()`. Backward compatible with v1–v4 JSON via `ignoreUnknownKeys = true` + default values.
+- **`CareerType.isSchool1To10`**: Canonical check for 1–10 grading scale (`SCUOLA` + `SCUOLA_MEDIA`). Never compare `== CareerType.SCUOLA` for scale/UI branching unless specifically distinguishing High School MIM credits (`SchoolYearTier.SCUOLA_MEDIA -> null`).
+- **`BiometricLockManager.authenticateSensitiveAction(activity, title, subtitle, onSuccess, onError)`**: API 26–29 uses `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` or `setDeviceCredentialAllowed(true)` (avoiding `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` crash on API < 30). API 30+ uses `BIOMETRIC_STRONG or BIOMETRIC_WEAK or DEVICE_CREDENTIAL`.
+- **`SecureKeyStore` (`valutami_secure_keystore.xml`)**: Excluded in `backup_rules.xml` & `data_extraction_rules.xml`. Never write API keys to DataStore or logs.
+- **Notification Deep Links**: Intent extras `valutami_nav_tab`, `valutami_open_event_id`, `valutami_open_grade_conv_event_id`, `valutami_open_focus` handled in `MainActivity` / `ValutaMiMainScreen`.
+- **Per-phase Gate**: `./gradlew testDebugUnitTest lintDebug assembleDebug` pass + real Android emulator launch & PNG screenshots in `/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e5880dde-9d65-48be-85a0-cb0c62804350` + Reviewer `APPROVE` + Auditor `CLEAN` + clean git commit (excluding `.agents/`) + Italian report to Sentinel.

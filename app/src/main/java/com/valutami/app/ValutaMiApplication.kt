@@ -17,7 +17,7 @@ class ValutaMiApplication : Application() {
 
     val database by lazy { ValutaMiDatabase.getInstance(this) }
     val preferencesRepository by lazy { UserPreferencesRepository(this) }
-    val repository by lazy { ValutaMiRepository(this, database.dao(), preferencesRepository) }
+    val repository by lazy { ValutaMiRepository(this, database.dao(), preferencesRepository, database) }
     val syncManager by lazy { FirebaseSyncManager(this, database.dao(), preferencesRepository) }
 
     override fun onCreate() {

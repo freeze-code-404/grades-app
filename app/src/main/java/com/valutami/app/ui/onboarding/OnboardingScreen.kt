@@ -31,6 +31,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +62,15 @@ fun OnboardingScreen(
     var careerType by remember { mutableStateOf(CareerType.SCUOLA) }
     var careerName by remember { mutableStateOf("") }
     var academicYear by remember { mutableStateOf(defaultYear) }
-    var periodPreset by remember { mutableStateOf(0) }
+    var periodPreset by remember { mutableIntStateOf(0) }
 
+    val middleSchoolSubjectsPreset = remember {
+        listOf(
+            "Italiano", "Matematica", "Scienze", "Storia", "Geografia",
+            "Inglese", "Seconda lingua straniera", "Tecnologia",
+            "Arte e Immagine", "Musica", "Educazione Fisica", "Educazione Civica"
+        )
+    }
     val schoolSubjectsPreset = remember {
         listOf("Italiano", "Matematica", "Inglese", "Storia", "Fisica", "Informatica", "Scienze", "Filosofia", "Latino", "Arte")
     }
@@ -71,16 +79,30 @@ fun OnboardingScreen(
     }
     val selectedSubjects = remember(careerType) {
         mutableStateListOf<String>().apply {
-            addAll(if (careerType == CareerType.SCUOLA) listOf("Italiano", "Matematica", "Inglese", "Storia", "Fisica") else listOf("Analisi Matematica I", "Algoritmi", "Basi di Dati"))
+            addAll(
+                when (careerType) {
+                    CareerType.SCUOLA_MEDIA -> listOf("Italiano", "Matematica", "Scienze", "Storia", "Geografia", "Inglese", "Tecnologia", "Educazione Civica")
+                    CareerType.SCUOLA -> listOf("Italiano", "Matematica", "Inglese", "Storia", "Fisica")
+                    CareerType.UNIVERSITA -> listOf("Analisi Matematica I", "Algoritmi", "Basi di Dati")
+                }
+            )
         }
     }
 
-    val periodOptions = if (careerType == CareerType.SCUOLA) {
-        listOf(
-            "Trimestre + Pentamestre" to listOf("Trimestre", "Pentamestre"),
-            "1° e 2° Quadrimestre" to listOf("1° Quadrimestre", "2° Quadrimestre"),
-            "Anno unico" to listOf("Anno Scolastico")
-        )
+    val periodOptions = if (careerType.isSchool1To10) {
+        if (careerType == CareerType.SCUOLA_MEDIA) {
+            listOf(
+                "1° e 2° Quadrimestre" to listOf("1° Quadrimestre", "2° Quadrimestre"),
+                "Trimestre + Pentamestre" to listOf("Trimestre", "Pentamestre"),
+                "Anno unico" to listOf("Anno Scolastico")
+            )
+        } else {
+            listOf(
+                "Trimestre + Pentamestre" to listOf("Trimestre", "Pentamestre"),
+                "1° e 2° Quadrimestre" to listOf("1° Quadrimestre", "2° Quadrimestre"),
+                "Anno unico" to listOf("Anno Scolastico")
+            )
+        }
     } else {
         listOf(
             "1° e 2° Semestre" to listOf("1° Semestre", "2° Semestre"),
@@ -136,29 +158,48 @@ fun OnboardingScreen(
             }
 
             Text("1. Scegli il tuo percorso principale", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CareerType.entries.forEach { type ->
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(CareerType.SCUOLA_MEDIA, CareerType.SCUOLA, CareerType.UNIVERSITA).forEach { type ->
+                    val label = when (type) {
+                        CareerType.SCUOLA_MEDIA -> "Scuola Media (1ª–3ª)"
+                        CareerType.SCUOLA -> "Scuola Superiore (1–10)"
+                        CareerType.UNIVERSITA -> "Università (30L/CFU)"
+                    }
                     FilterChip(
                         selected = careerType == type,
                         onClick = {
                             careerType = type
                             periodPreset = 0
                         },
-                        label = { Text(if (type == CareerType.SCUOLA) "Scuola (1–10)" else "Università (30L/CFU)") },
+                        label = { Text(label) },
                         leadingIcon = if (careerType == type) {
                             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                         } else {
-                            { Icon(if (type == CareerType.SCUOLA) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.School, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                        },
-                        modifier = Modifier.weight(1f)
+                            {
+                                Icon(
+                                    if (type.isSchool1To10) Icons.AutoMirrored.Filled.MenuBook else Icons.Default.School,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     )
                 }
             }
 
+            val exampleHint = when (careerType) {
+                CareerType.SCUOLA_MEDIA -> "2ª Media • Sez. A"
+                CareerType.SCUOLA -> "4ª Liceo Scientifico"
+                CareerType.UNIVERSITA -> "Ingegneria Informatica"
+            }
             OutlinedTextField(
                 value = careerName,
                 onValueChange = { careerName = it },
-                label = { Text("Nome percorso (es. ${if (careerType == CareerType.SCUOLA) "4ª Liceo Scientifico" else "Ingegneria Informatica"})") },
+                label = { Text("Nome percorso (es. $exampleHint)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -182,7 +223,11 @@ fun OnboardingScreen(
             }
 
             Text("3. Materie / esami iniziali (opzionale)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            val options = if (careerType == CareerType.SCUOLA) schoolSubjectsPreset else uniSubjectsPreset
+            val options = when (careerType) {
+                CareerType.SCUOLA_MEDIA -> middleSchoolSubjectsPreset
+                CareerType.SCUOLA -> schoolSubjectsPreset
+                CareerType.UNIVERSITA -> uniSubjectsPreset
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { subj ->
                     val selected = subj in selectedSubjects
@@ -200,8 +245,13 @@ fun OnboardingScreen(
             Button(
                 onClick = {
                     val chosenPeriods = periodOptions.getOrNull(periodPreset)?.second ?: listOf("Periodo 1")
+                    val defaultName = when (careerType) {
+                        CareerType.SCUOLA_MEDIA -> "Scuola Media"
+                        CareerType.SCUOLA -> "Scuola Superiore"
+                        CareerType.UNIVERSITA -> "Corso di Laurea"
+                    }
                     onCompleteSetup(
-                        careerName.ifBlank { if (careerType == CareerType.SCUOLA) "Scuola Superiore" else "Corso di Laurea" },
+                        careerName.ifBlank { defaultName },
                         careerType,
                         academicYear.ifBlank { defaultYear },
                         chosenPeriods,

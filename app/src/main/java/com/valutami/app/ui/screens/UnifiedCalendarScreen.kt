@@ -632,7 +632,7 @@ fun UnifiedCalendarScreen(
     }
 
     eventToConvert?.let { ev ->
-        if (career.type == CareerType.SCUOLA && uiState.subjects.isNotEmpty()) {
+        if (career.type.isSchool1To10 && uiState.subjects.isNotEmpty()) {
             AddSchoolGradeDialog(
                 career = career,
                 subjects = uiState.subjects,
@@ -925,8 +925,7 @@ private fun WeeklyTimetableGrid(
             }
             Text(
                 text = if (slots.isEmpty()) "Nessuna lezione in orario • Tocca + per aggiungere"
-                else if (isEditorial) "Stile Ellie Timebox • Tocca una lezione per modificarla"
-                else "Stile Appscuola Blocchi Colore • Tocca una lezione per modificarla",
+                else "Tocca una lezione per modificarla o eliminarla",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

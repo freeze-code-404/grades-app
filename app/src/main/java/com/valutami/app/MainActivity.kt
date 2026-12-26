@@ -1,12 +1,14 @@
 package com.valutami.app
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -17,6 +19,8 @@ import com.valutami.app.ui.ValutaMiMainScreen
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.onboarding.OnboardingScreen
 import com.valutami.app.ui.theme.ValutaMiTheme
+
+private const val BACKGROUND_RELOCK_TIMEOUT_MS = 30_000L
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,6 +34,7 @@ class MainActivity : FragmentActivity() {
             val uiState by vm.uiState.collectAsStateWithLifecycle()
             var isUnlocked by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
+            var backgroundedAtElapsedMillis by remember { mutableStateOf<Long?>(null) }
 
             val needsLock = uiState.preferences.biometricLockEnabled &&
                 !isUnlocked &&
@@ -49,6 +54,8 @@ class MainActivity : FragmentActivity() {
             }
 
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+            val latestBiometricLockEnabled by rememberUpdatedState(uiState.preferences.biometricLockEnabled)
+            val latestIsUnlocked by rememberUpdatedState(isUnlocked)
             androidx.compose.runtime.DisposableEffect(
                 lifecycleOwner,
                 uiState.preferences.schoolGeofenceEnabled,
@@ -56,13 +63,33 @@ class MainActivity : FragmentActivity() {
                 uiState.preferences.schoolLng
             ) {
                 val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                    if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME &&
-                        uiState.preferences.schoolGeofenceEnabled &&
-                        uiState.preferences.schoolLat != null &&
-                        uiState.preferences.schoolLng != null &&
-                        com.valutami.app.system.SchoolGeofenceManager.hasLocationPermission(this@MainActivity)
-                    ) {
-                        vm.evaluateOrSimulateSchoolArrival(this@MainActivity, simulateArrival = false)
+                    when (event) {
+                        androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
+                            if (latestIsUnlocked && backgroundedAtElapsedMillis == null) {
+                                backgroundedAtElapsedMillis = SystemClock.elapsedRealtime()
+                            }
+                        }
+                        androidx.lifecycle.Lifecycle.Event.ON_START -> {
+                            val bgAt = backgroundedAtElapsedMillis
+                            if (bgAt != null) {
+                                val elapsed = SystemClock.elapsedRealtime() - bgAt
+                                backgroundedAtElapsedMillis = null
+                                if (latestBiometricLockEnabled && elapsed > BACKGROUND_RELOCK_TIMEOUT_MS) {
+                                    isUnlocked = false
+                                    authError = null
+                                }
+                            }
+                        }
+                        androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                            if (uiState.preferences.schoolGeofenceEnabled &&
+                                uiState.preferences.schoolLat != null &&
+                                uiState.preferences.schoolLng != null &&
+                                com.valutami.app.system.SchoolGeofenceManager.hasLocationPermission(this@MainActivity)
+                            ) {
+                                vm.evaluateOrSimulateSchoolArrival(this@MainActivity, simulateArrival = false)
+                            }
+                        }
+                        else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)

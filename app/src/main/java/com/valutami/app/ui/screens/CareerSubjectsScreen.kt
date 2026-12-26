@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.AttendanceType
 import com.valutami.app.data.local.entities.CareerType
@@ -81,6 +82,7 @@ import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
+import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.AnimatedCircularGauge
@@ -103,7 +105,8 @@ import java.util.UUID
 @Composable
 fun CareerSubjectsScreen(
     uiState: ValutaMiUiState,
-    vm: ValutaMiViewModel
+    vm: ValutaMiViewModel,
+    activity: FragmentActivity? = null
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
@@ -127,6 +130,7 @@ fun CareerSubjectsScreen(
     ) { activeSub ->
         if (activeSub != null) {
             SubjectDetailView(
+                activity = activity,
                 subject = activeSub,
                 uiState = uiState,
                 vm = vm,
@@ -159,7 +163,7 @@ fun CareerSubjectsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (career.type == CareerType.SCUOLA) "Materie e Voti" else "Corsi ed Esami",
+                            text = if (career.type.isSchool1To10) "Materie e Voti" else "Corsi ed Esami",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground,
@@ -169,12 +173,12 @@ fun CareerSubjectsScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         OutlinedButton(onClick = { showAddSubject = true }) {
-                            Text(if (career.type == CareerType.SCUOLA) "+ Materia" else "+ Corso", maxLines = 1)
+                            Text(if (career.type.isSchool1To10) "+ Materia" else "+ Corso", maxLines = 1)
                         }
                     }
 
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val labels = listOf(if (career.type == CareerType.SCUOLA) "Materie" else "Corsi", "Assenze")
+                        val labels = listOf(if (career.type.isSchool1To10) "Materie" else "Corsi", "Assenze")
                         labels.forEachIndexed { idx, label ->
                             SegmentedButton(
                                 selected = sectionMode == idx,
@@ -218,7 +222,7 @@ fun CareerSubjectsScreen(
                         contentPadding = PaddingValues(bottom = 112.dp)
                     ) {
                         items(filteredSubjects, key = { it.id }) { sub ->
-                            if (career.type == CareerType.SCUOLA) {
+                            if (career.type.isSchool1To10) {
                                 val stats = SchoolPerformanceCalculator.computeSubjectStats(career, sub, uiState.schoolGrades, selectedPeriodId)
                                 val avg = stats.overallAverage
                                 Card(
@@ -416,7 +420,7 @@ fun CareerSubjectsScreen(
                 }
             } else {
                 // Attendance & Frequency tab
-                val schoolSummary = if (career.type == CareerType.SCUOLA) {
+                val schoolSummary = if (career.type.isSchool1To10) {
                     AttendanceCalculator.computeSchoolSummary(
                         uiState.attendanceRecords,
                         uiState.subjects,
@@ -714,6 +718,7 @@ fun CareerSubjectsScreen(
 
 @Composable
 private fun SubjectDetailView(
+    activity: FragmentActivity?,
     subject: SubjectEntity,
     uiState: ValutaMiUiState,
     vm: ValutaMiViewModel,
@@ -721,6 +726,7 @@ private fun SubjectDetailView(
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
+    val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
     var showAddGrade by remember { mutableStateOf(false) }
     var editingGrade by remember { mutableStateOf<SchoolGradeEntity?>(null) }
     var showAddPartial by remember { mutableStateOf(false) }
@@ -728,6 +734,7 @@ private fun SubjectDetailView(
     var showAddExam by remember { mutableStateOf(false) }
     var showEditSubject by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showScreenLockDialog by remember { mutableStateOf(false) }
     var newTopicText by remember { mutableStateOf("") }
 
     val subjectGrades = uiState.schoolGrades.filter { it.subjectId == subject.id }.sortedByDescending { it.dateEpochDay }
@@ -746,7 +753,7 @@ private fun SubjectDetailView(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    if (career.type == CareerType.SCUOLA) {
+                    if (career.type.isSchool1To10) {
                         editingGrade = null
                         showAddGrade = true
                     } else showAddExam = true
@@ -832,7 +839,7 @@ private fun SubjectDetailView(
                 }
             }
 
-            if (career.type == CareerType.SCUOLA) {
+            if (career.type.isSchool1To10) {
                 val stats = SchoolPerformanceCalculator.computeSubjectStats(career, subject, uiState.schoolGrades)
                 val req = SchoolPerformanceCalculator.calculateRequiredGrade(stats.weightedSum, stats.totalWeight, subject.targetGrade)
                 item {
@@ -1124,15 +1131,50 @@ private fun SubjectDetailView(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Eliminare ${subject.name}?") },
-            text = { Text("Verranno rimossi anche i voti, esami e lezioni collegati a questa materia.") },
+            text = {
+                Text(
+                    if (protectOwnerActions) {
+                        "Verranno rimossi anche i voti, esami e lezioni collegati a questa materia. Verrà richiesta la verifica del proprietario."
+                    } else {
+                        "Verranno rimossi anche i voti, esami e lezioni collegati a questa materia."
+                    }
+                )
+            },
             confirmButton = {
                 Button(onClick = {
-                    vm.deleteSubject(subject.id)
                     showDeleteConfirm = false
-                    onBack()
+                    if (protectOwnerActions) {
+                        if (activity == null) {
+                            vm.showMessage("Verifica del proprietario non disponibile in questa schermata.")
+                            return@Button
+                        }
+                        BiometricLockManager.authenticateSensitiveAction(
+                            activity = activity,
+                            title = "Elimina materia",
+                            subtitle = "Verifica di essere il proprietario per eliminare ${subject.name}",
+                            onSuccess = {
+                                vm.deleteSubject(subject.id)
+                                onBack()
+                            },
+                            onError = { msg -> vm.showMessage("Eliminazione annullata: $msg") },
+                            onUnavailable = { showScreenLockDialog = true }
+                        )
+                    } else {
+                        vm.deleteSubject(subject.id)
+                        onBack()
+                    }
                 }) { Text("Elimina") }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Annulla") } }
+        )
+    }
+
+    if (showScreenLockDialog) {
+        ScreenLockRequiredDialog(
+            onDismiss = { showScreenLockDialog = false },
+            onOpenSettingsFailed = {
+                vm.showMessage("Apri manualmente Impostazioni Android → Sicurezza per impostare PIN, password o impronta.")
+            }
         )
     }
 }

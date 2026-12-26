@@ -99,7 +99,6 @@ import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.AnimatedCircularGauge
 import com.valutami.app.ui.components.CareerSwitcherChip
 import com.valutami.app.ui.components.CountdownBadge
-import com.valutami.app.ui.components.DesignStyleQuickPill
 import com.valutami.app.ui.components.EmptyStateCard
 import com.valutami.app.ui.components.EnergyBadge
 import com.valutami.app.ui.components.MonoDurationPill
@@ -152,7 +151,7 @@ fun HomeDashboardScreen(
     var todoFilter by remember { mutableIntStateOf(0) } // 0 = Timebox/Da fare, 1 = Brain Dump, 2 = Fatti
 
     val schoolSummary = remember(career, uiState.subjects, uiState.schoolGrades) {
-        if (career.type == CareerType.SCUOLA) {
+        if (career.type.isSchool1To10) {
             SchoolPerformanceCalculator.computeSummary(career, uiState.subjects, uiState.schoolGrades)
         } else null
     }
@@ -162,7 +161,7 @@ fun HomeDashboardScreen(
         } else null
     }
     val schoolAttendance = remember(career, uiState.attendanceRecords, uiState.subjects) {
-        if (career.type == CareerType.SCUOLA) {
+        if (career.type.isSchool1To10) {
             AttendanceCalculator.computeSchoolSummary(
                 uiState.attendanceRecords,
                 uiState.subjects,
@@ -267,19 +266,12 @@ fun HomeDashboardScreen(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        DesignStyleQuickPill(
-                            currentStyle = visuals.designStyle,
-                            onToggle = {
-                                val next = if (isEditorial) DesignStyle.APPSCUOLA_BENTO else DesignStyle.ELLIE_EDITORIAL
-                                vm.setDesignStyle(next)
-                            }
-                        )
                         Surface(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             shape = RoundedCornerShape(10.dp)
                         ) {
                             Text(
-                                text = if (isWeekA) "Sett. A" else "Sett. B",
+                                text = if (isWeekA) "Orario A" else "Orario B",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -443,7 +435,7 @@ fun HomeDashboardScreen(
             // Hero KPI Card — genuinely distinct between Design B (Editorial Paper) and Design C (Vivid Bento + Sparkline)
             item {
                 val recentTrendValues = remember(uiState.schoolGrades, uiState.universityExams, career.type) {
-                    if (career.type == CareerType.SCUOLA) {
+                    if (career.type.isSchool1To10) {
                         uiState.schoolGrades.sortedBy { it.dateEpochDay }.takeLast(8).map { it.numericValue.toFloat() }
                     } else {
                         uiState.universityExams.filter { it.grade != null }.sortedBy { it.dateEpochDay ?: 0L }.takeLast(8).mapNotNull { it.grade?.toFloat() }
@@ -476,7 +468,7 @@ fun HomeDashboardScreen(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (career.type == CareerType.SCUOLA && schoolSummary != null) {
+                        if (career.type.isSchool1To10 && schoolSummary != null) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -664,7 +656,7 @@ fun HomeDashboardScreen(
                             ) {
                                 Icon(Icons.Default.Grade, contentDescription = null, modifier = Modifier.size(15.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(if (career.type == CareerType.SCUOLA) "Voto" else "Esame", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(if (career.type.isSchool1To10) "Voto" else "Esame", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { showAddEventDialog = true },
@@ -1202,7 +1194,7 @@ fun HomeDashboardScreen(
     }
 
     if (showAddGradeDialog && uiState.subjects.isNotEmpty()) {
-        if (career.type == CareerType.SCUOLA) {
+        if (career.type.isSchool1To10) {
             AddSchoolGradeDialog(
                 career = career,
                 subjects = uiState.subjects,
@@ -1292,7 +1284,7 @@ fun HomeDashboardScreen(
     }
 
     eventToConvert?.let { ev ->
-        if (career.type == CareerType.SCUOLA && uiState.subjects.isNotEmpty()) {
+        if (career.type.isSchool1To10 && uiState.subjects.isNotEmpty()) {
             AddSchoolGradeDialog(
                 career = career,
                 subjects = uiState.subjects,

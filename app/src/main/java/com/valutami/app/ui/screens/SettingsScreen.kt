@@ -31,19 +31,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -59,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -90,6 +95,7 @@ import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.SchoolYearTier
 import com.valutami.app.data.local.entities.ThemeMode
+import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.system.FileShareHelper
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
@@ -123,7 +129,35 @@ fun SettingsScreen(
     var showEditCareerDialog by remember { mutableStateOf(false) }
     var showFormulasDialog by remember { mutableStateOf(false) }
     var showProUnlockDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showScreenLockDialog by remember { mutableStateOf(false) }
+    var showDemoLoadConfirm by remember { mutableStateOf(false) }
+    var deleteCareerStep by remember { mutableIntStateOf(0) }
+    var resetAllStep by remember { mutableIntStateOf(0) }
+    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
+
+    val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
+    fun runProtectedAction(title: String, subtitle: String, action: () -> Unit) {
+        if (protectOwnerActions) {
+            if (activity == null) {
+                vm.showMessage("Verifica del proprietario non disponibile in questa schermata.")
+                return
+            }
+            BiometricLockManager.authenticateSensitiveAction(
+                activity = activity,
+                title = title,
+                subtitle = subtitle,
+                onSuccess = action,
+                onError = { msg -> vm.showMessage("Operazione annullata: $msg") },
+                onUnavailable = {
+                    showScreenLockDialog = true
+                }
+            )
+        } else {
+            action()
+        }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -165,7 +199,7 @@ fun SettingsScreen(
         if (uri != null) {
             val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
             if (!raw.isNullOrBlank()) {
-                vm.restoreBackupJson(raw)
+                pendingRestoreJson = raw
             } else {
                 vm.showMessage("File JSON non leggibile.")
             }
@@ -241,7 +275,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Stile Interfaccia (Design B ↔ Design C)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Stile Interfaccia (modificabile solo qui)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DesignStyle.entries.forEach { style ->
                                 val selected = uiState.preferences.designStyle == style
@@ -730,6 +764,19 @@ fun SettingsScreen(
                                     haptics?.trigger(HapticStyle.CLICK)
                                     showFormulasDialog = true
                                 }) { Text("Formule") }
+                                if (uiState.careers.size > 1) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptics?.trigger(HapticStyle.WARNING)
+                                            deleteCareerStep = 1
+                                        },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                    ) {
+                                        Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Elimina")
+                                    }
+                                }
                             }
                         }
                     }
@@ -739,7 +786,7 @@ fun SettingsScreen(
                         SettingsSectionCard(
                             icon = Icons.Default.Download,
                             title = "Report PDF, Importazione e Backup",
-                            subtitle = "Include grafici vettoriali, confronto obiettivi, previsioni e backup completo JSON."
+                            subtitle = "Include grafici vettoriali, confronto obiettivi, previsioni e backup completo JSON (schema v5 con cronologia)."
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
@@ -756,7 +803,7 @@ fun SettingsScreen(
                                 }
                                 OutlinedButton(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
-                                    val csv = if (career.type == CareerType.SCUOLA) {
+                                    val csv = if (career.type.isSchool1To10) {
                                         CsvImportExportManager.exportSchoolGradesToCsv(uiState.subjects, uiState.periods, uiState.schoolGrades)
                                     } else {
                                         CsvImportExportManager.exportUniversityExamsToCsv(uiState.subjects, uiState.universityExams)
@@ -780,7 +827,7 @@ fun SettingsScreen(
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = { jsonRestoreLauncher.launch("*/*") }) { Text("Ripristina backup JSON") }
-                                TextButton(onClick = { vm.loadDemoData() }) { Text("Carica dati demo") }
+                                TextButton(onClick = { showDemoLoadConfirm = true }) { Text("Carica dati demo") }
                             }
                         }
                     }
@@ -808,11 +855,11 @@ fun SettingsScreen(
                     }
                 }
 
-                // 9. Notifiche, Privacy & Info
+                // 9. Notifiche, Privacy, Cronologia & Sicurezza
                 item {
                     SettingsSectionCard(
                         icon = Icons.Default.Notifications,
-                        title = "Notifiche, Privacy e Info",
+                        title = "Notifiche, Privacy e Sicurezza",
                         subtitle = "Tutti i dati scolastici sono salvati in locale in sicurezza."
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -831,10 +878,75 @@ fun SettingsScreen(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Blocco privacy biometrico (impronta/volto)", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                            Switch(checked = uiState.preferences.biometricLockEnabled, onCheckedChange = {
+                            Switch(
+                                checked = uiState.preferences.biometricLockEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    if (!enabled && protectOwnerActions) {
+                                        runProtectedAction(
+                                            title = "Disattiva blocco biometrico",
+                                            subtitle = "Verifica di essere il proprietario del dispositivo"
+                                        ) {
+                                            vm.setBiometricLock(false)
+                                        }
+                                    } else {
+                                        vm.setBiometricLock(enabled)
+                                        if (enabled && !BiometricLockManager.canAuthenticate(context)) {
+                                            vm.showMessage("Blocco attivo, ma nessun PIN, password o impronta è configurato su Android: impostalo nelle Impostazioni di sicurezza per renderlo effettivo.")
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Protezione azioni sensibili", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "Richiede impronta, PIN o password per eliminare cronologia, carriere, ripristinare backup o azzerare i dati.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = uiState.preferences.protectSensitiveActions,
+                                onCheckedChange = { enabled ->
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    if (!enabled && protectOwnerActions) {
+                                        runProtectedAction(
+                                            title = "Disattiva protezione azioni sensibili",
+                                            subtitle = "Verifica di essere il proprietario del dispositivo"
+                                        ) {
+                                            vm.setProtectSensitiveActions(false)
+                                        }
+                                    } else {
+                                        vm.setProtectSensitiveActions(enabled)
+                                    }
+                                }
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(onClick = {
                                 haptics?.trigger(HapticStyle.CLICK)
-                                vm.setBiometricLock(it)
-                            })
+                                showHistorySheet = true
+                            }) {
+                                Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Cronologia attività (${uiState.activityHistory.size})")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    haptics?.trigger(HapticStyle.WARNING)
+                                    resetAllStep = 1
+                                },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Reset completo dei dati")
+                            }
                         }
                         Text(
                             "ValutaMi v${BuildConfig.VERSION_NAME} • Aggiornamento sicuro senza perdita dati",
@@ -892,8 +1004,11 @@ fun SettingsScreen(
             title = { Text("Nuova Carriera") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CareerType.entries.forEach { t ->
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(CareerType.SCUOLA_MEDIA, CareerType.SCUOLA, CareerType.UNIVERSITA).forEach { t ->
                             FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
                         }
                     }
@@ -903,11 +1018,12 @@ fun SettingsScreen(
             },
             confirmButton = {
                 Button(enabled = name.isNotBlank(), onClick = {
-                    vm.createCareerFromOnboarding(
-                        name, type, year,
-                        if (type == CareerType.SCUOLA) listOf("Trimestre", "Pentamestre") else listOf("1° Semestre", "2° Semestre"),
-                        emptyList()
-                    )
+                    val defaultPeriods = when (type) {
+                        CareerType.SCUOLA_MEDIA -> listOf("1° Quadrimestre", "2° Quadrimestre")
+                        CareerType.SCUOLA -> listOf("Trimestre", "Pentamestre")
+                        CareerType.UNIVERSITA -> listOf("1° Semestre", "2° Semestre")
+                    }
+                    vm.createCareerFromOnboarding(name, type, year, defaultPeriods, emptyList())
                     showNewCareerDialog = false
                 }) { Text("Crea") }
             },
@@ -919,6 +1035,7 @@ fun SettingsScreen(
         var name by remember(career.id) { mutableStateOf(career.name) }
         var year by remember(career.id) { mutableStateOf(career.academicYearLabel) }
         var targetAvg by remember(career.id) { mutableStateOf(String.format(Locale.US, "%.1f", career.targetAverage)) }
+        var targetAvgError by remember(career.id) { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { showEditCareerDialog = false },
             title = { Text("Modifica Carriera") },
@@ -926,16 +1043,39 @@ fun SettingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome percorso") }, singleLine = true)
                     OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Anno scolastico/accademico") }, singleLine = true)
-                    OutlinedTextField(value = targetAvg, onValueChange = { targetAvg = it }, label = { Text("Obiettivo media generale") }, singleLine = true)
+                    OutlinedTextField(
+                        value = targetAvg,
+                        onValueChange = {
+                            targetAvg = it
+                            targetAvgError = null
+                        },
+                        label = { Text("Obiettivo media generale") },
+                        singleLine = true,
+                        isError = targetAvgError != null,
+                        supportingText = targetAvgError?.let { msg -> { Text(msg) } }
+                    )
                 }
             },
             confirmButton = {
                 Button(enabled = name.isNotBlank(), onClick = {
-                    val parsedTarget = targetAvg.replace(",", ".").toDoubleOrNull()?.let {
-                        if (career.type == CareerType.SCUOLA) it.coerceIn(1.0, 10.0) else it.coerceIn(18.0, 30.0)
-                    } ?: career.targetAverage
-                    vm.saveCareer(career.copy(name = name.trim(), academicYearLabel = year.trim(), targetAverage = parsedTarget))
+                    val rawTarget = targetAvg.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it.isFinite() }
+                    if (rawTarget == null) {
+                        targetAvgError = if (career.type.isSchool1To10) {
+                            "Inserisci un numero valido tra 1 e 10."
+                        } else {
+                            "Inserisci un numero valido tra 18 e 30."
+                        }
+                        return@Button
+                    }
+                    val parsedTarget = if (career.type.isSchool1To10) rawTarget.coerceIn(1.0, 10.0) else rawTarget.coerceIn(18.0, 30.0)
+                    val updatedCareer = career.copy(name = name.trim(), academicYearLabel = year.trim(), targetAverage = parsedTarget)
                     showEditCareerDialog = false
+                    runProtectedAction(
+                        title = "Modifica carriera",
+                        subtitle = "Verifica di essere il proprietario per salvare le modifiche"
+                    ) {
+                        vm.saveCareer(updatedCareer)
+                    }
                 }) { Text("Salva") }
             },
             dismissButton = { TextButton(onClick = { showEditCareerDialog = false }) { Text("Annulla") } }
@@ -947,9 +1087,144 @@ fun SettingsScreen(
             career = career,
             onDismiss = { showFormulasDialog = false },
             onSave = { plus, minus, half, passing, catMode, tier, lode, cfu, mult, off, thesis, bonus ->
-                vm.updateCareerFormulas(career, plus, minus, half, passing, catMode, tier, lode, cfu, mult, off, thesis, bonus)
                 showFormulasDialog = false
+                runProtectedAction(
+                    title = "Modifica formule di calcolo",
+                    subtitle = "Verifica di essere il proprietario per aggiornare le formule"
+                ) {
+                    vm.updateCareerFormulas(career, plus, minus, half, passing, catMode, tier, lode, cfu, mult, off, thesis, bonus)
+                }
             }
+        )
+    }
+
+    // Conferma eliminazione carriera (doppia conferma + verifica proprietario)
+    if (deleteCareerStep == 1 && career != null) {
+        AlertDialog(
+            onDismissRequest = { deleteCareerStep = 0 },
+            icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Eliminare \"${career.name}\"?") },
+            text = { Text("Verranno rimossi tutti i voti, esami, materie, orari ed eventi associati a questa carriera.") },
+            confirmButton = {
+                Button(
+                    onClick = { deleteCareerStep = 2 },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Continua") }
+            },
+            dismissButton = { TextButton(onClick = { deleteCareerStep = 0 }) { Text("Annulla") } }
+        )
+    }
+    if (deleteCareerStep == 2 && career != null) {
+        AlertDialog(
+            onDismissRequest = { deleteCareerStep = 0 },
+            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Conferma definitiva") },
+            text = {
+                Text(
+                    if (protectOwnerActions) "Verifica la tua identità (impronta, volto, PIN o password) per eliminare definitivamente \"${career.name}\"."
+                    else "Confermi l'eliminazione definitiva di \"${career.name}\"?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val targetId = career.id
+                        deleteCareerStep = 0
+                        runProtectedAction(
+                            title = "Elimina carriera",
+                            subtitle = "Verifica di essere il proprietario del dispositivo"
+                        ) {
+                            vm.deleteCareer(targetId)
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Elimina carriera") }
+            },
+            dismissButton = { TextButton(onClick = { deleteCareerStep = 0 }) { Text("Annulla") } }
+        )
+    }
+
+    // Conferma Reset completo dei dati (doppia conferma + verifica proprietario)
+    if (resetAllStep == 1) {
+        AlertDialog(
+            onDismissRequest = { resetAllStep = 0 },
+            icon = { Icon(Icons.Default.DeleteForever, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Reset completo dei dati?") },
+            text = { Text("Questa azione eliminerà TUTTE le carriere, i voti, gli esami, l'agenda, le sessioni di studio e la cronologia salvati sul dispositivo.") },
+            confirmButton = {
+                Button(
+                    onClick = { resetAllStep = 2 },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Ho capito, continua") }
+            },
+            dismissButton = { TextButton(onClick = { resetAllStep = 0 }) { Text("Annulla") } }
+        )
+    }
+    if (resetAllStep == 2) {
+        AlertDialog(
+            onDismissRequest = { resetAllStep = 0 },
+            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Ultima conferma") },
+            text = {
+                Text(
+                    if (protectOwnerActions) "Operazione irreversibile. Ti consigliamo prima un Backup JSON. Conferma con impronta, PIN o password del telefono."
+                    else "Operazione irreversibile: tutti i dati locali saranno azzerati."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        resetAllStep = 0
+                        runProtectedAction(
+                            title = "Reset completo ValutaMi",
+                            subtitle = "Conferma di essere il proprietario del dispositivo"
+                        ) {
+                            vm.resetAllLocalData()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Azzera tutto") }
+            },
+            dismissButton = { TextButton(onClick = { resetAllStep = 0 }) { Text("Annulla") } }
+        )
+    }
+
+    // Conferma ripristino backup JSON (verifica proprietario)
+    pendingRestoreJson?.let { rawJson ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreJson = null },
+            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Ripristinare il backup JSON?") },
+            text = {
+                Text(
+                    if (protectOwnerActions) "Il ripristino può sovrascrivere carriere e voti esistenti con lo stesso ID. Conferma la tua identità per procedere."
+                    else "Il ripristino può sovrascrivere carriere e voti esistenti con lo stesso ID. Vuoi continuare?"
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val payloadToRestore = rawJson
+                    pendingRestoreJson = null
+                    runProtectedAction(
+                        title = "Ripristino backup JSON",
+                        subtitle = "Verifica di essere il proprietario per sovrascrivere i dati"
+                    ) {
+                        vm.restoreBackupJson(payloadToRestore)
+                    }
+                }) { Text("Ripristina") }
+            },
+            dismissButton = { TextButton(onClick = { pendingRestoreJson = null }) { Text("Annulla") } }
+        )
+    }
+
+    if (showHistorySheet) {
+        ActivityHistorySheet(
+            activity = activity,
+            entries = uiState.activityHistory,
+            protectWithOwnerAuth = protectOwnerActions,
+            onClearHistory = { vm.clearActivityHistory(career?.id) },
+            onNotify = { vm.showMessage(it) },
+            onDismiss = { showHistorySheet = false }
         )
     }
 
@@ -974,13 +1249,58 @@ fun SettingsScreen(
                 },
                 confirmButton = {
                     Button(enabled = validCount > 0, onClick = {
-                        vm.importCsvRows(rows, career, uiState.periods.firstOrNull()?.id ?: "default")
+                        val targetCareer = career
+                        val targetPeriodId = uiState.periods.firstOrNull()?.id ?: "default"
                         csvPreviewRows = null
+                        runProtectedAction(
+                            title = "Importa voti da CSV",
+                            subtitle = "Verifica di essere il proprietario per importare $validCount elementi"
+                        ) {
+                            vm.importCsvRows(rows, targetCareer, targetPeriodId)
+                        }
                     }) { Text("Importa ($validCount)") }
                 },
                 dismissButton = { TextButton(onClick = { csvPreviewRows = null }) { Text("Annulla") } }
             )
         }
+    }
+
+    if (showDemoLoadConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDemoLoadConfirm = false },
+            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Caricare i dati demo?") },
+            text = {
+                Text(
+                    if (protectOwnerActions) {
+                        "I dati demo possono sovrascrivere eventuali carriere o voti con lo stesso ID e cambieranno la carriera attiva. Verrà richiesta la verifica del proprietario."
+                    } else {
+                        "I dati demo possono sovrascrivere eventuali carriere o voti con lo stesso ID e cambieranno la carriera attiva. Vuoi continuare?"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showDemoLoadConfirm = false
+                    runProtectedAction(
+                        title = "Carica dati demo",
+                        subtitle = "Verifica di essere il proprietario per procedere"
+                    ) {
+                        vm.loadDemoData()
+                    }
+                }) { Text("Carica demo") }
+            },
+            dismissButton = { TextButton(onClick = { showDemoLoadConfirm = false }) { Text("Annulla") } }
+        )
+    }
+
+    if (showScreenLockDialog) {
+        ScreenLockRequiredDialog(
+            onDismiss = { showScreenLockDialog = false },
+            onOpenSettingsFailed = {
+                vm.showMessage("Apri manualmente Impostazioni Android → Sicurezza per impostare PIN, password o impronta.")
+            }
+        )
     }
 }
 
@@ -1028,49 +1348,95 @@ private fun SettingsFormulasDialog(
     var cfu by remember { mutableStateOf(career.totalTargetCfu.toString()) }
     var mult by remember { mutableStateOf(String.format(Locale.US, "%.4f", career.degreeBaseMultiplier)) }
     var offset by remember { mutableStateOf(career.degreeBaseOffset.toString()) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    fun parseFiniteDouble(raw: String): Double? =
+        raw.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it.isFinite() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Formule Personalizzate") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (career.type == CareerType.SCUOLA) {
-                    OutlinedTextField(value = plus, onValueChange = { plus = it }, label = { Text("Valore simbolo + (default 0.25)") }, singleLine = true)
-                    OutlinedTextField(value = minus, onValueChange = { minus = it }, label = { Text("Valore simbolo - (default -0.25)") }, singleLine = true)
-                    OutlinedTextField(value = half, onValueChange = { half = it }, label = { Text("Valore ½ (default 0.5)") }, singleLine = true)
-                    OutlinedTextField(value = passing, onValueChange = { passing = it }, label = { Text("Soglia sufficienza (default 6.0)") }, singleLine = true)
+                if (career.type.isSchool1To10) {
+                    OutlinedTextField(value = plus, onValueChange = { plus = it; validationError = null }, label = { Text("Valore simbolo + (default 0.25)") }, singleLine = true)
+                    OutlinedTextField(value = minus, onValueChange = { minus = it; validationError = null }, label = { Text("Valore simbolo - (default -0.25)") }, singleLine = true)
+                    OutlinedTextField(value = half, onValueChange = { half = it; validationError = null }, label = { Text("Valore ½ (default 0.5)") }, singleLine = true)
+                    OutlinedTextField(value = passing, onValueChange = { passing = it; validationError = null }, label = { Text("Soglia sufficienza (default 6.0)") }, singleLine = true)
                     Text("Calcolo media materia", style = MaterialTheme.typography.labelMedium)
                     CategoryAverageMode.entries.forEach { m ->
                         FilterChip(selected = catMode == m, onClick = { catMode = m }, label = { Text(m.labelIt) })
                     }
-                    Text("Fascia crediti scolastici", style = MaterialTheme.typography.labelMedium)
-                    SchoolYearTier.entries.forEach { t ->
-                        FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t.labelIt) })
+                    if (career.type == CareerType.SCUOLA) {
+                        Text("Fascia crediti scolastici", style = MaterialTheme.typography.labelMedium)
+                        SchoolYearTier.entries.filter { it != SchoolYearTier.SCUOLA_MEDIA }.forEach { t ->
+                            FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t.labelIt) })
+                        }
                     }
                 } else {
-                    OutlinedTextField(value = lode, onValueChange = { lode = it }, label = { Text("Valore 30 e Lode (es. 30 o 31)") }, singleLine = true)
-                    OutlinedTextField(value = cfu, onValueChange = { cfu = it }, label = { Text("CFU totali obiettivo") }, singleLine = true)
-                    OutlinedTextField(value = mult, onValueChange = { mult = it }, label = { Text("Moltiplicatore base laurea (default 3.6667)") }, singleLine = true)
-                    OutlinedTextField(value = offset, onValueChange = { offset = it }, label = { Text("Offset base laurea (default 0)") }, singleLine = true)
+                    OutlinedTextField(value = lode, onValueChange = { lode = it; validationError = null }, label = { Text("Valore 30 e Lode (es. 30 o 31)") }, singleLine = true)
+                    OutlinedTextField(value = cfu, onValueChange = { cfu = it; validationError = null }, label = { Text("CFU totali obiettivo") }, singleLine = true)
+                    OutlinedTextField(value = mult, onValueChange = { mult = it; validationError = null }, label = { Text("Moltiplicatore base laurea (default 3.6667)") }, singleLine = true)
+                    OutlinedTextField(value = offset, onValueChange = { offset = it; validationError = null }, label = { Text("Offset base laurea (default 0)") }, singleLine = true)
+                }
+                validationError?.let { msg ->
+                    Text(
+                        text = msg,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         },
         confirmButton = {
             Button(onClick = {
-                onSave(
-                    plus.replace(",", ".").toDoubleOrNull() ?: career.plusModifier,
-                    minus.replace(",", ".").toDoubleOrNull() ?: career.minusModifier,
-                    half.replace(",", ".").toDoubleOrNull() ?: career.halfModifier,
-                    passing.replace(",", ".").toDoubleOrNull() ?: career.passingGrade,
-                    catMode,
-                    tier,
-                    lode.replace(",", ".").toDoubleOrNull() ?: career.lodeValue,
-                    cfu.toIntOrNull() ?: career.totalTargetCfu,
-                    mult.replace(",", ".").toDoubleOrNull() ?: career.degreeBaseMultiplier,
-                    offset.replace(",", ".").toDoubleOrNull() ?: career.degreeBaseOffset,
-                    career.estimatedThesisPoints,
-                    career.estimatedBonusPoints
-                )
+                if (career.type.isSchool1To10) {
+                    val pPlus = parseFiniteDouble(plus)?.takeIf { it in 0.0..2.0 }
+                    val pMinus = parseFiniteDouble(minus)?.takeIf { it in -2.0..0.0 }
+                    val pHalf = parseFiniteDouble(half)?.takeIf { it in 0.0..2.0 }
+                    val pPassing = parseFiniteDouble(passing)?.takeIf { it in 1.0..10.0 }
+                    if (pPlus == null || pMinus == null || pHalf == null || pPassing == null) {
+                        validationError = "Inserisci valori numerici finiti validi (+/½ in 0..2, - in -2..0, sufficienza in 1..10)."
+                        return@Button
+                    }
+                    onSave(
+                        pPlus,
+                        pMinus,
+                        pHalf,
+                        pPassing,
+                        catMode,
+                        if (career.type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else tier,
+                        career.lodeValue,
+                        career.totalTargetCfu,
+                        career.degreeBaseMultiplier,
+                        career.degreeBaseOffset,
+                        career.estimatedThesisPoints,
+                        career.estimatedBonusPoints
+                    )
+                } else {
+                    val pLode = parseFiniteDouble(lode)?.takeIf { it in 18.0..33.0 }
+                    val pCfu = cfu.trim().toIntOrNull()?.takeIf { it in 1..600 }
+                    val pMult = parseFiniteDouble(mult)?.takeIf { it > 0.0 && it <= 10.0 }
+                    val pOffset = parseFiniteDouble(offset)
+                    if (pLode == null || pCfu == null || pMult == null || pOffset == null) {
+                        validationError = "Inserisci valori numerici finiti validi (Lode 18..33, CFU 1..600, moltiplicatore 0..10)."
+                        return@Button
+                    }
+                    onSave(
+                        career.plusModifier,
+                        career.minusModifier,
+                        career.halfModifier,
+                        career.passingGrade,
+                        catMode,
+                        tier,
+                        pLode,
+                        pCfu,
+                        pMult,
+                        pOffset,
+                        career.estimatedThesisPoints,
+                        career.estimatedBonusPoints
+                    )
+                }
             }) { Text("Salva formule") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }

@@ -8,6 +8,7 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.ActivityHistoryEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
@@ -33,9 +34,10 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
         AgendaEventEntity::class,
         AttendanceRecordEntity::class,
         StudySessionEntity::class,
-        StudentTodoEntity::class
+        StudentTodoEntity::class,
+        ActivityHistoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(ValutaMiConverters::class)
@@ -167,6 +169,34 @@ abstract class ValutaMiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `activity_history` (
+                        `id` TEXT NOT NULL,
+                        `careerId` TEXT NOT NULL,
+                        `timestampMillis` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `actionTitle` TEXT NOT NULL,
+                        `details` TEXT NOT NULL,
+                        `entityId` TEXT,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_history_careerId` ON `activity_history` (`careerId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_activity_history_timestampMillis` ON `activity_history` (`timestampMillis`)")
+
+                if (!db.hasColumn("agenda_events", "urgentCallAlert")) {
+                    db.execSQL("ALTER TABLE `agenda_events` ADD COLUMN `urgentCallAlert` INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!db.hasColumn("student_todos", "reminderMinutesBefore")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `reminderMinutesBefore` INTEGER")
+                }
+            }
+        }
+
         fun getInstance(context: Context): ValutaMiDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -174,7 +204,7 @@ abstract class ValutaMiDatabase : RoomDatabase() {
                     ValutaMiDatabase::class.java,
                     "valutami_database.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { instance = it }
             }

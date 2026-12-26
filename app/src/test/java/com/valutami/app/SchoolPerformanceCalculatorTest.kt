@@ -127,4 +127,52 @@ class SchoolPerformanceCalculatorTest {
         assertEquals(8.0, summary.maxGrade!!, 0.001)
         assertEquals(8.0, summary.medianGrade!!, 0.001)
     }
+
+    @Test
+    fun scuolaMediaHasNoMimCreditsAndUsesSchool1To10Scale() {
+        assertTrue(com.valutami.app.data.local.entities.CareerType.SCUOLA.isSchool1To10)
+        assertTrue(com.valutami.app.data.local.entities.CareerType.SCUOLA_MEDIA.isSchool1To10)
+        assertFalse(com.valutami.app.data.local.entities.CareerType.UNIVERSITA.isSchool1To10)
+
+        assertEquals(
+            null,
+            SchoolPerformanceCalculator.estimateCredits(
+                com.valutami.app.data.local.entities.SchoolYearTier.SCUOLA_MEDIA,
+                8.5
+            )
+        )
+
+        val mediaCareer = CareerEntity(
+            id = "cm1",
+            name = "2ª Media",
+            type = com.valutami.app.data.local.entities.CareerType.SCUOLA_MEDIA,
+            academicYearLabel = "2026/2027",
+            schoolYearTier = com.valutami.app.data.local.entities.SchoolYearTier.QUARTO_ANNO
+        )
+        val grades = listOf(
+            SchoolGradeEntity("gm1", "cm1", "s1", "p1", 8.5, "8½", GradeCategory.SCRITTO, 100.0, true, 1L)
+        )
+        val summary = SchoolPerformanceCalculator.computeSummary(mediaCareer, listOf(math.copy(careerId = "cm1")), grades)
+        assertEquals(8.5, summary.overallAverage!!, 0.001)
+        assertEquals(null, summary.creditEstimate)
+    }
+
+    @Test
+    fun zeroWeightExcludedFromDistributionAndNegativeWeightIgnoredInWhatIf() {
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L),
+            SchoolGradeEntity("g2", "c1", "s1", "p1", 7.0, "7", GradeCategory.ORALE, 100.0, true, 2L),
+            SchoolGradeEntity("g0", "c1", "s1", "p1", 4.0, "4", GradeCategory.PRATICO, 0.0, true, 3L)
+        )
+        val summary = SchoolPerformanceCalculator.computeSummary(career, listOf(math), grades)
+        assertEquals(6.5, summary.overallAverage!!, 0.001)
+        assertEquals(0, summary.gradeDistribution[4] ?: 0)
+        assertEquals(2, summary.gradeDistribution.values.sum())
+
+        val sim = SchoolPerformanceCalculator.simulateWhatIf(
+            existingGrades = grades,
+            hypotheticalGrades = listOf(9.0 to -50.0, 10.0 to 0.0, Double.NaN to 100.0)
+        )
+        assertEquals(6.5, sim!!, 0.001)
+    }
 }

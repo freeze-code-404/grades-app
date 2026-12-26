@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -140,6 +141,7 @@ fun StudyAndProfileScreen(
     val isRunning = focusState.isActive && focusState.isRunning
     var selectedSubjectId by remember(uiState.subjects) { mutableStateOf(uiState.subjects.firstOrNull()?.id) }
     var showStudyPlanDialog by remember { mutableStateOf(false) }
+    var showHistorySheetLocal by remember { mutableStateOf(false) }
 
     val progress by animateFloatAsState(
         targetValue = ((displayTotal - displayRemaining).toFloat() / displayTotal.toFloat()).coerceIn(0f, 1f),
@@ -594,7 +596,30 @@ fun StudyAndProfileScreen(
                     .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Ultime sessioni registrate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Ultime sessioni registrate",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                haptics?.trigger(HapticStyle.CLICK)
+                                showHistorySheetLocal = true
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Cronologia", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                     if (uiState.studySessions.isEmpty()) {
                         EmptyStateCard("Nessuna sessione ancora", "Completa il tuo primo blocco Focus per vedere i progressi qui.")
                     } else {
@@ -618,6 +643,17 @@ fun StudyAndProfileScreen(
                 }
             }
         }
+    }
+
+    if (showHistorySheetLocal) {
+        ActivityHistorySheet(
+            activity = activity,
+            entries = uiState.activityHistory,
+            protectWithOwnerAuth = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled,
+            onClearHistory = { vm.clearActivityHistory(career.id) },
+            onNotify = { vm.showMessage(it) },
+            onDismiss = { showHistorySheetLocal = false }
+        )
     }
 
     if (showStudyPlanDialog) {

@@ -108,4 +108,69 @@ class CsvAndJsonSerializationTest {
         assertEquals(4, uniModel.uniScenarios.size)
         assertTrue(uniModel.projectedDegree110 != null)
     }
+
+    @Test
+    fun backupV5RoundTripPreservesActivityHistoryAndScuolaMediaDemo() {
+        val original = DemoDataSeeder.buildScuolaMediaDemoPayload()
+        assertEquals(5, original.schemaVersion)
+        assertEquals(CareerType.SCUOLA_MEDIA, original.careers.single().type)
+        assertTrue(original.subjects.size >= 10)
+        assertTrue(original.activityHistory.isNotEmpty())
+
+        val json = JsonBackupManager.serialize(original)
+        val decoded = JsonBackupManager.deserialize(json).getOrThrow()
+        assertEquals(5, decoded.schemaVersion)
+        assertEquals(original.careers.size, decoded.careers.size)
+        assertEquals(CareerType.SCUOLA_MEDIA, decoded.careers.single().type)
+        assertEquals(original.activityHistory.size, decoded.activityHistory.size)
+        assertEquals(original.activityHistory.first().actionTitle, decoded.activityHistory.first().actionTitle)
+
+        // Verify PdfReportAnalyticsBuilder treats SCUOLA_MEDIA as school 1-10 with no MIM credits
+        val mediaModel = PdfReportAnalyticsBuilder.build(
+            career = decoded.careers.single(),
+            subjects = decoded.subjects,
+            schoolGrades = decoded.schoolGrades,
+            universityExams = emptyList(),
+            attendance = emptyList()
+        )
+        assertTrue(mediaModel.isSchool)
+        assertEquals(null, mediaModel.creditRangeText)
+    }
+
+    @Test
+    fun legacyBackupsV3AndV4DeserializeSafelyWithEmptyActivityHistory() {
+        val legacyV3 = """
+            {
+              "schemaVersion": 3,
+              "careers": [{"id":"c3","name":"3ª Media","type":"SCUOLA_MEDIA","academicYearLabel":"2025/2026"}],
+              "agendaEvents": [{"id":"e1","careerId":"c3","type":"VERIFICA","title":"Verifica","dateEpochDay":20000}],
+              "todos": [{"id":"t1","careerId":"c3","title":"Studiare"}]
+            }
+        """.trimIndent()
+        val decodedV3 = JsonBackupManager.deserialize(legacyV3).getOrThrow()
+        assertEquals(3, decodedV3.schemaVersion)
+        assertEquals(CareerType.SCUOLA_MEDIA, decodedV3.careers.single().type)
+        assertFalse(decodedV3.agendaEvents.single().urgentCallAlert)
+        assertEquals(null, decodedV3.todos.single().reminderMinutesBefore)
+        assertTrue(decodedV3.activityHistory.isEmpty())
+
+        val legacyV4 = """
+            {
+              "schemaVersion": 4,
+              "careers": [{"id":"c4","name":"Liceo","type":"SCUOLA","academicYearLabel":"2025/2026"}],
+              "unknownFutureField": "ignored"
+            }
+        """.trimIndent()
+        val decodedV4 = JsonBackupManager.deserialize(legacyV4).getOrThrow()
+        assertEquals(4, decodedV4.schemaVersion)
+        assertEquals(1, decodedV4.careers.size)
+        assertTrue(decodedV4.activityHistory.isEmpty())
+    }
+
+    @Test
+    fun emptyJsonAndBackupWithoutCareersAreRejected() {
+        assertTrue(JsonBackupManager.deserialize("{}").isFailure)
+        assertTrue(JsonBackupManager.deserialize("""{"schemaVersion": 5, "activityHistory": []}""").isFailure)
+        assertTrue(JsonBackupManager.deserialize("""{"schemaVersion": 5, "careers": []}""").isFailure)
+    }
 }

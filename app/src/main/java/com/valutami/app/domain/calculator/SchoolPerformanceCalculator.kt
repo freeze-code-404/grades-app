@@ -1,6 +1,7 @@
 package com.valutami.app.domain.calculator
 
 import com.valutami.app.data.local.entities.CareerEntity
+import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.CategoryAverageMode
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.SchoolGradeEntity
@@ -217,6 +218,7 @@ object SchoolPerformanceCalculator {
             grades.count {
                 (periodId == null || it.periodId == periodId) &&
                     it.countsInAverage &&
+                    it.weightPercent > 0.0 &&
                     round(it.numericValue).toInt().coerceIn(1, 10) == bucket
             }
         }
@@ -224,7 +226,7 @@ object SchoolPerformanceCalculator {
         val scrutinioRows = stats.filter { it.overallAverage != null }.map {
             ScrutinioRow(it.subject, it.overallAverage, round(it.overallAverage!!).toInt().coerceIn(1, 10))
         }
-        val creditEstimate = if (scrutinioRows.isNotEmpty()) {
+        val creditEstimate = if (career.type != CareerType.SCUOLA_MEDIA && scrutinioRows.isNotEmpty()) {
             estimateCredits(career.schoolYearTier, scrutinioRows.map { it.proposedFinalGrade }.average())
         } else null
 
@@ -384,10 +386,14 @@ object SchoolPerformanceCalculator {
         existingGrades: List<SchoolGradeEntity>,
         hypotheticalGrades: List<Pair<Double, Double>> // (voto, pesoPercent)
     ): Double? {
-        val baseSum = existingGrades.filter { it.countsInAverage }.sumOf { it.numericValue * (it.weightPercent / 100.0) }
-        val baseW = existingGrades.filter { it.countsInAverage }.sumOf { it.weightPercent / 100.0 }
-        val extraSum = hypotheticalGrades.sumOf { (v, p) -> v * (p / 100.0) }
-        val extraW = hypotheticalGrades.sumOf { (_, p) -> p / 100.0 }
+        val validExisting = existingGrades.filter {
+            it.countsInAverage && it.weightPercent.isFinite() && it.weightPercent > 0.0 && it.numericValue.isFinite()
+        }
+        val baseSum = validExisting.sumOf { it.numericValue * (it.weightPercent / 100.0) }
+        val baseW = validExisting.sumOf { it.weightPercent / 100.0 }
+        val validExtra = hypotheticalGrades.filter { (v, p) -> v.isFinite() && p.isFinite() && p > 0.0 }
+        val extraSum = validExtra.sumOf { (v, p) -> v * (p / 100.0) }
+        val extraW = validExtra.sumOf { (_, p) -> p / 100.0 }
         val totW = baseW + extraW
         return if (totW <= 0.0) null else (baseSum + extraSum) / totW
     }
@@ -397,6 +403,7 @@ object SchoolPerformanceCalculator {
      */
     fun estimateCredits(tier: SchoolYearTier, roundedFinalAverage: Double): CreditEstimate? {
         val (minC, maxC, band) = when (tier) {
+            SchoolYearTier.SCUOLA_MEDIA -> return null
             SchoolYearTier.BIENNIO -> return null
             SchoolYearTier.TERZO_ANNO -> when {
                 roundedFinalAverage < 6.0 -> Triple(0, 0, "Media < 6 (ammissione con recupero)")

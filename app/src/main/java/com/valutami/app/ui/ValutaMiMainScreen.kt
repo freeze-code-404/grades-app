@@ -243,6 +243,7 @@ fun ValutaMiMainScreen(
                                 vm = vm
                             )
                             2 -> CareerSubjectsScreen(
+                                activity = activity,
                                 uiState = uiState,
                                 vm = vm
                             )

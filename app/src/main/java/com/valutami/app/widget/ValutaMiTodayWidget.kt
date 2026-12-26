@@ -80,7 +80,7 @@ class ValutaMiTodayWidget : GlanceAppWidget() {
         )
         val isWeekA = (Math.floorMod(weeksSinceA, 2L) == 0L)
 
-        val (avgText, caption) = if (career.type == CareerType.SCUOLA) {
+        val (avgText, caption) = if (career.type.isSchool1To10) {
             val grades = dao.getSchoolGradesForCareer(career.id)
             val summary = SchoolPerformanceCalculator.computeSummary(career, subjects, grades)
             val v = summary.overallAverage?.let { String.format(Locale.ITALY, "%.2f", it) } ?: "—"

@@ -72,7 +72,7 @@ fun AnalyticsAndSimulatorsScreen(
     var selectedPeriodId by remember { mutableStateOf<String?>(null) }
 
     val schoolSummary = remember(career, uiState.subjects, uiState.schoolGrades, selectedPeriodId) {
-        if (career.type == CareerType.SCUOLA) {
+        if (career.type.isSchool1To10) {
             SchoolPerformanceCalculator.computeSummary(career, uiState.subjects, uiState.schoolGrades, selectedPeriodId)
         } else null
     }
@@ -102,7 +102,7 @@ fun AnalyticsAndSimulatorsScreen(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                if (career.type == CareerType.SCUOLA && uiState.periods.isNotEmpty()) {
+                if (career.type.isSchool1To10 && uiState.periods.isNotEmpty()) {
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(selected = selectedPeriodId == null, onClick = { selectedPeriodId = null }, label = { Text("Tutto l'anno") })
                         uiState.periods.forEach { p ->
@@ -149,7 +149,7 @@ fun AnalyticsAndSimulatorsScreen(
             }
         }
 
-        if (career.type == CareerType.SCUOLA && schoolSummary != null) {
+        if (career.type.isSchool1To10 && schoolSummary != null) {
             // Summary KPI Bento Grid
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -293,8 +293,17 @@ fun AnalyticsAndSimulatorsScreen(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Simulatore Scrutinio e Crediti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("Anno configurato: ${career.schoolYearTier.labelIt}", style = MaterialTheme.typography.bodySmall, color = visuals.heroMutedColor)
+                        Text(
+                            if (career.type == CareerType.SCUOLA_MEDIA) "Simulatore Scrutinio Finale" else "Simulatore Scrutinio e Crediti",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            if (career.type == CareerType.SCUOLA_MEDIA) "Percorso: Scuola Media (1ª–3ª)" else "Anno configurato: ${career.schoolYearTier.labelIt}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = visuals.heroMutedColor
+                        )
                         schoolSummary.subjectStats.filter { it.overallAverage != null }.forEach { st ->
                             val rounded = st.overallAverage!!.roundToInt().coerceIn(1, 10)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

@@ -106,37 +106,6 @@ fun formatDurationMono(minutes: Int): String {
 }
 
 @Composable
-fun DesignStyleQuickPill(
-    currentStyle: DesignStyle,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val visuals = LocalValutaMiVisuals.current
-    val isB = currentStyle == DesignStyle.ELLIE_EDITORIAL
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = if (isB) visuals.highlightMarkerColor else visuals.bentoBlueColor.copy(alpha = 0.14f),
-        modifier = modifier
-            .border(
-                1.dp,
-                if (isB) Color(0xFFE5C454).copy(alpha = 0.6f) else visuals.bentoBlueColor.copy(alpha = 0.35f),
-                RoundedCornerShape(999.dp)
-            )
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onToggle)
-    ) {
-        Text(
-            text = if (isB) "B • Ellie" else "C • Bento",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (isB) visuals.onHighlightMarkerColor else visuals.bentoBlueColor,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-        )
-    }
-}
-
-@Composable
 fun EnergyBadge(
     level: Int,
     compact: Boolean = true,

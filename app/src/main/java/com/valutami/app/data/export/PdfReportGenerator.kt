@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
+import com.valutami.app.BuildConfig
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
@@ -72,7 +73,7 @@ object PdfReportAnalyticsBuilder {
         universityExams: List<UniversityExamEntity>,
         attendance: List<AttendanceRecordEntity>
     ): PdfReportAnalyticsModel {
-        val isSchool = career.type == CareerType.SCUOLA
+        val isSchool = career.type.isSchool1To10
         return if (isSchool) {
             val summary = SchoolPerformanceCalculator.computeSummary(career, subjects, schoolGrades)
             val att = AttendanceCalculator.computeSchoolSummary(attendance, subjects)
@@ -265,7 +266,7 @@ object PdfReportGenerator {
                 color = inkMuted
             }
             targetCanvas.drawLine(MARGIN, PAGE_H - 30f, PAGE_W - MARGIN, PAGE_H - 30f, Paint().apply { color = lineSoft; strokeWidth = 0.7f })
-            targetCanvas.drawText("ValutaMi v1.5 • Generato il $todayStr", MARGIN, PAGE_H - 18f, fPaint)
+            targetCanvas.drawText("ValutaMi v${BuildConfig.VERSION_NAME} • Generato il $todayStr", MARGIN, PAGE_H - 18f, fPaint)
             val rightTxt = "Pagina $pageNum"
             val rw = fPaint.measureText(rightTxt)
             targetCanvas.drawText(rightTxt, PAGE_W - MARGIN - rw, PAGE_H - 18f, fPaint)
@@ -286,7 +287,7 @@ object PdfReportGenerator {
                 val headerRect = RectF(0f, 0f, PAGE_W.toFloat(), 96f)
                 val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = brandPrimary }
                 canvas.drawRect(headerRect, headerPaint)
-                canvas.drawText("ValutaMi • Report Rendimento v1.5", MARGIN, 38f, titlePaint)
+                canvas.drawText("ValutaMi • Report Rendimento v${BuildConfig.VERSION_NAME}", MARGIN, 38f, titlePaint)
                 val sub = "${career.name} (${career.type.labelIt}) • Anno ${career.academicYearLabel} • Generato il $todayStr"
                 canvas.drawText(ellipsizePaint(sub, subtitlePaint, CONTENT_W), MARGIN, 58f, subtitlePaint)
                 val modeLine = if (model.isSchool) {
@@ -313,10 +314,15 @@ object PdfReportGenerator {
             val boxW = (CONTENT_W - 24f) / 4f
             val boxH = 52f
             val kpis = if (model.isSchool) {
+                val thirdKpi = if (career.type == CareerType.SCUOLA_MEDIA) {
+                    Triple("PERCORSO", "Media", "Scala 1–10")
+                } else {
+                    Triple("CREDITI MIM", model.creditRangeText?.substringBefore(" (") ?: "Biennio", career.schoolYearTier.labelIt.take(18))
+                }
                 listOf(
                     Triple("MEDIA GENERALE", model.primaryAvg?.let { String.format(Locale.ITALY, "%.2f", it) } ?: "—", "Aritm. ${model.secondaryAvg?.let { String.format(Locale.ITALY, "%.2f", it) } ?: "—"}"),
                     Triple("OBIETTIVI", "${model.targetsReached}/${model.totalGraded}", "materie centrate"),
-                    Triple("CREDITI MIM", model.creditRangeText?.substringBefore(" (") ?: "Biennio", career.schoolYearTier.labelIt.take(18)),
+                    thirdKpi,
                     Triple("ASSENZE", "${String.format(Locale.ITALY, "%.1f", model.totalAbsenceHours)}h", "${model.unjustifiedCount} da giustificare")
                 )
             } else {
@@ -559,7 +565,7 @@ object PdfReportGenerator {
         }
 
         val outDir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val fileName = "ValutaMi_${career.type.name.lowercase()}_v1.5_${LocalDate.now()}.pdf"
+        val fileName = "ValutaMi_${career.type.name.lowercase()}_v${BuildConfig.VERSION_NAME}_${LocalDate.now()}.pdf"
         val outFile = File(outDir, fileName)
         FileOutputStream(outFile).use { doc.writeTo(it) }
         doc.close()

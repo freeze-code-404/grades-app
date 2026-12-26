@@ -8,6 +8,10 @@
 -keep class * extends androidx.work.CoroutineWorker { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
+-keep class * extends android.content.BroadcastReceiver { *; }
+-keep class com.valutami.app.data.sync.** { *; }
+-keep class com.valutami.app.data.ai.** { *; }
+-keep class com.google.mlkit.vision.text.** { *; }
 -keepattributes RuntimeVisibleAnnotations, AnnotationDefault
 -keepclassmembers class **$Companion {
     *** serializer(...);
@@ -16,4 +20,6 @@
     @kotlinx.serialization.Serializable <fields>;
 }
 -dontwarn com.google.firebase.**
+-dontwarn com.google.mlkit.**
 -dontwarn kotlinx.serialization.**
+

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Allowlist stretta: vengono inclusi solo il database Room e DataStore non sensibile (nessun segreto/chiave API o GPS). -->
+    <!-- sharedpref/valutami_secure_keystore.xml, sharedpref/valutami_local_private_prefs.xml, cacheDir/camera/, cacheDir/exports/ e cacheDir sono automaticamente esclusi. -->
+    <include domain="database" path="." />
+    <include domain="file" path="datastore/" />
+</full-backup-content>

@@ -147,7 +147,7 @@ object CsvImportExportManager {
                 )
             }
 
-            if (career.type == CareerType.SCUOLA) {
+            if (career.type.isSchool1To10) {
                 val parsed = GradeModifierParser.parse(
                     input = gradeRaw,
                     plusModifier = career.plusModifier,
@@ -253,7 +253,7 @@ object CsvImportExportManager {
                     name = row.subjectName.trim(),
                     shortCode = row.subjectName.trim().take(3).uppercase(),
                     colorHex = palette[(subjectByName.size + newSubjects.size) % palette.size],
-                    targetGrade = if (career.type == CareerType.SCUOLA) 7.0 else 27.0,
+                    targetGrade = if (career.type.isSchool1To10) 7.0 else 27.0,
                     cfu = row.cfu,
                     countsInAverage = !row.isIdoneita,
                     updatedAt = now
@@ -262,7 +262,7 @@ object CsvImportExportManager {
                 created
             }
 
-            if (career.type == CareerType.SCUOLA && row.parsedValue != null) {
+            if (career.type.isSchool1To10 && row.parsedValue != null) {
                 grades += SchoolGradeEntity(
                     id = UUID.randomUUID().toString(),
                     careerId = career.id,

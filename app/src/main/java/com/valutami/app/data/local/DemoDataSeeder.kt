@@ -1,6 +1,7 @@
 package com.valutami.app.data.local
 
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
+import com.valutami.app.data.local.entities.ActivityHistoryEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
@@ -423,7 +424,7 @@ object DemoDataSeeder {
         )
 
         return ValutaMiBackupPayload(
-            schemaVersion = 4,
+            schemaVersion = 5,
             careers = careers,
             agendas = agendas,
             periods = periods,
@@ -436,6 +437,77 @@ object DemoDataSeeder {
             attendanceRecords = attendance,
             studySessions = studySessions,
             todos = todos
+        )
+    }
+
+    /**
+     * Preset opzionale per test e demo del percorso Scuola Media (1ª–3ª).
+     */
+    fun buildScuolaMediaDemoPayload(): ValutaMiBackupPayload {
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now()
+        val careerId = "demo-scuola-media"
+        val p1 = "demo-sm-p1"
+        val p2 = "demo-sm-p2"
+        val academicYear = "${today.year - if (today.monthValue < 9) 1 else 0}/${today.year + if (today.monthValue >= 9) 1 else 0}"
+
+        val career = CareerEntity(
+            id = careerId,
+            name = "2ª Media • Sez. B",
+            type = CareerType.SCUOLA_MEDIA,
+            academicYearLabel = academicYear,
+            isActive = true,
+            targetAverage = 8.0,
+            schoolYearTier = SchoolYearTier.SCUOLA_MEDIA,
+            updatedAt = now
+        )
+        val periods = listOf(
+            AcademicPeriodEntity(p1, careerId, "1° Quadrimestre", today.minusMonths(3).toEpochDay(), today.plusDays(15).toEpochDay(), 0, updatedAt = now),
+            AcademicPeriodEntity(p2, careerId, "2° Quadrimestre", today.plusDays(16).toEpochDay(), today.plusMonths(5).toEpochDay(), 1, updatedAt = now)
+        )
+        val subjects = listOf(
+            SubjectEntity("demo-sm-ita", careerId, name = "Italiano", shortCode = "ITA", colorHex = "#3949AB", targetGrade = 8.0, updatedAt = now),
+            SubjectEntity("demo-sm-mat", careerId, name = "Matematica", shortCode = "MAT", colorHex = "#E53935", targetGrade = 8.0, updatedAt = now),
+            SubjectEntity("demo-sm-sci", careerId, name = "Scienze", shortCode = "SCI", colorHex = "#2E7D32", targetGrade = 8.0, updatedAt = now),
+            SubjectEntity("demo-sm-sto", careerId, name = "Storia", shortCode = "STO", colorHex = "#8D6E63", targetGrade = 7.5, updatedAt = now),
+            SubjectEntity("demo-sm-geo", careerId, name = "Geografia", shortCode = "GEO", colorHex = "#00897B", targetGrade = 7.5, updatedAt = now),
+            SubjectEntity("demo-sm-ing", careerId, name = "Inglese", shortCode = "ING", colorHex = "#5E35B1", targetGrade = 8.5, updatedAt = now),
+            SubjectEntity("demo-sm-fra", careerId, name = "Seconda lingua straniera", shortCode = "SL2", colorHex = "#F57C00", targetGrade = 7.5, updatedAt = now),
+            SubjectEntity("demo-sm-tec", careerId, name = "Tecnologia", shortCode = "TEC", colorHex = "#0288D1", targetGrade = 8.0, updatedAt = now),
+            SubjectEntity("demo-sm-art", careerId, name = "Arte e Immagine", shortCode = "ART", colorHex = "#D81B60", targetGrade = 8.5, updatedAt = now),
+            SubjectEntity("demo-sm-mus", careerId, name = "Musica", shortCode = "MUS", colorHex = "#6D4C41", targetGrade = 8.5, updatedAt = now),
+            SubjectEntity("demo-sm-edf", careerId, name = "Educazione Fisica", shortCode = "EDF", colorHex = "#43A047", targetGrade = 9.0, updatedAt = now),
+            SubjectEntity("demo-sm-civ", careerId, name = "Educazione Civica", shortCode = "CIV", colorHex = "#1E88E5", targetGrade = 8.5, updatedAt = now)
+        )
+        val grades = listOf(
+            SchoolGradeEntity("demo-sm-g1", careerId, "demo-sm-ita", p1, 8.5, "8½", GradeCategory.SCRITTO, 100.0, true, today.minusDays(18).toEpochDay(), "Tema descrittivo", updatedAt = now),
+            SchoolGradeEntity("demo-sm-g2", careerId, "demo-sm-mat", p1, 7.25, "7+", GradeCategory.SCRITTO, 100.0, true, today.minusDays(12).toEpochDay(), "Frazioni e proporzioni", updatedAt = now),
+            SchoolGradeEntity("demo-sm-g3", careerId, "demo-sm-ing", p1, 9.0, "9", GradeCategory.ORALE, 100.0, true, today.minusDays(7).toEpochDay(), "Dialogue & grammar", updatedAt = now),
+            SchoolGradeEntity("demo-sm-g4", careerId, "demo-sm-tec", p1, 8.0, "8", GradeCategory.PRATICO, 100.0, true, today.minusDays(4).toEpochDay(), "Disegno assonometrico", updatedAt = now)
+        )
+        val agendas = listOf(
+            AgendaBoardEntity("demo-sm-ag1", careerId, "Verifiche & Interrogazioni", "#3949AB", "Prove principali", updatedAt = now),
+            AgendaBoardEntity("demo-sm-ag2", careerId, "Compiti & Progetti", "#00897B", "Consegne quotidiane", updatedAt = now)
+        )
+        val history = listOf(
+            ActivityHistoryEntity(
+                id = "demo-sm-h1",
+                careerId = careerId,
+                timestampMillis = now - 3_600_000L,
+                category = "VOTO",
+                actionTitle = "Voto aggiunto: Tecnologia 8",
+                details = "Disegno assonometrico",
+                entityId = "demo-sm-g4"
+            )
+        )
+        return ValutaMiBackupPayload(
+            schemaVersion = 5,
+            careers = listOf(career),
+            agendas = agendas,
+            periods = periods,
+            subjects = subjects,
+            schoolGrades = grades,
+            activityHistory = history
         )
     }
 }

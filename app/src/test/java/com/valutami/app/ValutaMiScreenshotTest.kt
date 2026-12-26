@@ -248,6 +248,44 @@ class ValutaMiScreenshotTest {
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/settings_screen_light.png")
     }
 
+    @Test
+    fun renderOnboardingScreenLightReal() {
+        composeRule.setContent {
+            ValutaMiTheme(
+                themeMode = ThemeMode.LIGHT,
+                dynamicColor = false,
+                gradientPreset = GradientPreset.INDACO_ACCADEMICO,
+                fontPreset = FontPreset.MODERNO_GEOMETRICO,
+                designStyle = DesignStyle.ELLIE_EDITORIAL
+            ) {
+                com.valutami.app.ui.onboarding.OnboardingScreen(
+                    onCompleteSetup = { _, _, _, _, _ -> },
+                    onLoadDemoData = {}
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/onboarding_screen_light_real.png")
+    }
+
+    @Test
+    fun renderOnboardingScreenDarkReal() {
+        composeRule.setContent {
+            ValutaMiTheme(
+                themeMode = ThemeMode.DARK,
+                dynamicColor = false,
+                gradientPreset = GradientPreset.INDACO_ACCADEMICO,
+                fontPreset = FontPreset.MODERNO_GEOMETRICO,
+                designStyle = DesignStyle.ELLIE_EDITORIAL
+            ) {
+                com.valutami.app.ui.onboarding.OnboardingScreen(
+                    onCompleteSetup = { _, _, _, _, _ -> },
+                    onLoadDemoData = {}
+                )
+            }
+        }
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/onboarding_screen_dark_real.png")
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun HeroAndTokensPreview(isEditorial: Boolean) {
