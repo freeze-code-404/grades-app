@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle inner track ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2838BDF8"
+        android:strokeWidth="6.5"
+        android:pathData="M54,26 A28,28 0 1,1 53.99,26" />
+    <!-- Luminous cyan-to-neon-lime progress arc -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeWidth="6.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,26 A28,28 0 1,1 27.6,63.4">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:type="linear"
+                android:startX="26"
+                android:startY="26"
+                android:endX="82"
+                android:endY="82">
+                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="0.6" android:color="#34D399" />
+                <item android:offset="1.0" android:color="#FDE047" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Glowing rising V checkmark -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,54 L51,64.5 L69.5,42" />
+    <!-- Cyan accent highlight dot -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M69.5,42m-2.2,0a2.2,2.2 0,1 1,4.4 0a2.2,2.2 0,1 1,-4.4 0" />
+</vector>

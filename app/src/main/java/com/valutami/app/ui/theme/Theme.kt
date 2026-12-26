@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.ThemeMode
@@ -23,6 +24,7 @@ import com.valutami.app.data.local.entities.ThemeMode
 @Immutable
 data class ValutaMiVisuals(
     val preset: GradientPreset,
+    val designStyle: DesignStyle,
     val isDark: Boolean,
     val heroBrush: Brush,
     val accentBrush: Brush,
@@ -33,7 +35,13 @@ data class ValutaMiVisuals(
     val successColor: Color,
     val successContainer: Color,
     val warningColor: Color,
-    val cardBorderColor: Color
+    val cardBorderColor: Color,
+    val paperCardColor: Color,
+    val highlightMarkerColor: Color,
+    val onHighlightMarkerColor: Color,
+    val inkPillColor: Color,
+    val onInkPillColor: Color,
+    val bentoBlueColor: Color
 )
 
 private data class GradientSpec(
@@ -385,17 +393,24 @@ fun gradientPreviewColors(preset: GradientPreset, isDark: Boolean = false): List
 val LocalValutaMiVisuals = staticCompositionLocalOf {
     ValutaMiVisuals(
         preset = GradientPreset.INDACO_ACCADEMICO,
+        designStyle = DesignStyle.ELLIE_EDITORIAL,
         isDark = false,
-        heroBrush = Brush.linearGradient(listOf(Color(0xFF2B3A99), Color(0xFF4F67D8))),
-        accentBrush = Brush.horizontalGradient(listOf(Color(0xFF3344A8), Color(0xFF0E7A70))),
-        screenWashBrush = Brush.verticalGradient(listOf(Color(0xFFE8EEFF), Color(0xFFF6F8FC))),
+        heroBrush = Brush.linearGradient(listOf(Color(0xFF1A1B1F), Color(0xFF333640))),
+        accentBrush = Brush.horizontalGradient(listOf(Color(0xFF4F46E5), Color(0xFF059669))),
+        screenWashBrush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFFAF8F4))),
         onHeroColor = Color.White,
         heroMutedColor = Color.White.copy(alpha = 0.84f),
-        gradientColors = listOf(Color(0xFF2B3A99), Color(0xFF4F67D8)),
+        gradientColors = listOf(Color(0xFF1A1B1F), Color(0xFF333640)),
         successColor = Color(0xFF059669),
         successContainer = Color(0xFFD1FAE5),
         warningColor = Color(0xFFD97706),
-        cardBorderColor = Color(0x140F172A)
+        cardBorderColor = Color(0xFFE5E7EB),
+        paperCardColor = Color(0xFFF8F6F1),
+        highlightMarkerColor = Color(0xFFFDE68A),
+        onHighlightMarkerColor = Color(0xFF111111),
+        inkPillColor = Color(0xFF111111),
+        onInkPillColor = Color.White,
+        bentoBlueColor = Color(0xFF2563EB)
     )
 }
 
@@ -418,6 +433,7 @@ fun ValutaMiTheme(
     dynamicColor: Boolean = false,
     gradientPreset: GradientPreset = GradientPreset.INDACO_ACCADEMICO,
     fontPreset: FontPreset = FontPreset.MODERNO_GEOMETRICO,
+    designStyle: DesignStyle = DesignStyle.ELLIE_EDITORIAL,
     content: @Composable () -> Unit
 ) {
     val darkTheme = when (themeMode) {
@@ -427,29 +443,73 @@ fun ValutaMiTheme(
     }
     val context = LocalContext.current
     val spec = buildGradientSpec(gradientPreset)
-    val colorScheme = when {
+    val baseScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         darkTheme -> spec.dark
         else -> spec.light
     }
-    val heroColors = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        listOf(colorScheme.primary, colorScheme.secondary)
-    } else if (darkTheme) {
-        spec.darkHero
-    } else {
-        spec.lightHero
+    val colorScheme = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> baseScheme
+        designStyle == DesignStyle.ELLIE_EDITORIAL && !darkTheme -> baseScheme.copy(
+            primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF4F46E5) else baseScheme.primary,
+            background = Color(0xFFFFFFFF),
+            surface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFFF5F3EE),
+            onBackground = Color(0xFF141414),
+            onSurface = Color(0xFF141414),
+            onSurfaceVariant = Color(0xFF5A5D66)
+        )
+        designStyle == DesignStyle.ELLIE_EDITORIAL && darkTheme -> baseScheme.copy(
+            primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFFA5B4FC) else baseScheme.primary,
+            background = Color(0xFF0E1014),
+            surface = Color(0xFF171A21),
+            surfaceVariant = Color(0xFF212530),
+            onBackground = Color(0xFFF5F3EE),
+            onSurface = Color(0xFFF5F3EE),
+            onSurfaceVariant = Color(0xFFA3A7B3)
+        )
+        designStyle == DesignStyle.APPSCUOLA_BENTO && !darkTheme -> baseScheme.copy(
+            primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF2563EB) else baseScheme.primary,
+            primaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFFDBEAFE) else baseScheme.primaryContainer,
+            onPrimaryContainer = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF1E3A8A) else baseScheme.onPrimaryContainer,
+            background = Color(0xFFF2F6FC),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFE8EFF9),
+            onBackground = Color(0xFF0F172A),
+            onSurface = Color(0xFF0F172A)
+        )
+        else -> baseScheme
     }
-    val washColors = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        listOf(colorScheme.primaryContainer.copy(alpha = if (darkTheme) 0.25f else 0.45f), colorScheme.background)
-    } else if (darkTheme) {
-        spec.darkWash
-    } else {
-        spec.lightWash
+
+    val heroColors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> listOf(colorScheme.primary, colorScheme.secondary)
+        designStyle == DesignStyle.ELLIE_EDITORIAL && gradientPreset == GradientPreset.INDACO_ACCADEMICO -> {
+            if (darkTheme) listOf(Color(0xFF1F2333), Color(0xFF31385A)) else listOf(Color(0xFF16181D), Color(0xFF2E3240))
+        }
+        designStyle == DesignStyle.APPSCUOLA_BENTO && gradientPreset == GradientPreset.INDACO_ACCADEMICO -> {
+            if (darkTheme) listOf(Color(0xFF1E3A8A), Color(0xFF2563EB)) else listOf(Color(0xFF2563EB), Color(0xFF1D4ED8))
+        }
+        darkTheme -> spec.darkHero
+        else -> spec.lightHero
     }
+
+    val washColors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> listOf(colorScheme.primaryContainer.copy(alpha = if (darkTheme) 0.25f else 0.45f), colorScheme.background)
+        designStyle == DesignStyle.ELLIE_EDITORIAL -> {
+            if (darkTheme) listOf(Color(0xFF0E1014), Color(0xFF0B0D11)) else listOf(Color(0xFFFFFFFF), Color(0xFFFAF8F4))
+        }
+        designStyle == DesignStyle.APPSCUOLA_BENTO -> {
+            if (darkTheme) spec.darkWash else listOf(Color(0xFFEBF2FC), Color(0xFFF2F6FC), Color(0xFFF6F9FE))
+        }
+        darkTheme -> spec.darkWash
+        else -> spec.lightWash
+    }
+
     val visuals = ValutaMiVisuals(
         preset = gradientPreset,
+        designStyle = designStyle,
         isDark = darkTheme,
         heroBrush = Brush.linearGradient(
             colors = heroColors,
@@ -463,15 +523,31 @@ fun ValutaMiTheme(
         onHeroColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme) Color(0xFF0B1120) else Color.White,
         heroMutedColor = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && darkTheme) Color(0xFF0B1120).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.84f),
         gradientColors = heroColors,
-        successColor = if (darkTheme) Color(0xFF6EE7B7) else Color(0xFF047857),
+        successColor = if (darkTheme) Color(0xFF6EE7B7) else Color(0xFF059669),
         successContainer = if (darkTheme) Color(0xFF064E3B) else Color(0xFFD1FAE5),
         warningColor = if (darkTheme) Color(0xFFFCD34D) else Color(0xFFB45309),
-        cardBorderColor = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFF0F172A).copy(alpha = 0.07f)
+        cardBorderColor = when {
+            designStyle == DesignStyle.ELLIE_EDITORIAL && !darkTheme -> Color(0xFFE5E7EB)
+            designStyle == DesignStyle.ELLIE_EDITORIAL && darkTheme -> Color(0xFF282D3A)
+            darkTheme -> Color.White.copy(alpha = 0.08f)
+            else -> Color(0xFF0F172A).copy(alpha = 0.07f)
+        },
+        paperCardColor = when {
+            designStyle == DesignStyle.ELLIE_EDITORIAL && !darkTheme -> Color(0xFFF8F6F1)
+            designStyle == DesignStyle.ELLIE_EDITORIAL && darkTheme -> Color(0xFF171A21)
+            darkTheme -> Color(0xFF121A2E)
+            else -> Color.White
+        },
+        highlightMarkerColor = if (darkTheme) Color(0xFF6B4F10) else Color(0xFFFDE68A),
+        onHighlightMarkerColor = if (darkTheme) Color(0xFFFEF3C7) else Color(0xFF111111),
+        inkPillColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111111),
+        onInkPillColor = if (darkTheme) Color(0xFF111111) else Color.White,
+        bentoBlueColor = if (darkTheme) Color(0xFF1D4ED8) else Color(0xFF2563EB)
     )
     CompositionLocalProvider(LocalValutaMiVisuals provides visuals) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = buildValutaMiTypography(fontPreset),
+            typography = buildValutaMiTypography(fontPreset, designStyle),
             content = content
         )
     }

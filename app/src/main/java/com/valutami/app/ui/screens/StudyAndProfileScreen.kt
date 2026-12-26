@@ -26,17 +26,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.Manifest
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -50,7 +57,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,29 +73,31 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.valutami.app.data.export.CsvImportExportManager
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.export.PdfReportGenerator
+import com.valutami.app.data.local.entities.AppIconVariant
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.SchoolYearTier
-import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.ThemeMode
 import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.SchoolGeofenceManager
 import com.valutami.app.system.SmartNotificationScheduler
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.ui.components.StudyPlanGeneratorDialog
 import com.valutami.app.ui.components.pressScale
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import com.valutami.app.ui.theme.gradientPreviewColors
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
-import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,44 +111,46 @@ fun StudyAndProfileScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Pomodoro timer state
+    // Global Live Focus Timer state
+    val focusState by vm.focusState.collectAsStateWithLifecycle()
     val focusSecondsTotal = uiState.preferences.pomodoroFocusMinutes * 60
-    val breakSecondsTotal = uiState.preferences.pomodoroBreakMinutes * 60
-    var isBreakPhase by remember { mutableStateOf(false) }
-    var isRunning by remember { mutableStateOf(false) }
-    var remainingSeconds by remember(focusSecondsTotal, breakSecondsTotal, isBreakPhase) {
-        mutableIntStateOf(if (isBreakPhase) breakSecondsTotal else focusSecondsTotal)
-    }
+    val displayTotal = if (focusState.isActive) focusState.totalSeconds.coerceAtLeast(1) else focusSecondsTotal.coerceAtLeast(1)
+    val displayRemaining = if (focusState.isActive) focusState.remainingSeconds else focusSecondsTotal
+    val isBreakPhase = focusState.isActive && focusState.isBreakPhase
+    val isRunning = focusState.isActive && focusState.isRunning
     var selectedSubjectId by remember(uiState.subjects) { mutableStateOf(uiState.subjects.firstOrNull()?.id) }
-
-    LaunchedEffect(isRunning, isBreakPhase) {
-        while (isRunning && remainingSeconds > 0) {
-            delay(1000L)
-            remainingSeconds--
-        }
-        if (isRunning && remainingSeconds == 0) {
-            isRunning = false
-            if (!isBreakPhase) {
-                vm.saveStudySession(
-                    StudySessionEntity(
-                        id = UUID.randomUUID().toString(),
-                        careerId = career.id,
-                        subjectId = selectedSubjectId,
-                        dateEpochDay = LocalDate.now().toEpochDay(),
-                        durationMinutes = uiState.preferences.pomodoroFocusMinutes,
-                        pomodoroCyclesCompleted = 1,
-                        notes = "Sessione Pomodoro completata"
-                    )
-                )
-            }
-            isBreakPhase = !isBreakPhase
-        }
-    }
 
     var showNewCareerDialog by remember { mutableStateOf(false) }
     var showEditCareerDialog by remember { mutableStateOf(false) }
     var showFormulasDialog by remember { mutableStateOf(false) }
+    var showProUnlockDialog by remember { mutableStateOf(false) }
+    var showStudyPlanDialog by remember { mutableStateOf(false) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { perms ->
+        val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            val coords = SchoolGeofenceManager.captureCurrentLocation(context)
+            if (coords != null) {
+                vm.updateSchoolGeofence(
+                    enabled = true,
+                    schoolName = uiState.preferences.schoolName,
+                    lat = coords.first,
+                    lng = coords.second,
+                    radiusMeters = uiState.preferences.schoolRadiusMeters,
+                    autoSilent = uiState.preferences.autoSilentAtSchool
+                )
+                vm.showMessage("Posizione GPS della scuola salvata!")
+            } else {
+                vm.showMessage("Permesso concesso, ma segnale GPS non ancora pronto. Usa pure la simulazione!")
+            }
+        } else {
+            vm.showMessage("Permesso posizione negato. Puoi comunque usare 'Simula arrivo a scuola'.")
+        }
+    }
 
     val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -179,7 +189,7 @@ fun StudyAndProfileScreen(
             Text("Studio, Estetica e Profilo", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
 
-        // Pomodoro card with hero gradient
+        // Global Live Pomodoro card with hero gradient
         item {
             Box(
                 modifier = Modifier
@@ -190,20 +200,19 @@ fun StudyAndProfileScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        if (isBreakPhase) "PAUSA RIGENERANTE" else "TIMER POMODORO STUDIO",
+                        if (isBreakPhase) "PAUSA RIGENERANTE (LIVE)" else "TIMER FOCUS LIVE",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = visuals.heroMutedColor
                     )
                     Text(
-                        String.format(Locale.ITALY, "%02d:%02d", remainingSeconds / 60, remainingSeconds % 60),
+                        String.format(Locale.ITALY, "%02d:%02d", displayRemaining / 60, displayRemaining % 60),
                         style = MaterialTheme.typography.displayMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
-                    val total = (if (isBreakPhase) breakSecondsTotal else focusSecondsTotal).coerceAtLeast(1)
                     LinearProgressIndicator(
-                        progress = { ((total - remainingSeconds).toFloat() / total.toFloat()).coerceIn(0f, 1f) },
+                        progress = { ((displayTotal - displayRemaining).toFloat() / displayTotal.toFloat()).coerceIn(0f, 1f) },
                         color = Color.White,
                         trackColor = Color.White.copy(alpha = 0.25f),
                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
@@ -215,29 +224,60 @@ fun StudyAndProfileScreen(
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { isRunning = !isRunning },
-                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary)
+                            onClick = {
+                                if (!focusState.isActive) {
+                                    val subName = subjectMap[selectedSubjectId]?.name ?: "Studio personale"
+                                    vm.startFocusSession(
+                                        context = context,
+                                        title = subName,
+                                        subjectId = selectedSubjectId,
+                                        minutes = uiState.preferences.pomodoroFocusMinutes,
+                                        openFullScreen = false
+                                    )
+                                } else {
+                                    vm.toggleFocusPause(context)
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Icon(if (isRunning) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text(if (isRunning) "Pausa" else "Avvia")
+                            Text(if (isRunning) "Pausa" else if (focusState.isActive) "Riprendi" else "Avvia")
                         }
-                        OutlinedButton(
-                            onClick = {
-                                isRunning = false
-                                remainingSeconds = if (isBreakPhase) breakSecondsTotal else focusSecondsTotal
-                            },
-                            colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Reset")
+                        if (focusState.isActive) {
+                            OutlinedButton(
+                                onClick = { vm.setFocusFullScreen(true) },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                            ) {
+                                Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Schermo intero")
+                            }
+                            OutlinedButton(
+                                onClick = { vm.stopFocusSession(context) },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                            ) {
+                                Icon(Icons.Default.Refresh, contentDescription = null)
+                                Spacer(Modifier.width(4.dp))
+                                Text("Reset")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { showStudyPlanDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Piano Studio")
+                            }
                         }
                     }
-                    Text("Totale studiato: ${totalStudiedMinutes / 60}h ${totalStudiedMinutes % 60}m", style = MaterialTheme.typography.bodySmall, color = visuals.heroMutedColor)
+                    Text("Totale studiato: ${totalStudiedMinutes / 60}h ${totalStudiedMinutes % 60}m • Notifica live attiva durante il timer", style = MaterialTheme.typography.bodySmall, color = visuals.heroMutedColor)
                     if (minutesBySubject.isNotEmpty()) {
                         Text(
                             minutesBySubject.entries.take(3).joinToString(" • ") { (sid, mins) ->
@@ -251,7 +291,236 @@ fun StudyAndProfileScreen(
             }
         }
 
-        // Gradient Themes & Typography Card (NEW in v1.5)
+        // Dual Design Style Switcher: Design B (Ellie Editorial, Default) vs Design C (Appscuola Bento)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Stile Interfaccia (Design B ↔ Design C)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Cambia subito tra l'estetica editoriale predefinita e la variante Bento scolastica senza toccare i tuoi dati.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DesignStyle.entries.forEach { style ->
+                            val selected = uiState.preferences.designStyle == style
+                            val isB = style == DesignStyle.ELLIE_EDITORIAL
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = if (isB) Color(0xFFF8F6F1) else Color(0xFFEFF6FF),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .border(if (selected) 2.dp else 1.dp, if (selected) (if (isB) Color(0xFF111111) else Color(0xFF2563EB)) else visuals.cardBorderColor, RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .pressScale(0.97f)
+                                    .clickable { vm.setDesignStyle(style) }
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (isB) Color(0xFFFDE68A) else Color(0xFF2563EB)
+                                        ) {
+                                            Text(
+                                                style.shortIt,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isB) Color(0xFF111111) else Color.White,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = if (isB) Color(0xFF111111) else Color(0xFF2563EB), modifier = Modifier.size(16.dp))
+                                    }
+                                    Text(style.labelIt, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color(0xFF141414), maxLines = 1)
+                                    Text(style.subtitleIt, style = MaterialTheme.typography.labelSmall, color = Color(0xFF525866), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ValutaMi Pro • In-App Icon Switcher (Premium Feature)
+        item {
+            val isPro = uiState.preferences.isPremiumUnlocked
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = Color(0xFFD97706))
+                            Text("Icona App (ValutaMi Pro)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isPro) visuals.successContainer else Color(0xFFFEF3C7),
+                            modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable { showProUnlockDialog = true }
+                        ) {
+                            Text(
+                                if (isPro) "PRO ATTIVO" else "Sblocca Beta",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPro) visuals.successColor else Color(0xFF92400E),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Text("L'icona predefinita v1.5 rimane attiva finché non ne scegli un'altra.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    AppIconVariant.entries.chunked(2).forEach { pair ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            pair.forEach { variant ->
+                                val selected = uiState.preferences.selectedAppIcon == variant
+                                val locked = variant.isPro && !isPro
+                                val swatchColors = when (variant) {
+                                    AppIconVariant.CLASSICA -> listOf(Color(0xFF1E1B4B), Color(0xFF4338CA))
+                                    AppIconVariant.EDITORIAL -> listOf(Color(0xFF121316), Color(0xFF4F46E5))
+                                    AppIconVariant.BENTO -> listOf(Color(0xFF1D4ED8), Color(0xFF10B981))
+                                    AppIconVariant.MIDNIGHT -> listOf(Color(0xFF0B0F17), Color(0xFF38BDF8))
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (selected) 0.72f else 0.35f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(if (selected) 2.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else visuals.cardBorderColor, RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .pressScale(0.97f)
+                                        .clickable {
+                                            if (locked) showProUnlockDialog = true else vm.selectAppIcon(context, variant)
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(Brush.linearGradient(swatchColors)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                "V",
+                                                color = if (variant == AppIconVariant.EDITORIAL) Color(0xFFFDE68A) else Color.White,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(variant.labelIt.substringBefore(" "), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                                                if (locked) Icon(Icons.Default.Lock, contentDescription = "Pro", modifier = Modifier.size(12.dp), tint = Color(0xFFD97706))
+                                                if (selected) Icon(Icons.Default.Check, contentDescription = "Attiva", modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                                            }
+                                            Text(if (variant.isPro) "PRO" else "Default", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Geofence: "Arrivi a scuola?" (Appscuola Android-native feature)
+        item {
+            var schoolNameEdit by remember(uiState.preferences.schoolName) { mutableStateOf(uiState.preferences.schoolName) }
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("Arrivi a scuola? (Geofence)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Silenzia la suoneria (Non Disturbare) e mostra l'orario di oggi quando arrivi a scuola. La posizione resta solo sul telefono.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = schoolNameEdit,
+                        onValueChange = { schoolNameEdit = it },
+                        label = { Text("Nome scuola / campus") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Auto-silenzioso all'arrivo", modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = uiState.preferences.autoSilentAtSchool,
+                            onCheckedChange = {
+                                vm.updateSchoolGeofence(
+                                    uiState.preferences.schoolGeofenceEnabled,
+                                    schoolNameEdit,
+                                    uiState.preferences.schoolLat,
+                                    uiState.preferences.schoolLng,
+                                    uiState.preferences.schoolRadiusMeters,
+                                    it
+                                )
+                            }
+                        )
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(150, 200, 300, 500).forEach { r ->
+                            FilterChip(
+                                selected = uiState.preferences.schoolRadiusMeters == r,
+                                onClick = {
+                                    vm.updateSchoolGeofence(
+                                        uiState.preferences.schoolGeofenceEnabled,
+                                        schoolNameEdit,
+                                        uiState.preferences.schoolLat,
+                                        uiState.preferences.schoolLng,
+                                        r,
+                                        uiState.preferences.autoSilentAtSchool
+                                    )
+                                },
+                                label = { Text("${r}m") }
+                            )
+                        }
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            vm.updateSchoolGeofence(
+                                true, schoolNameEdit, uiState.preferences.schoolLat, uiState.preferences.schoolLng,
+                                uiState.preferences.schoolRadiusMeters, uiState.preferences.autoSilentAtSchool
+                            )
+                            locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                        }) {
+                            Text("Salva GPS", maxLines = 1)
+                        }
+                        if (!SchoolGeofenceManager.hasDndPermission(context)) {
+                            OutlinedButton(onClick = { SchoolGeofenceManager.openDndPermissionSettings(context) }) {
+                                Text("Permesso Silenzioso", maxLines = 1)
+                            }
+                        }
+                        Button(onClick = {
+                            if (uiState.preferences.isAtSchoolActive) vm.leaveSchoolMode(context)
+                            else vm.evaluateOrSimulateSchoolArrival(context, simulateArrival = true)
+                        }) {
+                            Text(if (uiState.preferences.isAtSchoolActive) "Esci da scuola" else "Simula arrivo", maxLines = 1)
+                        }
+                    }
+                    if (uiState.preferences.schoolLat != null && uiState.preferences.schoolLng != null) {
+                        Text(
+                            "Coordinate salvate: ${String.format(Locale.ITALY, "%.4f, %.4f", uiState.preferences.schoolLat, uiState.preferences.schoolLng)} • Raggio ${uiState.preferences.schoolRadiusMeters}m",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = visuals.successColor
+                        )
+                    }
+                }
+            }
+        }
+
+        // Gradient Themes & Typography Card (NEW in v1.5 + OpenDyslexic in v2.0)
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
@@ -501,10 +770,61 @@ fun StudyAndProfileScreen(
                         Text("Blocco privacy biometrico (impronta/volto)", modifier = Modifier.weight(1f))
                         Switch(checked = uiState.preferences.biometricLockEnabled, onCheckedChange = { vm.setBiometricLock(it) })
                     }
-                    Text("ValutaMi v1.5.0 • Tutti i dati salvati in locale in sicurezza", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("ValutaMi v2.0.0 • Tutti i dati salvati in locale in sicurezza", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
+    }
+
+    if (showProUnlockDialog) {
+        val isPro = uiState.preferences.isPremiumUnlocked
+        AlertDialog(
+            onDismissRequest = { showProUnlockDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = Color(0xFFD97706))
+                    Text("ValutaMi Pro", fontWeight = FontWeight.Bold)
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (isPro) "Hai già sbloccato ValutaMi Pro (Accesso Beta)! Puoi cambiare icona dell'app liberamente."
+                        else "Sblocca le icone esclusive dell'app (Editorial Paper, Vivid Bento, Midnight Neon) e le future personalizzazioni premium.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text("• Icona Editorial Paper (Stile B)\n• Icona Vivid Bento (Stile C)\n• Icona Midnight Neon (OLED)\n• Supporto continuo allo sviluppo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (!isPro) vm.setPremiumUnlocked(true)
+                    showProUnlockDialog = false
+                }) {
+                    Text(if (isPro) "Perfetto" else "Attiva Gratis (Beta)")
+                }
+            },
+            dismissButton = {
+                if (isPro) {
+                    TextButton(onClick = { vm.setPremiumUnlocked(false); showProUnlockDialog = false }) { Text("Torna a Free") }
+                } else {
+                    TextButton(onClick = { showProUnlockDialog = false }) { Text("Chiudi") }
+                }
+            }
+        )
+    }
+
+    if (showStudyPlanDialog) {
+        StudyPlanGeneratorDialog(
+            careerId = career.id,
+            subjects = uiState.subjects,
+            upcomingEvents = uiState.agendaEvents.filter { !it.isCompleted },
+            onDismiss = { showStudyPlanDialog = false },
+            onApplyPlan = { subId, examTitle, steps ->
+                vm.applyGeneratedStudyPlan(career.id, subId, examTitle, steps)
+                showStudyPlanDialog = false
+            }
+        )
     }
 
     if (showNewCareerDialog) {

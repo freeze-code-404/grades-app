@@ -314,10 +314,16 @@ object DemoDataSeeder {
                 subjectId = "demo-s-mat",
                 title = "Ripassare teoremi sui limiti notevoli",
                 notes = "Pag. 214 es. 12-18 + scheda Classroom",
-                dueDateEpochDay = today.plusDays(1).toEpochDay(),
+                dueDateEpochDay = today.toEpochDay(),
                 priority = 2,
                 isPinned = true,
                 isCompleted = false,
+                isBrainDump = false,
+                estimatedMinutes = 45,
+                actualMinutes = 20,
+                scheduledStartMinute = 15 * 60,
+                energyLevel = 2,
+                subtasksText = "1|Ripassare tabella limiti notevoli\n0|Svolgere es. 12-15 pag. 214\n0|Controllare soluzioni su Classroom",
                 updatedAt = now
             ),
             StudentTodoEntity(
@@ -326,10 +332,45 @@ object DemoDataSeeder {
                 subjectId = "demo-s-fis",
                 title = "Giustificare assenza del lab fisica",
                 notes = "Chiedere firma a casa",
-                dueDateEpochDay = today.plusDays(2).toEpochDay(),
+                dueDateEpochDay = today.plusDays(1).toEpochDay(),
                 priority = 1,
                 isPinned = false,
                 isCompleted = false,
+                isBrainDump = false,
+                estimatedMinutes = 15,
+                scheduledStartMinute = 16 * 60 + 30,
+                energyLevel = 0,
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-todo-bd1",
+                careerId = schoolCareerId,
+                subjectId = "demo-s-sto",
+                title = "Schemi Risorgimento italiano",
+                notes = "Mappa concettuale rapida da mettere in Timebox",
+                dueDateEpochDay = null,
+                priority = 1,
+                isPinned = false,
+                isCompleted = false,
+                isBrainDump = true,
+                estimatedMinutes = 40,
+                energyLevel = 1,
+                subtasksText = "0|Date principali 1848-1861\n0|Figure chiave (Cavour, Garibaldi, Mazzini)",
+                updatedAt = now
+            ),
+            StudentTodoEntity(
+                id = "demo-todo-bd2",
+                careerId = schoolCareerId,
+                subjectId = "demo-s-mat",
+                title = "Comprare quaderno a quadretti + evidenziatore",
+                notes = "",
+                dueDateEpochDay = null,
+                priority = 0,
+                isPinned = false,
+                isCompleted = false,
+                isBrainDump = true,
+                estimatedMinutes = 15,
+                energyLevel = 0,
                 updatedAt = now
             ),
             StudentTodoEntity(
@@ -342,6 +383,9 @@ object DemoDataSeeder {
                 priority = 1,
                 isPinned = false,
                 isCompleted = true,
+                estimatedMinutes = 30,
+                actualMinutes = 25,
+                energyLevel = 1,
                 updatedAt = now
             ),
             StudentTodoEntity(
@@ -350,10 +394,15 @@ object DemoDataSeeder {
                 subjectId = "demo-u-bd",
                 title = "Completare schema ER e normalizzazione BCNF",
                 notes = "Esportare PDF per il colloquio",
-                dueDateEpochDay = today.plusDays(3).toEpochDay(),
+                dueDateEpochDay = today.toEpochDay(),
                 priority = 2,
                 isPinned = true,
                 isCompleted = false,
+                estimatedMinutes = 60,
+                actualMinutes = 30,
+                scheduledStartMinute = 16 * 60,
+                energyLevel = 2,
+                subtasksText = "1|Revisione entità e cardinalità\n0|Verifica 3NF e BCNF\n0|Esportazione PDF",
                 updatedAt = now
             ),
             StudentTodoEntity(
@@ -362,16 +411,19 @@ object DemoDataSeeder {
                 subjectId = "demo-u-so",
                 title = "Esercizi su semafori e deadlock",
                 notes = "Tracce appello 2025",
-                dueDateEpochDay = today.plusDays(6).toEpochDay(),
+                dueDateEpochDay = null,
                 priority = 1,
                 isPinned = false,
                 isCompleted = false,
+                isBrainDump = true,
+                estimatedMinutes = 45,
+                energyLevel = 2,
                 updatedAt = now
             )
         )
 
         return ValutaMiBackupPayload(
-            schemaVersion = 3,
+            schemaVersion = 4,
             careers = careers,
             agendas = agendas,
             periods = periods,

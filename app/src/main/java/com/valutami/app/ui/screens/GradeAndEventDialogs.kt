@@ -346,6 +346,8 @@ fun AddAgendaEventDialog(
         mutableStateOf(existing?.startMinuteOfDay?.let { formatMinutes(it) } ?: "09:00")
     }
     var hasTime by remember { mutableStateOf(existing?.startMinuteOfDay != null) }
+    var energyLevel by remember { mutableIntStateOf(existing?.energyLevel ?: 1) }
+    var estimatedMinutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 45) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -370,6 +372,26 @@ fun AddAgendaEventDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to "Normale", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
                         FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
+                    }
+                }
+                Text("Livello di Energia", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.valutami.app.data.local.entities.EnergyLevel.entries.forEach { e ->
+                        FilterChip(
+                            selected = energyLevel == e.level,
+                            onClick = { energyLevel = e.level },
+                            label = { Text("${e.emoji} ${e.labelIt}") }
+                        )
+                    }
+                }
+                Text("Durata stimata", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 30, 45, 60, 90, 120).forEach { m ->
+                        FilterChip(
+                            selected = estimatedMinutes == m,
+                            onClick = { estimatedMinutes = m },
+                            label = { Text("${m}m") }
+                        )
                     }
                 }
                 if (subjects.isNotEmpty()) {
@@ -421,7 +443,9 @@ fun AddAgendaEventDialog(
                             description = desc.trim(),
                             dateEpochDay = epoch,
                             startMinuteOfDay = startMin,
-                            endMinuteOfDay = startMin?.let { (it + 60).coerceAtMost(23 * 60 + 59) }
+                            endMinuteOfDay = startMin?.let { (it + estimatedMinutes).coerceAtMost(23 * 60 + 59) },
+                            energyLevel = energyLevel,
+                            estimatedMinutes = estimatedMinutes
                         )
                     )
                 }
@@ -660,6 +684,7 @@ fun AddEditPartialExamDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AddEditTodoDialog(
     careerId: String,
@@ -674,17 +699,28 @@ fun AddEditTodoDialog(
     var subjectId by remember { mutableStateOf(existing?.subjectId) }
     var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
     var isPinned by remember { mutableStateOf(existing?.isPinned ?: false) }
-    var hasDueDate by remember { mutableStateOf(existing?.dueDateEpochDay != null) }
+    var isBrainDump by remember { mutableStateOf(existing?.isBrainDump ?: false) }
+    var estimatedMinutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 30) }
+    var energyLevel by remember { mutableIntStateOf(existing?.energyLevel ?: 1) }
+    var hasTimebox by remember { mutableStateOf(existing?.scheduledStartMinute != null) }
+    var timeboxText by remember { mutableStateOf(existing?.scheduledStartMinute?.let { formatMinutes(it) } ?: "15:00") }
+    var subtasksRaw by remember {
+        mutableStateOf(
+            com.valutami.app.domain.calculator.StudyAnalyticsCalculator.parseSubtasks(existing?.subtasksText.orEmpty())
+                .joinToString("\n") { (done, txt) -> if (done) "[x] $txt" else txt }
+        )
+    }
+    var hasDueDate by remember { mutableStateOf(existing?.dueDateEpochDay != null && !(existing.isBrainDump)) }
     var dueDateText by remember {
         mutableStateOf(
-            LocalDate.ofEpochDay(existing?.dueDateEpochDay ?: LocalDate.now().plusDays(1).toEpochDay())
+            LocalDate.ofEpochDay(existing?.dueDateEpochDay ?: LocalDate.now().toEpochDay())
                 .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         )
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Nuovo Appunto / Da Fare" else "Modifica Attività", fontWeight = FontWeight.Bold) },
+        title = { Text(if (existing == null) "Nuova Attività / Brain Dump" else "Modifica Attività", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -692,6 +728,79 @@ fun AddEditTodoDialog(
                     onValueChange = { title = it },
                     label = { Text("Cosa devi fare?") },
                     singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Salva in Brain Dump (senza data)")
+                    Switch(checked = isBrainDump, onCheckedChange = {
+                        isBrainDump = it
+                        if (it) { hasDueDate = false; hasTimebox = false }
+                    })
+                }
+                if (subjects.isNotEmpty()) {
+                    Text("Materia (opzionale)", style = MaterialTheme.typography.labelMedium)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Generale") })
+                        subjects.forEach { s ->
+                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.shortCode) })
+                        }
+                    }
+                }
+                Text("Priorità & Energia", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(0 to "Bassa", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
+                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.valutami.app.data.local.entities.EnergyLevel.entries.forEach { e ->
+                        FilterChip(
+                            selected = energyLevel == e.level,
+                            onClick = { energyLevel = e.level },
+                            label = { Text("${e.emoji} ${e.labelIt}") }
+                        )
+                    }
+                }
+                Text("Durata stimata", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(15, 30, 45, 60, 90).forEach { m ->
+                        FilterChip(selected = estimatedMinutes == m, onClick = { estimatedMinutes = m }, label = { Text("${m}m") })
+                    }
+                }
+                if (!isBrainDump) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Imposta scadenza")
+                        Switch(checked = hasDueDate, onCheckedChange = { hasDueDate = it })
+                    }
+                    if (hasDueDate) {
+                        OutlinedTextField(
+                            value = dueDateText,
+                            onValueChange = { dueDateText = it },
+                            label = { Text("Data (gg/mm/aaaa)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("Orario Timebox")
+                        Switch(checked = hasTimebox, onCheckedChange = { hasTimebox = it })
+                    }
+                    if (hasTimebox) {
+                        OutlinedTextField(
+                            value = timeboxText,
+                            onValueChange = { timeboxText = it },
+                            label = { Text("Ora inizio (HH:mm)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = subtasksRaw,
+                    onValueChange = { subtasksRaw = it },
+                    label = { Text("Subtask (una riga ciascuno)") },
+                    minLines = 2,
+                    maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -702,37 +811,9 @@ fun AddEditTodoDialog(
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (subjects.isNotEmpty()) {
-                    Text("Materia (opzionale)", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Generale") })
-                        subjects.forEach { s ->
-                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.shortCode) })
-                        }
-                    }
-                }
-                Text("Priorità", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Normale", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
-                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
-                    }
-                }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text("Fissa in alto")
                     Switch(checked = isPinned, onCheckedChange = { isPinned = it })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Imposta scadenza")
-                    Switch(checked = hasDueDate, onCheckedChange = { hasDueDate = it })
-                }
-                if (hasDueDate) {
-                    OutlinedTextField(
-                        value = dueDateText,
-                        onValueChange = { dueDateText = it },
-                        label = { Text("Scadenza (gg/mm/aaaa)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
                 if (existing != null && onDelete != null) {
                     TextButton(onClick = onDelete) {
@@ -745,10 +826,23 @@ fun AddEditTodoDialog(
             Button(
                 enabled = title.isNotBlank(),
                 onClick = {
-                    val dueEpoch = if (hasDueDate) {
+                    val dueEpoch = if (!isBrainDump && hasDueDate) {
                         runCatching { LocalDate.parse(dueDateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
                             .getOrNull()
                     } else null
+                    val startMin = if (!isBrainDump && hasTimebox) {
+                        val parts = timeboxText.trim().split(":")
+                        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 15
+                        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+                        h * 60 + m
+                    } else null
+                    val serializedSubtasks = subtasksRaw.lines()
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .joinToString("\n") { line ->
+                            if (line.startsWith("[x] ", ignoreCase = true)) "1|${line.substring(4).trim()}"
+                            else "0|${line.removePrefix("[ ] ").trim()}"
+                        }
                     onSave(
                         (existing ?: StudentTodoEntity(
                             id = UUID.randomUUID().toString(),
@@ -760,7 +854,12 @@ fun AddEditTodoDialog(
                             notes = notes.trim(),
                             dueDateEpochDay = dueEpoch,
                             priority = priority,
-                            isPinned = isPinned
+                            isPinned = isPinned,
+                            isBrainDump = isBrainDump,
+                            estimatedMinutes = estimatedMinutes,
+                            scheduledStartMinute = startMin,
+                            energyLevel = energyLevel,
+                            subtasksText = serializedSubtasks
                         )
                     )
                 }

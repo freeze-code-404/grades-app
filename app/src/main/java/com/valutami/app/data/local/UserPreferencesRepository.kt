@@ -4,11 +4,14 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.valutami.app.data.local.entities.AppIconVariant
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.ThemeMode
@@ -27,6 +30,9 @@ data class UserPreferences(
     val dynamicColorEnabled: Boolean = false,
     val gradientPreset: GradientPreset = GradientPreset.INDACO_ACCADEMICO,
     val fontPreset: FontPreset = FontPreset.MODERNO_GEOMETRICO,
+    val designStyle: DesignStyle = DesignStyle.ELLIE_EDITORIAL,
+    val isPremiumUnlocked: Boolean = false,
+    val selectedAppIcon: AppIconVariant = AppIconVariant.CLASSICA,
     val celebrationsEnabled: Boolean = true,
     val biometricLockEnabled: Boolean = false,
     val weekAReferenceMondayEpochDay: Long = LocalDate.now()
@@ -38,6 +44,13 @@ data class UserPreferences(
     val systemCalendarSyncEnabled: Boolean = false,
     val pomodoroFocusMinutes: Int = 25,
     val pomodoroBreakMinutes: Int = 5,
+    val schoolGeofenceEnabled: Boolean = false,
+    val schoolName: String = "La mia scuola",
+    val schoolLat: Double? = null,
+    val schoolLng: Double? = null,
+    val schoolRadiusMeters: Int = 200,
+    val autoSilentAtSchool: Boolean = true,
+    val isAtSchoolActive: Boolean = false,
     val lastCloudSyncMillis: Long = 0L,
     val lastPulledRemoteUpdatedAt: Long = 0L
 )
@@ -50,6 +63,9 @@ class UserPreferencesRepository(private val context: Context) {
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val GRADIENT_PRESET = stringPreferencesKey("gradient_preset")
         val FONT_PRESET = stringPreferencesKey("font_preset")
+        val DESIGN_STYLE = stringPreferencesKey("design_style")
+        val PREMIUM_UNLOCKED = booleanPreferencesKey("premium_unlocked")
+        val SELECTED_APP_ICON = stringPreferencesKey("selected_app_icon")
         val CELEBRATIONS_ENABLED = booleanPreferencesKey("celebrations_enabled")
         val BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock")
         val WEEK_A_MONDAY = longPreferencesKey("week_a_monday")
@@ -60,6 +76,13 @@ class UserPreferencesRepository(private val context: Context) {
         val SYSTEM_CALENDAR_SYNC = booleanPreferencesKey("system_calendar_sync")
         val POMODORO_FOCUS = intPreferencesKey("pomodoro_focus_minutes")
         val POMODORO_BREAK = intPreferencesKey("pomodoro_break_minutes")
+        val SCHOOL_GEOFENCE_ENABLED = booleanPreferencesKey("school_geofence_enabled")
+        val SCHOOL_NAME = stringPreferencesKey("school_name")
+        val SCHOOL_LAT = doublePreferencesKey("school_lat")
+        val SCHOOL_LNG = doublePreferencesKey("school_lng")
+        val SCHOOL_RADIUS_METERS = intPreferencesKey("school_radius_meters")
+        val AUTO_SILENT_AT_SCHOOL = booleanPreferencesKey("auto_silent_at_school")
+        val IS_AT_SCHOOL_ACTIVE = booleanPreferencesKey("is_at_school_active")
         val LAST_CLOUD_SYNC = longPreferencesKey("last_cloud_sync")
         val LAST_PULLED_AT = longPreferencesKey("last_pulled_at")
     }
@@ -80,6 +103,13 @@ class UserPreferencesRepository(private val context: Context) {
             fontPreset = prefs[Keys.FONT_PRESET]?.let {
                 runCatching { FontPreset.valueOf(it) }.getOrNull()
             } ?: FontPreset.MODERNO_GEOMETRICO,
+            designStyle = prefs[Keys.DESIGN_STYLE]?.let {
+                runCatching { DesignStyle.valueOf(it) }.getOrNull()
+            } ?: DesignStyle.ELLIE_EDITORIAL,
+            isPremiumUnlocked = prefs[Keys.PREMIUM_UNLOCKED] ?: false,
+            selectedAppIcon = prefs[Keys.SELECTED_APP_ICON]?.let {
+                runCatching { AppIconVariant.valueOf(it) }.getOrNull()
+            } ?: AppIconVariant.CLASSICA,
             celebrationsEnabled = prefs[Keys.CELEBRATIONS_ENABLED] ?: true,
             biometricLockEnabled = prefs[Keys.BIOMETRIC_LOCK] ?: false,
             weekAReferenceMondayEpochDay = prefs[Keys.WEEK_A_MONDAY] ?: defaultMonday,
@@ -90,6 +120,13 @@ class UserPreferencesRepository(private val context: Context) {
             systemCalendarSyncEnabled = prefs[Keys.SYSTEM_CALENDAR_SYNC] ?: false,
             pomodoroFocusMinutes = prefs[Keys.POMODORO_FOCUS] ?: 25,
             pomodoroBreakMinutes = prefs[Keys.POMODORO_BREAK] ?: 5,
+            schoolGeofenceEnabled = prefs[Keys.SCHOOL_GEOFENCE_ENABLED] ?: false,
+            schoolName = prefs[Keys.SCHOOL_NAME] ?: "La mia scuola",
+            schoolLat = prefs[Keys.SCHOOL_LAT],
+            schoolLng = prefs[Keys.SCHOOL_LNG],
+            schoolRadiusMeters = prefs[Keys.SCHOOL_RADIUS_METERS] ?: 200,
+            autoSilentAtSchool = prefs[Keys.AUTO_SILENT_AT_SCHOOL] ?: true,
+            isAtSchoolActive = prefs[Keys.IS_AT_SCHOOL_ACTIVE] ?: false,
             lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC] ?: 0L,
             lastPulledRemoteUpdatedAt = prefs[Keys.LAST_PULLED_AT] ?: 0L
         )
@@ -120,6 +157,18 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setFontPreset(preset: FontPreset) {
         context.valutaMiDataStore.edit { it[Keys.FONT_PRESET] = preset.name }
+    }
+
+    suspend fun setDesignStyle(style: DesignStyle) {
+        context.valutaMiDataStore.edit { it[Keys.DESIGN_STYLE] = style.name }
+    }
+
+    suspend fun setPremiumUnlocked(unlocked: Boolean) {
+        context.valutaMiDataStore.edit { it[Keys.PREMIUM_UNLOCKED] = unlocked }
+    }
+
+    suspend fun setSelectedAppIcon(variant: AppIconVariant) {
+        context.valutaMiDataStore.edit { it[Keys.SELECTED_APP_ICON] = variant.name }
     }
 
     suspend fun setCelebrationsEnabled(enabled: Boolean) {
@@ -157,6 +206,28 @@ class UserPreferencesRepository(private val context: Context) {
             it[Keys.POMODORO_FOCUS] = focusMinutes.coerceIn(5, 120)
             it[Keys.POMODORO_BREAK] = breakMinutes.coerceIn(1, 30)
         }
+    }
+
+    suspend fun updateSchoolGeofenceConfig(
+        enabled: Boolean,
+        schoolName: String,
+        lat: Double?,
+        lng: Double?,
+        radiusMeters: Int,
+        autoSilent: Boolean
+    ) {
+        context.valutaMiDataStore.edit {
+            it[Keys.SCHOOL_GEOFENCE_ENABLED] = enabled
+            it[Keys.SCHOOL_NAME] = schoolName.ifBlank { "La mia scuola" }
+            if (lat != null) it[Keys.SCHOOL_LAT] = lat else it.remove(Keys.SCHOOL_LAT)
+            if (lng != null) it[Keys.SCHOOL_LNG] = lng else it.remove(Keys.SCHOOL_LNG)
+            it[Keys.SCHOOL_RADIUS_METERS] = radiusMeters.coerceIn(100, 1000)
+            it[Keys.AUTO_SILENT_AT_SCHOOL] = autoSilent
+        }
+    }
+
+    suspend fun setAtSchoolActive(active: Boolean) {
+        context.valutaMiDataStore.edit { it[Keys.IS_AT_SCHOOL_ACTIVE] = active }
     }
 
     suspend fun updateSyncTimestamps(lastSyncMillis: Long, lastPulledRemote: Long) {

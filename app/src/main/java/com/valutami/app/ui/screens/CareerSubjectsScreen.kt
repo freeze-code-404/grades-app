@@ -72,12 +72,14 @@ import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.AttendanceType
 import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.ExamStatus
 import com.valutami.app.data.local.entities.PartialExamEntity
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
+import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
@@ -89,6 +91,7 @@ import com.valutami.app.ui.components.TargetReachedPill
 import com.valutami.app.ui.components.formatAvg
 import com.valutami.app.ui.components.formatShortDate
 import com.valutami.app.ui.components.pressScale
+import com.valutami.app.ui.theme.JetBrainsMonoFontFamily
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import com.valutami.app.ui.theme.SubjectColorPalette
 import com.valutami.app.ui.theme.parseHexColor
@@ -96,6 +99,7 @@ import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CareerSubjectsScreen(
     uiState: ValutaMiUiState,
@@ -103,11 +107,17 @@ fun CareerSubjectsScreen(
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
+    val isEditorial = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
     var selectedSubjectId by remember { mutableStateOf<String?>(null) }
     var sectionMode by remember { mutableIntStateOf(0) } // 0 = Materie, 1 = Assenze/Frequenza
     var selectedPeriodId by remember { mutableStateOf<String?>(null) }
     var showAddSubject by remember { mutableStateOf(false) }
     var showAddAttendance by remember { mutableStateOf(false) }
+    var pagellaTargetSubject by remember { mutableStateOf<SubjectEntity?>(null) }
+    var showAbsenceBudgetDialog by remember { mutableStateOf(false) }
+    val activeTermIndex = remember(selectedPeriodId, uiState.periods) {
+        if (uiState.periods.indexOfFirst { it.id == selectedPeriodId } == 1) 2 else 1
+    }
 
     val selectedSubject = uiState.subjects.firstOrNull { it.id == selectedSubjectId }
     AnimatedContent(
@@ -228,9 +238,14 @@ fun CareerSubjectsScreen(
                                                     TargetReachedPill(text = "✓ Ob.")
                                                 }
                                             }
+                                            val subBreakdown = buildList {
+                                                stats.writtenAverage?.let { add("Scritto ${formatAvg(it)}") }
+                                                stats.oralAverage?.let { add("Orale ${formatAvg(it)}") }
+                                                if (isEmpty()) add("${stats.gradeCount} voti")
+                                                add("Ob. ${String.format(Locale.ITALY, "%.1f", sub.targetGrade)}")
+                                            }.joinToString(" • ")
                                             Text(
-                                                "${stats.gradeCount} voti • Obiettivo ${String.format(Locale.ITALY, "%.1f", sub.targetGrade)}" +
-                                                    if (sub.teacherName.isNotBlank()) " • ${sub.teacherName}" else "",
+                                                subBreakdown,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -242,10 +257,73 @@ fun CareerSubjectsScreen(
                                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(999.dp))
                                             )
                                         }
-                                        GradeBadge(
-                                            label = formatAvg(avg),
-                                            isPassing = avg == null || avg >= career.passingGrade
-                                        )
+                                        val officialOverride = if (activeTermIndex == 2) sub.officialReportCardTerm2 else sub.officialReportCardTerm1
+                                        val pagellaGrade = avg?.let { StudyAnalyticsCalculator.resolvePagellaGrade(it, officialOverride) } ?: officialOverride
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            // Media Esatta badge
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = when {
+                                                    isEditorial -> MaterialTheme.colorScheme.surfaceVariant
+                                                    avg == null -> MaterialTheme.colorScheme.surfaceVariant
+                                                    avg >= 7.0 -> Color(0xFFD1FAE5)
+                                                    avg >= career.passingGrade -> Color(0xFFFEF3C7)
+                                                    else -> Color(0xFFFEE2E2)
+                                                }
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                ) {
+                                                    Text("Media", style = MaterialTheme.typography.labelSmall, color = if (isEditorial) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF334155))
+                                                    Text(
+                                                        formatAvg(avg),
+                                                        fontFamily = if (isEditorial) JetBrainsMonoFontFamily else null,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = when {
+                                                            isEditorial -> MaterialTheme.colorScheme.onSurface
+                                                            avg == null -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                            avg >= 7.0 -> Color(0xFF065F46)
+                                                            avg >= career.passingGrade -> Color(0xFF92400E)
+                                                            else -> Color(0xFF991B1B)
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            // Tappable Pagella Ufficiale badge
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = when {
+                                                    isEditorial -> visuals.inkPillColor
+                                                    pagellaGrade == null -> MaterialTheme.colorScheme.surfaceVariant
+                                                    pagellaGrade >= 7 -> Color(0xFF059669)
+                                                    pagellaGrade >= career.passingGrade -> Color(0xFFD97706)
+                                                    else -> Color(0xFFDC2626)
+                                                },
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .clickable { pagellaTargetSubject = sub }
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                                ) {
+                                                    Text(
+                                                        if (officialOverride != null) "Pagella*" else "Pagella",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = if (isEditorial) visuals.onInkPillColor.copy(alpha = 0.8f) else if (pagellaGrade != null) Color.White.copy(alpha = 0.88f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                    Text(
+                                                        pagellaGrade?.toString() ?: "—",
+                                                        fontFamily = if (isEditorial) JetBrainsMonoFontFamily else null,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isEditorial) visuals.onInkPillColor else if (pagellaGrade != null) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             } else {
@@ -313,7 +391,12 @@ fun CareerSubjectsScreen(
             } else {
                 // Attendance & Frequency tab
                 val schoolSummary = if (career.type == CareerType.SCUOLA) {
-                    AttendanceCalculator.computeSchoolSummary(uiState.attendanceRecords, uiState.subjects)
+                    AttendanceCalculator.computeSchoolSummary(
+                        uiState.attendanceRecords,
+                        uiState.subjects,
+                        annualSchoolHours = career.annualSchoolHours,
+                        maxAbsencePercent = career.maxAbsencePercent
+                    )
                 } else null
                 val subjectMap = remember(uiState.subjects) { uiState.subjects.associateBy { it.id } }
 
@@ -324,24 +407,106 @@ fun CareerSubjectsScreen(
                 ) {
                     if (schoolSummary != null) {
                         item {
-                            Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-                                Row(modifier = Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("${String.format(Locale.ITALY, "%.1f", schoolSummary.totalAbsenceHours)}h", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                        Text("Assenze", style = MaterialTheme.typography.labelSmall)
+                            val pctFormatted = String.format(Locale.ITALY, "%.1f", schoolSummary.absenceHoursPercent)
+                            val maxPctFormatted = String.format(Locale.ITALY, "%.0f", schoolSummary.maxAbsencePercent)
+                            val progress = (schoolSummary.absenceHoursPercent / schoolSummary.maxAbsencePercent.coerceAtLeast(1.0)).toFloat().coerceIn(0f, 1f)
+                            val cardBg = if (isEditorial) visuals.paperCardColor else visuals.bentoBlueColor
+                            val fgMain = if (isEditorial) MaterialTheme.colorScheme.onSurface else Color.White
+                            val fgSub = if (isEditorial) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.84f)
+
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = cardBg,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, if (isEditorial) visuals.cardBorderColor else Color.Transparent, RoundedCornerShape(22.dp))
+                            ) {
+                                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column {
+                                            Text("Assenze totali", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fgMain)
+                                            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text(
+                                                    schoolSummary.totalAbsenceDays.toString(),
+                                                    style = MaterialTheme.typography.displayMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = fgMain
+                                                )
+                                                Text("giorni", style = MaterialTheme.typography.bodyMedium, color = fgSub, modifier = Modifier.padding(bottom = 8.dp))
+                                            }
+                                        }
+                                        TextButton(onClick = { showAbsenceBudgetDialog = true }) {
+                                            Text("Monte ore", color = if (isEditorial) MaterialTheme.colorScheme.primary else Color(0xFFFDE68A), fontWeight = FontWeight.Bold)
+                                        }
                                     }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(schoolSummary.totalDelays.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                        Text("Ritardi", style = MaterialTheme.typography.labelSmall)
+
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val tileBg = if (isEditorial) MaterialTheme.colorScheme.surface else Color.White.copy(alpha = 0.16f)
+                                        Surface(shape = RoundedCornerShape(12.dp), color = tileBg, modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(schoolSummary.thisMonthAbsenceDays.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fgMain)
+                                                Text("questo mese", style = MaterialTheme.typography.labelSmall, color = fgSub, maxLines = 1)
+                                            }
+                                        }
+                                        Surface(shape = RoundedCornerShape(12.dp), color = tileBg, modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("${String.format(Locale.ITALY, "%.1f", schoolSummary.absenceDaysPercent)}%", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fgMain)
+                                                Text("giorni anno", style = MaterialTheme.typography.labelSmall, color = fgSub, maxLines = 1)
+                                            }
+                                        }
+                                        Surface(shape = RoundedCornerShape(12.dp), color = tileBg, modifier = Modifier.weight(1f)) {
+                                            Column(modifier = Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text("${String.format(Locale.ITALY, "%.0f", schoolSummary.totalAbsenceHours)}h", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fgMain)
+                                                Text("ore perse", style = MaterialTheme.typography.labelSmall, color = fgSub, maxLines = 1)
+                                            }
+                                        }
                                     }
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            schoolSummary.unjustifiedCount.toString(),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (schoolSummary.unjustifiedCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        LinearProgressIndicator(
+                                            progress = { progress },
+                                            color = when {
+                                                schoolSummary.isOverLegalLimit -> Color(0xFFEF4444)
+                                                schoolSummary.isNearLegalLimit -> Color(0xFFF59E0B)
+                                                isEditorial -> visuals.inkPillColor
+                                                else -> Color.White
+                                            },
+                                            trackColor = if (isEditorial) MaterialTheme.colorScheme.surfaceVariant else Color.White.copy(alpha = 0.25f),
+                                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(999.dp))
                                         )
-                                        Text("Da giust.", style = MaterialTheme.typography.labelSmall)
+                                        Text(
+                                            "${String.format(Locale.ITALY, "%.0f", schoolSummary.totalAbsenceHours)} su ${schoolSummary.annualSchoolHours.toInt()} ore ($pctFormatted%) • Limite legale $maxPctFormatted% • Margine ${String.format(Locale.ITALY, "%.0f", schoolSummary.remainingSafeHours)}h",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = fgSub
+                                        )
+                                    }
+
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            "${schoolSummary.totalDelays} ritardi • ${schoolSummary.unjustifiedCount} da giustificare",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = fgSub,
+                                            modifier = Modifier.align(Alignment.CenterVertically)
+                                        )
+                                        Button(
+                                            onClick = { showAddAttendance = true },
+                                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                                containerColor = if (isEditorial) visuals.inkPillColor else Color(0xFFFACC15),
+                                                contentColor = if (isEditorial) visuals.onInkPillColor else Color(0xFF111827)
+                                            ),
+                                            shape = RoundedCornerShape(999.dp),
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                        ) {
+                                            Text("+ Aggiungi assenza", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -431,6 +596,84 @@ fun CareerSubjectsScreen(
             onSave = { rec ->
                 vm.saveAttendance(rec)
                 showAddAttendance = false
+            }
+        )
+    }
+
+    pagellaTargetSubject?.let { sub ->
+        val currentOfficial = if (activeTermIndex == 2) sub.officialReportCardTerm2 else sub.officialReportCardTerm1
+        AlertDialog(
+            onDismissRequest = { pagellaTargetSubject = null },
+            title = { Text("Pagella ${activeTermIndex}° Quadrimestre • ${sub.shortCode}", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Imposta il voto ufficiale della pagella (oppure lascia Auto per usare la media arrotondata).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = currentOfficial == null,
+                            onClick = {
+                                vm.updateOfficialReportCardGrade(sub, activeTermIndex, null)
+                                pagellaTargetSubject = null
+                            },
+                            label = { Text("Auto") }
+                        )
+                        (4..10).forEach { g ->
+                            FilterChip(
+                                selected = currentOfficial == g,
+                                onClick = {
+                                    vm.updateOfficialReportCardGrade(sub, activeTermIndex, g)
+                                    pagellaTargetSubject = null
+                                },
+                                label = { Text(g.toString()) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { pagellaTargetSubject = null }) { Text("Chiudi") }
+            }
+        )
+    }
+
+    if (showAbsenceBudgetDialog) {
+        var hoursText by remember { mutableStateOf(career.annualSchoolHours.toInt().toString()) }
+        var pctText by remember { mutableStateOf(career.maxAbsencePercent.toInt().toString()) }
+        AlertDialog(
+            onDismissRequest = { showAbsenceBudgetDialog = false },
+            title = { Text("Monte Ore & Limite Assenze", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = hoursText,
+                        onValueChange = { hoursText = it.filter { c -> c.isDigit() } },
+                        label = { Text("Ore scolastiche annue (es. 1050)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = pctText,
+                        onValueChange = { pctText = it.filter { c -> c.isDigit() } },
+                        label = { Text("Limite massimo assenze % (es. 25)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val h = hoursText.toDoubleOrNull() ?: career.annualSchoolHours
+                    val p = pctText.toDoubleOrNull() ?: career.maxAbsencePercent
+                    vm.updateCareerAbsenceBudget(career, h, p)
+                    showAbsenceBudgetDialog = false
+                }) { Text("Salva") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAbsenceBudgetDialog = false }) { Text("Annulla") }
             }
         )
     }

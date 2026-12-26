@@ -52,7 +52,8 @@ class MainActivity : FragmentActivity() {
                 themeMode = uiState.preferences.themeMode,
                 dynamicColor = uiState.preferences.dynamicColorEnabled,
                 gradientPreset = uiState.preferences.gradientPreset,
-                fontPreset = uiState.preferences.fontPreset
+                fontPreset = uiState.preferences.fontPreset,
+                designStyle = uiState.preferences.designStyle
             ) {
                 when {
                     !uiState.isPrefsLoaded -> Unit

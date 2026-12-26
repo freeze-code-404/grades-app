@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -539,3 +541,138 @@ fun SubjectTargetComparisonChart(
         }
     }
 }
+
+@Composable
+fun PlannedVsActualBarChart(
+    days: List<com.valutami.app.domain.calculator.PlannedVsActualDay>,
+    modifier: Modifier = Modifier
+) {
+    val visuals = LocalValutaMiVisuals.current
+    val plannedColor = Color(0xFF4F46E5)
+    val actualColor = Color(0xFF10B981)
+    val maxMin = remember(days) {
+        days.maxOfOrNull { maxOf(it.plannedMinutes, it.actualMinutes) }?.coerceAtLeast(30) ?: 60
+    }
+    var selectedIdx by remember { mutableIntStateOf(-1) }
+    val totalPlanned = remember(days) { days.sumOf { it.plannedMinutes } }
+    val totalActual = remember(days) { days.sumOf { it.actualMinutes } }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Legend & totals
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(plannedColor))
+                    Text(
+                        "Previsto ${totalPlanned / 60}h ${totalPlanned % 60}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(actualColor))
+                    Text(
+                        "Effettivo ${totalActual / 60}h ${totalActual % 60}m",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            val pct = if (totalPlanned > 0) ((totalActual.toDouble() / totalPlanned.toDouble()) * 100.0).toInt() else 0
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = if (pct >= 80) visuals.successContainer else MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Text(
+                    if (totalPlanned > 0) "$pct% completato" else "Pronto",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (pct >= 80) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = selectedIdx in days.indices, enter = fadeIn(), exit = fadeOut()) {
+            val d = days.getOrNull(selectedIdx)
+            if (d != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant
+                ) {
+                    Text(
+                        "${d.label}: Previsto ${d.plannedMinutes} min • Effettivo ${d.actualMinutes} min",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(128.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            days.forEachIndexed { idx, day ->
+                val pFrac by animateFloatAsState(
+                    targetValue = if (day.plannedMinutes == 0) 0.04f else (day.plannedMinutes.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f),
+                    animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessLow),
+                    label = "pBar_$idx"
+                )
+                val aFrac by animateFloatAsState(
+                    targetValue = if (day.actualMinutes == 0) 0.04f else (day.actualMinutes.toFloat() / maxMin.toFloat()).coerceIn(0.08f, 1f),
+                    animationSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessLow),
+                    label = "aBar_$idx"
+                )
+                val isSel = selectedIdx == idx
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isSel) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f) else Color.Transparent)
+                        .clickable { selectedIdx = if (selectedIdx == idx) -1 else idx }
+                        .padding(top = 6.dp, bottom = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        modifier = Modifier.height(92.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height((90f * pFrac).dp)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(if (day.plannedMinutes > 0) plannedColor else MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height((90f * aFrac).dp)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(if (day.actualMinutes > 0) actualColor else MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                    }
+                    Text(
+                        text = day.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+

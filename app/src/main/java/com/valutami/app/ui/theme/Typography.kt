@@ -7,6 +7,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.valutami.app.R
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.FontPreset
 
 val PlusJakartaFontFamily = FontFamily(
@@ -27,19 +28,43 @@ val EditorialSerifFontFamily = FontFamily(
     Font(R.font.liberation_serif_bold, FontWeight.Bold)
 )
 
-fun buildValutaMiTypography(preset: FontPreset): Typography {
-    val displayFamily = when (preset) {
-        FontPreset.MODERNO_GEOMETRICO -> PlusJakartaFontFamily
-        FontPreset.EDITORIALE_CLASSICO -> EditorialSerifFontFamily
-        FontPreset.COMPATTO_TECNICO -> JetBrainsMonoFontFamily
+val OpenDyslexicFontFamily = FontFamily(
+    Font(R.font.open_dyslexic_regular, FontWeight.Normal),
+    Font(R.font.open_dyslexic_bold, FontWeight.Bold)
+)
+
+fun buildValutaMiTypography(
+    preset: FontPreset,
+    designStyle: DesignStyle = DesignStyle.ELLIE_EDITORIAL
+): Typography {
+    if (preset == FontPreset.ALTA_LEGGIBILITA) {
+        return Typography(
+            displayMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 46.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
+            headlineMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 34.sp, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
+            headlineSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 29.sp, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
+            titleLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 26.sp, letterSpacing = 0.3.sp, fontFeatureSettings = "tnum"),
+            titleMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 23.sp, letterSpacing = 0.3.sp),
+            titleSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, lineHeight = 20.sp, letterSpacing = 0.3.sp),
+            bodyLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 23.sp, letterSpacing = 0.4.sp),
+            bodyMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 21.sp, letterSpacing = 0.35.sp),
+            bodySmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 18.sp, letterSpacing = 0.35.sp),
+            labelLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
+            labelMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
+            labelSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.25.sp)
+        )
     }
-    val bodyFamily = when (preset) {
-        FontPreset.MODERNO_GEOMETRICO -> PlusJakartaFontFamily
-        FontPreset.EDITORIALE_CLASSICO -> PlusJakartaFontFamily
-        FontPreset.COMPATTO_TECNICO -> PlusJakartaFontFamily
+
+    val useEditorialPair = preset == FontPreset.EDITORIALE_CLASSICO ||
+        (preset == FontPreset.MODERNO_GEOMETRICO && designStyle == DesignStyle.ELLIE_EDITORIAL)
+
+    val displayFamily = when {
+        preset == FontPreset.COMPATTO_TECNICO -> JetBrainsMonoFontFamily
+        useEditorialPair -> EditorialSerifFontFamily
+        else -> PlusJakartaFontFamily
     }
-    val numericFamily = when (preset) {
-        FontPreset.COMPATTO_TECNICO -> JetBrainsMonoFontFamily
+    val bodyFamily = PlusJakartaFontFamily
+    val numericFamily = when {
+        preset == FontPreset.COMPATTO_TECNICO -> JetBrainsMonoFontFamily
         else -> displayFamily
     }
     val compactAdjust = if (preset == FontPreset.COMPATTO_TECNICO) -1f else 0f

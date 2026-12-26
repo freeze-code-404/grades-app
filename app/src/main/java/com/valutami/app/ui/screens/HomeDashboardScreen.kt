@@ -24,14 +24,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Grade
 import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -60,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -68,20 +73,27 @@ import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.WeekPattern
 import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
+import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
+import com.valutami.app.ui.ReplanMode
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.AnimatedCircularGauge
 import com.valutami.app.ui.components.CareerSwitcherChip
 import com.valutami.app.ui.components.CountdownBadge
+import com.valutami.app.ui.components.DesignStyleQuickPill
 import com.valutami.app.ui.components.EmptyStateCard
+import com.valutami.app.ui.components.EnergyBadge
+import com.valutami.app.ui.components.MonoDurationPill
 import com.valutami.app.ui.components.SectionHeader
+import com.valutami.app.ui.components.StudyPlanGeneratorDialog
 import com.valutami.app.ui.components.SubjectDot
 import com.valutami.app.ui.components.formatAvg
 import com.valutami.app.ui.components.formatDayMonth
@@ -91,6 +103,7 @@ import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import com.valutami.app.ui.theme.parseHexColor
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.UUID
@@ -104,6 +117,8 @@ fun HomeDashboardScreen(
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
+    val isEditorial = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
+    val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val today = remember { LocalDate.now() }
     val nowMinutes = remember { LocalTime.now().let { it.hour * 60 + it.minute } }
@@ -116,12 +131,13 @@ fun HomeDashboardScreen(
 
     var showAddGradeDialog by remember { mutableStateOf(false) }
     var showAddEventDialog by remember { mutableStateOf(false) }
+    var showStudyPlanDialog by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<AgendaEventEntity?>(null) }
     var eventToConvert by remember { mutableStateOf<AgendaEventEntity?>(null) }
     var showTodoDialog by remember { mutableStateOf(false) }
     var editingTodo by remember { mutableStateOf<StudentTodoEntity?>(null) }
     var quickTodoText by remember { mutableStateOf("") }
-    var todoFilter by remember { mutableIntStateOf(0) } // 0 = Da fare, 1 = Completate
+    var todoFilter by remember { mutableIntStateOf(0) } // 0 = Timebox/Da fare, 1 = Brain Dump, 2 = Fatti
 
     val schoolSummary = remember(career, uiState.subjects, uiState.schoolGrades) {
         if (career.type == CareerType.SCUOLA) {
@@ -135,7 +151,13 @@ fun HomeDashboardScreen(
     }
     val schoolAttendance = remember(career, uiState.attendanceRecords, uiState.subjects) {
         if (career.type == CareerType.SCUOLA) {
-            AttendanceCalculator.computeSchoolSummary(uiState.attendanceRecords, uiState.subjects)
+            AttendanceCalculator.computeSchoolSummary(
+                uiState.attendanceRecords,
+                uiState.subjects,
+                annualSchoolHours = career.annualSchoolHours,
+                maxAbsencePercent = career.maxAbsencePercent,
+                today = today
+            )
         } else null
     }
 
@@ -160,10 +182,37 @@ fun HomeDashboardScreen(
         }.sortedByDescending { it.dateEpochDay }
     }
 
-    val visibleTodos = remember(uiState.todos, todoFilter) {
-        uiState.todos.filter { if (todoFilter == 0) !it.isCompleted else it.isCompleted }
+    val overdueCount = remember(uiState.todos, uiState.agendaEvents, today) {
+        val todayEp = today.toEpochDay()
+        uiState.todos.count { !it.isCompleted && !it.isBrainDump && it.dueDateEpochDay != null && it.dueDateEpochDay < todayEp } +
+            uiState.agendaEvents.count { !it.isCompleted && !it.type.isGradable && it.dateEpochDay < todayEp }
     }
-    val openTodoCount = remember(uiState.todos) { uiState.todos.count { !it.isCompleted } }
+
+    val brainDumpTodos = remember(uiState.todos) {
+        uiState.todos.filter { !it.isCompleted && (it.isBrainDump || it.dueDateEpochDay == null) }
+    }
+    val timeboxTodos = remember(uiState.todos) {
+        uiState.todos.filter { !it.isCompleted && !it.isBrainDump && it.dueDateEpochDay != null }
+            .sortedWith(compareBy({ !it.isPinned }, { it.scheduledStartMinute ?: 9999 }, { it.dueDateEpochDay ?: Long.MAX_VALUE }))
+    }
+    val doneTodos = remember(uiState.todos) { uiState.todos.filter { it.isCompleted } }
+    val visibleTodos = when (todoFilter) {
+        1 -> brainDumpTodos
+        2 -> doneTodos
+        else -> timeboxTodos
+    }
+    val openTodoCount = brainDumpTodos.size + timeboxTodos.size
+    val plannedMinutesToday = remember(timeboxTodos, today) {
+        timeboxTodos.filter { it.dueDateEpochDay == today.toEpochDay() }.sumOf { it.estimatedMinutes }
+    }
+    val dailyEnergy = remember(uiState.todos, uiState.agendaEvents, today) {
+        StudyAnalyticsCalculator.computeDailyEnergy(uiState.todos, uiState.agendaEvents, today.toEpochDay())
+    }
+    val formattedDateTitle = remember(today) {
+        today.format(DateTimeFormatter.ofPattern("EEEE d MMM", Locale.ITALIAN))
+            .replaceFirstChar { it.uppercase(Locale.ITALIAN) }
+    }
+
     val studentTip = remember(schoolSummary, upcomingEvents, today) {
         when {
             schoolSummary?.closestUpgradeHint != null -> schoolSummary.closestUpgradeHint
@@ -188,8 +237,8 @@ fun HomeDashboardScreen(
                 onClick = {
                     if (uiState.subjects.isNotEmpty()) showAddGradeDialog = true else showAddEventDialog = true
                 },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor,
+                contentColor = if (isEditorial) visuals.onInkPillColor else Color.White
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Aggiungi")
             }
@@ -215,29 +264,161 @@ fun HomeDashboardScreen(
                         onAddCareer = { onNavigateTab(4) },
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = if (isWeekA) "Sett. A" else "Sett. B",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        DesignStyleQuickPill(
+                            currentStyle = visuals.designStyle,
+                            onToggle = {
+                                val next = if (isEditorial) DesignStyle.APPSCUOLA_BENTO else DesignStyle.ELLIE_EDITORIAL
+                                vm.setDesignStyle(next)
+                            }
                         )
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = if (isWeekA) "Sett. A" else "Sett. B",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
 
-            // Hero Gradient KPI Card
+            // Geofence "Sei a scuola" Smart Banner (Appscuola)
+            if (uiState.preferences.isAtSchoolActive) {
+                item {
+                    val todaySummary = todayLessons.take(3).joinToString(" • ") {
+                        "${formatMinutes(it.startMinuteOfDay)} ${subjectMap[it.subjectId]?.shortCode ?: "Lez"}"
+                    }.ifBlank { "Nessuna lezione in orario oggi" }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (isEditorial) visuals.paperCardColor else visuals.bentoBlueColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, if (isEditorial) visuals.cardBorderColor else Color.Transparent, RoundedCornerShape(18.dp))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = if (isEditorial) MaterialTheme.colorScheme.primary else Color(0xFFFDE68A)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    "Sei a ${uiState.preferences.schoolName}" + if (uiState.preferences.autoSilentAtSchool) " • Silenzioso" else "",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isEditorial) MaterialTheme.colorScheme.onSurface else Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    todaySummary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isEditorial) MaterialTheme.colorScheme.onSurfaceVariant else Color.White.copy(alpha = 0.88f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            TextButton(onClick = { vm.leaveSchoolMode(context) }) {
+                                Text("Esci", color = if (isEditorial) MaterialTheme.colorScheme.primary else Color(0xFFFDE68A), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Design B (Ellie Editorial) Date Heading + Butter-Yellow Marker Highlight
+            if (isEditorial) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = formattedDateTitle,
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(color = visuals.highlightMarkerColor, shape = RoundedCornerShape(6.dp)) {
+                                Text(
+                                    text = "${plannedMinutesToday / 60}h ${plannedMinutesToday % 60}m pianificate",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = visuals.onHighlightMarkerColor,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                            Surface(
+                                color = visuals.paperCardColor,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(6.dp))
+                            ) {
+                                Text(
+                                    text = "${dailyEnergy.badgeLabel} • ${timeboxTodos.size} oggi • ${brainDumpTodos.size} brain dump",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Smart Replan Banner (Structured / Ellie) for overdue tasks
+            if (overdueCount > 0) {
+                item {
+                    Surface(
+                        color = if (isEditorial) visuals.paperCardColor else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.72f),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(16.dp))
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Replan rapido: $overdueCount attività scadute",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Button(
+                                    onClick = { vm.replanOverdueItems(ReplanMode.MOVE_TO_TODAY) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor)
+                                ) {
+                                    Text("Sposta a Oggi", style = MaterialTheme.typography.labelMedium)
+                                }
+                                OutlinedButton(
+                                    onClick = { vm.replanOverdueItems(ReplanMode.MOVE_TO_BRAIN_DUMP) },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Brain Dump", style = MaterialTheme.typography.labelMedium)
+                                }
+                                TextButton(onClick = { vm.replanOverdueItems(ReplanMode.MARK_DONE) }) {
+                                    Text("Segna fatti", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Hero KPI Card
             item {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(26.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .background(visuals.heroBrush)
                         .pressScale(0.985f)
                         .clickable { onNavigateTab(3) }
@@ -376,6 +557,15 @@ fun HomeDashboardScreen(
                                 Spacer(Modifier.width(6.dp))
                                 Text("Impegno", maxLines = 1)
                             }
+                            OutlinedButton(
+                                onClick = { showStudyPlanDialog = true },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.55f))
+                            ) {
+                                Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Piano Studio", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -424,9 +614,13 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Cose da fare & Appunti", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
-                                    if (openTodoCount == 0) "Tutto completato!" else "$openTodoCount attività aperte",
+                                    if (isEditorial) "Timebox & Brain Dump" else "Compiti & Cose da fare",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (openTodoCount == 0) "Tutto completato!" else "${timeboxTodos.size} pianificate • ${brainDumpTodos.size} brain dump",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -436,24 +630,38 @@ fun HomeDashboardScreen(
                             }
                         }
 
-                        // Quick inline add
+                        // Quick inline add (saves directly to Brain Dump when Brain Dump tab active!)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                             OutlinedTextField(
                                 value = quickTodoText,
                                 onValueChange = { quickTodoText = it },
-                                placeholder = { Text("Annota al volo…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                placeholder = {
+                                    Text(
+                                        if (todoFilter == 1) "Svuota la mente in Brain Dump…" else "Annota attività al volo…",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             Button(
                                 enabled = quickTodoText.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor,
+                                    contentColor = if (isEditorial) visuals.onInkPillColor else Color.White
+                                ),
                                 onClick = {
+                                    val saveInDump = todoFilter == 1
                                     vm.saveTodo(
                                         StudentTodoEntity(
                                             id = UUID.randomUUID().toString(),
                                             careerId = career.id,
                                             title = quickTodoText.trim(),
-                                            priority = 1
+                                            dueDateEpochDay = if (saveInDump) null else today.toEpochDay(),
+                                            isBrainDump = saveInDump,
+                                            priority = 1,
+                                            estimatedMinutes = 30
                                         )
                                     )
                                     quickTodoText = ""
@@ -465,97 +673,156 @@ fun HomeDashboardScreen(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilterChip(
                                 selected = todoFilter == 0,
                                 onClick = { todoFilter = 0 },
-                                label = { Text("Da fare ($openTodoCount)") }
+                                label = { Text(if (isEditorial) "Timebox (${timeboxTodos.size})" else "Da fare (${timeboxTodos.size})") }
                             )
                             FilterChip(
                                 selected = todoFilter == 1,
                                 onClick = { todoFilter = 1 },
-                                label = { Text("Fatti (${uiState.todos.size - openTodoCount})") }
+                                label = { Text("Brain Dump (${brainDumpTodos.size})") }
+                            )
+                            FilterChip(
+                                selected = todoFilter == 2,
+                                onClick = { todoFilter = 2 },
+                                label = { Text("Fatti (${doneTodos.size})") }
                             )
                         }
 
                         if (visibleTodos.isEmpty()) {
                             Text(
-                                text = if (todoFilter == 0) "Nessuna attività aperta. Scrivi un promemoria qui sopra!" else "Nessuna attività completata.",
+                                text = when (todoFilter) {
+                                    1 -> "Brain Dump vuoto! Annota qui idee o compiti senza data."
+                                    2 -> "Nessuna attività completata."
+                                    else -> "Nessuna attività in Timebox. Spostane una dal Brain Dump o aggiungine una qui sopra!"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
-                            visibleTodos.take(6).forEachIndexed { idx, todo ->
+                            visibleTodos.take(8).forEachIndexed { idx, todo ->
                                 if (idx > 0) HorizontalDivider(color = visuals.cardBorderColor)
                                 val sub = subjectMap[todo.subjectId]
                                 val checkTint by animateColorAsState(
                                     targetValue = if (todo.isCompleted) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     label = "todoCheckColor"
                                 )
-                                Row(
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable { editingTodo = todo; showTodoDialog = true }
                                         .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    IconButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.toggleTodoCompleted(todo)
-                                        },
-                                        modifier = Modifier.size(32.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = if (todo.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                            contentDescription = "Segna completato",
-                                            tint = checkTint,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = todo.title,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null,
-                                            color = if (todo.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val metaParts = buildList {
-                                            sub?.let { add(it.shortCode) }
-                                            todo.dueDateEpochDay?.let { add("Scad. ${formatDayMonth(it)}") }
-                                            if (todo.priority == 2) add("Alta")
-                                        }
-                                        if (metaParts.isNotEmpty() || todo.notes.isNotBlank()) {
-                                            Text(
-                                                text = (metaParts + listOfNotNull(todo.notes.takeIf { it.isNotBlank() })).joinToString(" • "),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                        IconButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.toggleTodoCompleted(todo)
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (todo.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                contentDescription = "Segna completato",
+                                                tint = checkTint,
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                text = todo.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null,
+                                                color = if (todo.isCompleted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val metaParts = buildList {
+                                                todo.scheduledStartMinute?.let { add(formatMinutes(it)) }
+                                                sub?.let { add(it.shortCode) }
+                                                todo.dueDateEpochDay?.let { add(formatDayMonth(it)) }
+                                                if (todo.priority == 2) add("Alta")
+                                            }
+                                            if (metaParts.isNotEmpty() || todo.notes.isNotBlank()) {
+                                                Text(
+                                                    text = (metaParts + listOfNotNull(todo.notes.takeIf { it.isNotBlank() })).joinToString(" • "),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        MonoDurationPill(todo.estimatedMinutes)
                                     }
-                                    IconButton(
-                                        onClick = { vm.toggleTodoPinned(todo) },
-                                        modifier = Modifier.size(28.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(start = 34.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(
-                                            Icons.Default.PushPin,
-                                            contentDescription = "Fissa",
-                                            tint = if (todo.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { vm.deleteTodo(todo.id) },
-                                        modifier = Modifier.size(28.dp)
-                                    ) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Elimina", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        EnergyBadge(todo.energyLevel)
+                                        Spacer(Modifier.weight(1f))
+                                        if (!todo.isCompleted) {
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable {
+                                                        vm.startFocusSession(
+                                                            context = context,
+                                                            title = todo.title,
+                                                            subjectId = todo.subjectId,
+                                                            minutes = todo.estimatedMinutes.coerceIn(5, 120),
+                                                            linkedTodoId = todo.id,
+                                                            openFullScreen = true
+                                                        )
+                                                    }
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(Icons.Default.PlayArrow, contentDescription = "Focus", tint = if (isEditorial) visuals.onInkPillColor else Color.White, modifier = Modifier.size(12.dp))
+                                                    Text("Focus", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (isEditorial) visuals.onInkPillColor else Color.White)
+                                                }
+                                            }
+                                            if (todo.isBrainDump || todo.dueDateEpochDay == null) {
+                                                IconButton(
+                                                    onClick = { vm.moveTodoToToday(todo) },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Schedule, contentDescription = "Metti in Timebox oggi", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                                                }
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { vm.toggleTodoPinned(todo) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.PushPin,
+                                                contentDescription = "Fissa",
+                                                tint = if (todo.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { vm.deleteTodo(todo.id) },
+                                            modifier = Modifier.size(26.dp)
+                                        ) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Elimina", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
                                     }
                                 }
                             }
@@ -813,6 +1080,19 @@ fun HomeDashboardScreen(
                 vm.saveTodo(todo, isEdit = editingTodo != null)
                 showTodoDialog = false
                 editingTodo = null
+            }
+        )
+    }
+
+    if (showStudyPlanDialog) {
+        StudyPlanGeneratorDialog(
+            careerId = career.id,
+            subjects = uiState.subjects,
+            upcomingEvents = upcomingEvents,
+            onDismiss = { showStudyPlanDialog = false },
+            onApplyPlan = { subId, examTitle, steps ->
+                vm.applyGeneratedStudyPlan(career.id, subId, examTitle, steps)
+                showStudyPlanDialog = false
             }
         )
     }

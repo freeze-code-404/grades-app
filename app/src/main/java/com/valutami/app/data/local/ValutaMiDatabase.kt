@@ -35,7 +35,7 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
         StudySessionEntity::class,
         StudentTodoEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 @TypeConverters(ValutaMiConverters::class)
@@ -123,6 +123,50 @@ abstract class ValutaMiDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                if (!db.hasColumn("careers", "annualSchoolHours")) {
+                    db.execSQL("ALTER TABLE `careers` ADD COLUMN `annualSchoolHours` REAL NOT NULL DEFAULT 1050.0")
+                }
+                if (!db.hasColumn("careers", "maxAbsencePercent")) {
+                    db.execSQL("ALTER TABLE `careers` ADD COLUMN `maxAbsencePercent` REAL NOT NULL DEFAULT 25.0")
+                }
+                if (!db.hasColumn("subjects", "officialReportCardTerm1")) {
+                    db.execSQL("ALTER TABLE `subjects` ADD COLUMN `officialReportCardTerm1` INTEGER")
+                }
+                if (!db.hasColumn("subjects", "officialReportCardTerm2")) {
+                    db.execSQL("ALTER TABLE `subjects` ADD COLUMN `officialReportCardTerm2` INTEGER")
+                }
+                if (!db.hasColumn("agenda_events", "energyLevel")) {
+                    db.execSQL("ALTER TABLE `agenda_events` ADD COLUMN `energyLevel` INTEGER NOT NULL DEFAULT 1")
+                }
+                if (!db.hasColumn("agenda_events", "estimatedMinutes")) {
+                    db.execSQL("ALTER TABLE `agenda_events` ADD COLUMN `estimatedMinutes` INTEGER NOT NULL DEFAULT 45")
+                }
+                if (!db.hasColumn("agenda_events", "actualMinutes")) {
+                    db.execSQL("ALTER TABLE `agenda_events` ADD COLUMN `actualMinutes` INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!db.hasColumn("student_todos", "isBrainDump")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `isBrainDump` INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!db.hasColumn("student_todos", "estimatedMinutes")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `estimatedMinutes` INTEGER NOT NULL DEFAULT 30")
+                }
+                if (!db.hasColumn("student_todos", "actualMinutes")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `actualMinutes` INTEGER NOT NULL DEFAULT 0")
+                }
+                if (!db.hasColumn("student_todos", "scheduledStartMinute")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `scheduledStartMinute` INTEGER")
+                }
+                if (!db.hasColumn("student_todos", "energyLevel")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `energyLevel` INTEGER NOT NULL DEFAULT 1")
+                }
+                if (!db.hasColumn("student_todos", "subtasksText")) {
+                    db.execSQL("ALTER TABLE `student_todos` ADD COLUMN `subtasksText` TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+
         fun getInstance(context: Context): ValutaMiDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -130,7 +174,7 @@ abstract class ValutaMiDatabase : RoomDatabase() {
                     ValutaMiDatabase::class.java,
                     "valutami_database.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

@@ -44,11 +44,13 @@ import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
+import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.AnimatedMetricValue
 import com.valutami.app.ui.components.DistributionBarChart
+import com.valutami.app.ui.components.PlannedVsActualBarChart
 import com.valutami.app.ui.components.SubjectComparisonBar
 import com.valutami.app.ui.components.SubjectTargetComparisonChart
 import com.valutami.app.ui.components.TargetReachedPill
@@ -80,6 +82,13 @@ fun AnalyticsAndSimulatorsScreen(
         } else null
     }
 
+    val plannedVsActual = remember(uiState.todos, uiState.agendaEvents, uiState.studySessions) {
+        StudyAnalyticsCalculator.computePlannedVsActual(uiState.todos, uiState.agendaEvents, uiState.studySessions, daysCount = 7)
+    }
+    val todayEnergy = remember(uiState.todos, uiState.agendaEvents) {
+        StudyAnalyticsCalculator.computeDailyEnergy(uiState.todos, uiState.agendaEvents)
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 96.dp),
@@ -95,6 +104,42 @@ fun AnalyticsAndSimulatorsScreen(
                             FilterChip(selected = selectedPeriodId == p.id, onClick = { selectedPeriodId = p.id }, label = { Text(p.name) })
                         }
                     }
+                }
+            }
+        }
+
+        // Studio: Previsto vs Effettivo + Carico Energia giornaliero (Ellie / Structured)
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = visuals.paperCardColor),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Studio: Previsto vs Effettivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Ultimi 7 giorni • Tocca un giorno per i dettagli", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = visuals.highlightMarkerColor
+                        ) {
+                            Text(
+                                "${todayEnergy.badgeLabel} (${todayEnergy.totalEnergyPoints} pt)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = visuals.onHighlightMarkerColor,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    PlannedVsActualBarChart(days = plannedVsActual)
+                    Text(todayEnergy.adviceIt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

@@ -30,12 +30,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -67,10 +70,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.WeekPattern
@@ -80,6 +85,9 @@ import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.CountdownBadge
 import com.valutami.app.ui.components.EmptyStateCard
+import com.valutami.app.ui.components.EnergyBadge
+import com.valutami.app.ui.components.MonoDurationPill
+import com.valutami.app.ui.components.StudyPlanGeneratorDialog
 import com.valutami.app.ui.components.SubjectDot
 import com.valutami.app.ui.components.formatDayMonth
 import com.valutami.app.ui.components.formatMinutes
@@ -118,6 +126,8 @@ fun UnifiedCalendarScreen(
     var showAddLesson by remember { mutableStateOf(false) }
     var editingLesson by remember { mutableStateOf<TimetableSlotEntity?>(null) }
     var eventToConvert by remember { mutableStateOf<AgendaEventEntity?>(null) }
+    var showWeeklyGrid by remember { mutableStateOf(true) }
+    var showStudyPlan by remember { mutableStateOf(false) }
 
     val selectedAgenda = selectedAgendaId?.let { agendaMap[it] }
     val today = remember { LocalDate.now() }
@@ -256,6 +266,16 @@ fun UnifiedCalendarScreen(
                                         onAddToDeviceCalendar = {
                                             SystemCalendarBridge.openAddEventIntent(context, ev, subjectMap[ev.subjectId])
                                         },
+                                        onStartFocus = {
+                                            vm.startFocusSession(
+                                                context = context,
+                                                title = ev.title,
+                                                subjectId = ev.subjectId,
+                                                minutes = ev.estimatedMinutes.coerceIn(10, 120),
+                                                linkedEventId = ev.id,
+                                                openFullScreen = true
+                                            )
+                                        },
                                         onDelete = { vm.deleteAgendaEvent(ev.id) },
                                         modifier = Modifier.animateItem()
                                     )
@@ -393,6 +413,16 @@ fun UnifiedCalendarScreen(
                                         onEdit = { editingEvent = ev },
                                         onConvert = { eventToConvert = ev },
                                         onAddToDeviceCalendar = { SystemCalendarBridge.openAddEventIntent(context, ev, subjectMap[ev.subjectId]) },
+                                        onStartFocus = {
+                                            vm.startFocusSession(
+                                                context = context,
+                                                title = ev.title,
+                                                subjectId = ev.subjectId,
+                                                minutes = ev.estimatedMinutes.coerceIn(10, 120),
+                                                linkedEventId = ev.id,
+                                                openFullScreen = true
+                                            )
+                                        },
                                         onDelete = { vm.deleteAgendaEvent(ev.id) },
                                         modifier = Modifier.animateItem()
                                     )
@@ -402,37 +432,82 @@ fun UnifiedCalendarScreen(
                     }
 
                     2 -> {
+                        val isEditorial = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
                         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                (1..7).forEach { d ->
-                                    FilterChip(selected = selectedDayOfWeek == d, onClick = { selectedDayOfWeek = d }, label = { Text(italianDayName(d, short = true), maxLines = 1) })
-                                }
-                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                FilterChip(selected = showWeeklyGrid, onClick = { showWeeklyGrid = true }, label = { Text("Griglia Sett.", maxLines = 1) })
+                                FilterChip(selected = !showWeeklyGrid, onClick = { showWeeklyGrid = false }, label = { Text("Giorno", maxLines = 1) })
                                 FilterChip(selected = filterWeek == null, onClick = { filterWeek = null }, label = { Text("Tutte", maxLines = 1) })
                                 FilterChip(selected = filterWeek == WeekPattern.WEEK_A, onClick = { filterWeek = WeekPattern.WEEK_A }, label = { Text("Sett. A" + if (currentWeekIsA) " (ora)" else "", maxLines = 1) })
                                 FilterChip(selected = filterWeek == WeekPattern.WEEK_B, onClick = { filterWeek = WeekPattern.WEEK_B }, label = { Text("Sett. B" + if (!currentWeekIsA) " (ora)" else "", maxLines = 1) })
                             }
 
-                            val slots = uiState.timetableSlots.filter {
-                                it.dayOfWeek == selectedDayOfWeek &&
-                                    (filterWeek == null || it.weekPattern == WeekPattern.EVERY_WEEK || it.weekPattern == filterWeek)
-                            }.sortedBy { it.startMinuteOfDay }
-
-                            if (slots.isEmpty()) {
-                                EmptyStateCard("Nessuna lezione di ${italianDayName(selectedDayOfWeek)}", "Tocca + per aggiungere un'ora o blocco lezione.")
-                            } else {
+                            if (showWeeklyGrid) {
+                                val filteredSlots = uiState.timetableSlots.filter {
+                                    filterWeek == null || it.weekPattern == WeekPattern.EVERY_WEEK || it.weekPattern == filterWeek
+                                }
                                 LazyColumn(
                                     modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    contentPadding = PaddingValues(bottom = 96.dp)
+                                    contentPadding = PaddingValues(bottom = 96.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    items(slots, key = { it.id }) { slot ->
-                                        val sub = subjectMap[slot.subjectId]
+                                    item {
+                                        WeeklyTimetableGrid(
+                                            slots = filteredSlots,
+                                            subjectMap = subjectMap,
+                                            isEditorial = isEditorial,
+                                            onSlotClick = { editingLesson = it }
+                                        )
+                                    }
+                                    item {
+                                        Card(
+                                            shape = RoundedCornerShape(18.dp),
+                                            colors = CardDefaults.cardColors(containerColor = visuals.paperCardColor),
+                                            modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(18.dp))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text("Piano di Studio Automatico", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                                    Text("Genera tappe giornaliere fino alla prossima verifica.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                Button(onClick = { showStudyPlan = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                                    Text("Genera", maxLines = 1)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else {
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    (1..7).forEach { d ->
+                                        FilterChip(selected = selectedDayOfWeek == d, onClick = { selectedDayOfWeek = d }, label = { Text(italianDayName(d, short = true), maxLines = 1) })
+                                    }
+                                }
+
+                                val slots = uiState.timetableSlots.filter {
+                                    it.dayOfWeek == selectedDayOfWeek &&
+                                        (filterWeek == null || it.weekPattern == WeekPattern.EVERY_WEEK || it.weekPattern == filterWeek)
+                                }.sortedBy { it.startMinuteOfDay }
+
+                                if (slots.isEmpty()) {
+                                    EmptyStateCard("Nessuna lezione di ${italianDayName(selectedDayOfWeek)}", "Tocca + per aggiungere un'ora o blocco lezione.")
+                                } else {
+                                    LazyColumn(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        contentPadding = PaddingValues(bottom = 96.dp)
+                                    ) {
+                                        items(slots, key = { it.id }) { slot ->
+                                            val sub = subjectMap[slot.subjectId]
                                         Card(
                                             shape = RoundedCornerShape(16.dp),
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -469,11 +544,25 @@ fun UnifiedCalendarScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showStudyPlan) {
+        StudyPlanGeneratorDialog(
+            careerId = career.id,
+            subjects = uiState.subjects,
+            upcomingEvents = uiState.agendaEvents.filter { !it.isCompleted },
+            onDismiss = { showStudyPlan = false },
+            onApplyPlan = { subId, examTitle, steps ->
+                vm.applyGeneratedStudyPlan(career.id, subId, examTitle, steps)
+                showStudyPlan = false
+            }
+        )
     }
 
     if (showAddEvent || editingEvent != null) {
@@ -582,6 +671,7 @@ private fun AgendaEventCard(
     onEdit: () -> Unit,
     onConvert: () -> Unit,
     onAddToDeviceCalendar: () -> Unit,
+    onStartFocus: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -642,6 +732,24 @@ private fun AgendaEventCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                EnergyBadge(event.energyLevel)
+                MonoDurationPill(event.estimatedMinutes)
+                if (!event.isCompleted) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (visuals.designStyle == DesignStyle.ELLIE_EDITORIAL) visuals.inkPillColor else visuals.bentoBlueColor,
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp)).clickable(onClick = onStartFocus)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(Icons.Default.PlayArrow, contentDescription = "Focus", tint = if (visuals.designStyle == DesignStyle.ELLIE_EDITORIAL) visuals.onInkPillColor else Color.White, modifier = Modifier.size(12.dp))
+                            Text("Focus", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (visuals.designStyle == DesignStyle.ELLIE_EDITORIAL) visuals.onInkPillColor else Color.White)
+                        }
+                    }
+                }
                 IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Default.Edit, contentDescription = "Modifica", modifier = Modifier.size(18.dp))
                 }
@@ -672,3 +780,119 @@ private fun AgendaEventCard(
         }
     }
 }
+
+@Composable
+private fun WeeklyTimetableGrid(
+    slots: List<TimetableSlotEntity>,
+    subjectMap: Map<String, com.valutami.app.data.local.entities.SubjectEntity>,
+    isEditorial: Boolean,
+    onSlotClick: (TimetableSlotEntity) -> Unit
+) {
+    val visuals = LocalValutaMiVisuals.current
+    val hasSaturday = slots.any { it.dayOfWeek == 6 }
+    val days = if (hasSaturday) (1..6).toList() else (1..5).toList()
+    val minHour = (slots.minOfOrNull { it.startMinuteOfDay / 60 } ?: 8).coerceAtMost(8)
+    val maxHour = (slots.maxOfOrNull { (it.endMinuteOfDay + 59) / 60 } ?: 14).coerceAtLeast(13).coerceAtMost(20)
+    val hours = (minHour..maxHour).toList()
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(18.dp))
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(38.dp))
+                days.forEach { d ->
+                    Text(
+                        text = italianDayName(d, short = true),
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            hours.forEach { hour ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = String.format(Locale.ITALY, "%02d", hour),
+                        modifier = Modifier.width(34.dp),
+                        textAlign = TextAlign.End,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    days.forEach { d ->
+                        val slot = slots.firstOrNull {
+                            it.dayOfWeek == d && it.startMinuteOfDay / 60 <= hour && it.endMinuteOfDay > hour * 60
+                        }
+                        if (slot != null) {
+                            val sub = subjectMap[slot.subjectId]
+                            val baseColor = parseHexColor(sub?.colorHex ?: "#3344A8")
+                            val bg = if (isEditorial) baseColor.copy(alpha = if (visuals.isDark) 0.30f else 0.16f) else baseColor
+                            val fg = if (isEditorial) { if (visuals.isDark) Color.White else baseColor } else Color.White
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bg)
+                                    .border(
+                                        width = if (isEditorial) 1.dp else 0.dp,
+                                        color = if (isEditorial) baseColor.copy(alpha = 0.45f) else Color.Transparent,
+                                        shape = RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { onSlotClick(slot) }
+                                    .padding(horizontal = 3.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = sub?.shortCode ?: sub?.name?.take(4) ?: "Lez",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = fg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Clip
+                                    )
+                                    if (slot.room.isNotBlank()) {
+                                        Text(
+                                            text = slot.room.take(6),
+                                            fontSize = 8.sp,
+                                            color = fg.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Clip
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                            )
+                        }
+                    }
+                }
+            }
+            Text(
+                text = if (isEditorial) "Stile Ellie Timebox • Tocca una lezione per modificarla" else "Stile Appscuola Blocchi Colore • Tocca una lezione per modificarla",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
+        }
+    }
+}
+

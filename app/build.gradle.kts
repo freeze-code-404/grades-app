@@ -19,8 +19,8 @@ android {
         applicationId = "com.valutami.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.5.0"
+        versionCode = 3
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())

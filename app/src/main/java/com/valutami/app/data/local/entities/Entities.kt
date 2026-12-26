@@ -86,7 +86,38 @@ enum class GradientPreset(val labelIt: String, val subtitleIt: String) {
 enum class FontPreset(val labelIt: String, val subtitleIt: String) {
     MODERNO_GEOMETRICO("Plus Jakarta Sans", "Moderno, arioso e super leggibile"),
     EDITORIALE_CLASSICO("Editoriale Accademico", "Titoli con grazie ed eleganza classica"),
-    COMPATTO_TECNICO("Tecnico & Tabulare", "Compatto con numeri monospazio")
+    COMPATTO_TECNICO("Tecnico & Tabulare", "Compatto con numeri monospazio"),
+    ALTA_LEGGIBILITA("OpenDyslexic", "Font ad alta leggibilità anti-affaticamento")
+}
+
+@Serializable
+enum class DesignStyle(val labelIt: String, val shortIt: String, val subtitleIt: String) {
+    ELLIE_EDITORIAL("Ellie Editorial", "Stile B", "Carta avorio, bordi sottili, evidenziatore giallo e Timebox"),
+    APPSCUOLA_BENTO("Appscuola Bento", "Stile C", "Blu reale vivace, orario a blocchi pieni e card Bento")
+}
+
+@Serializable
+enum class AppIconVariant(
+    val labelIt: String,
+    val subtitleIt: String,
+    val isPro: Boolean,
+    val aliasClassName: String
+) {
+    CLASSICA("Classica ValutaMi", "Icona di default con spunta smeraldo", false, "com.valutami.app.MainActivityAliasDefault"),
+    EDITORIAL("Editorial Paper", "Foglio avorio su antracite • Stile B", true, "com.valutami.app.MainActivityAliasEditorial"),
+    BENTO("Vivid Bento", "Griglia 2×2 colorata • Stile C", true, "com.valutami.app.MainActivityAliasBento"),
+    MIDNIGHT("Midnight Neon", "Anello ciano-lime su nero OLED", true, "com.valutami.app.MainActivityAliasMidnight")
+}
+
+@Serializable
+enum class EnergyLevel(val level: Int, val labelIt: String, val emoji: String) {
+    BASSA(0, "Bassa", "🌿"),
+    MEDIA(1, "Media", "🔋"),
+    ALTA(2, "Alta", "⚡");
+
+    companion object {
+        fun fromInt(value: Int): EnergyLevel = entries.firstOrNull { it.level == value } ?: MEDIA
+    }
 }
 
 @Serializable
@@ -121,6 +152,8 @@ data class CareerEntity(
     val passingGrade: Double = 6.0,
     val categoryAverageMode: CategoryAverageMode = CategoryAverageMode.UNIFIED_WEIGHTED,
     val schoolYearTier: SchoolYearTier = SchoolYearTier.QUARTO_ANNO,
+    val annualSchoolHours: Double = 1050.0,
+    val maxAbsencePercent: Double = 25.0,
     // Parametri Università
     val lodeValue: Double = 30.0,
     val totalTargetCfu: Int = 180,
@@ -175,6 +208,8 @@ data class SubjectEntity(
     val maxAbsencesCount: Int = 20,
     val minAttendancePercent: Int = 75,
     val totalPlannedHours: Double = 48.0,
+    val officialReportCardTerm1: Int? = null,
+    val officialReportCardTerm2: Int? = null,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
     val needsSync: Boolean = true
@@ -306,6 +341,9 @@ data class AgendaEventEntity(
     val convertedGradeOrExamId: String? = null,
     val reminderOffsetsCsv: String = "1440,4320",
     val androidCalendarEventId: Long? = null,
+    val energyLevel: Int = 1,
+    val estimatedMinutes: Int = 45,
+    val actualMinutes: Int = 0,
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
     val needsSync: Boolean = true
@@ -364,6 +402,12 @@ data class StudentTodoEntity(
     val priority: Int = 1, // 0 = Normale, 1 = Media, 2 = Alta
     val isPinned: Boolean = false,
     val isCompleted: Boolean = false,
+    val isBrainDump: Boolean = false,
+    val estimatedMinutes: Int = 30,
+    val actualMinutes: Int = 0,
+    val scheduledStartMinute: Int? = null,
+    val energyLevel: Int = 1,
+    val subtasksText: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
     val isDeleted: Boolean = false,
     val needsSync: Boolean = true
@@ -371,7 +415,7 @@ data class StudentTodoEntity(
 
 @Serializable
 data class ValutaMiBackupPayload(
-    val schemaVersion: Int = 3,
+    val schemaVersion: Int = 4,
     val exportedAtMillis: Long = System.currentTimeMillis(),
     val careers: List<CareerEntity> = emptyList(),
     val agendas: List<AgendaBoardEntity> = emptyList(),

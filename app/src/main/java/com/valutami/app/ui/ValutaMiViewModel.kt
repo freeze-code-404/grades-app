@@ -1,6 +1,7 @@
 package com.valutami.app.ui
 
 import android.app.Activity
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -10,10 +11,13 @@ import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
 import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.AgendaEventType
+import com.valutami.app.data.local.entities.AppIconVariant
 import com.valutami.app.data.local.entities.AttendanceRecordEntity
 import com.valutami.app.data.local.entities.CareerEntity
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.CategoryAverageMode
+import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.ExamStatus
 import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradeCategory
@@ -30,10 +34,17 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.sync.CloudSyncState
 import com.valutami.app.data.sync.FirebaseSyncManager
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
+import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
+import com.valutami.app.domain.planner.StudyPlanStep
+import com.valutami.app.system.AppIconSwitcher
+import com.valutami.app.system.FocusTimerNotificationManager
+import com.valutami.app.system.SchoolGeofenceManager
 import com.valutami.app.ui.components.CelebrationEvent
 import com.valutami.app.ui.components.CelebrationKind
 import com.valutami.app.ui.theme.SubjectColorPalette
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +57,22 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
+
+enum class ReplanMode { MOVE_TO_TODAY, MOVE_TO_BRAIN_DUMP, MARK_DONE }
+
+data class LiveFocusState(
+    val isActive: Boolean = false,
+    val isRunning: Boolean = false,
+    val isBreakPhase: Boolean = false,
+    val isFullScreen: Boolean = false,
+    val title: String = "Sessione di studio",
+    val subjectId: String? = null,
+    val linkedTodoId: String? = null,
+    val linkedEventId: String? = null,
+    val totalSeconds: Int = 25 * 60,
+    val remainingSeconds: Int = 25 * 60,
+    val elapsedSeconds: Int = 0
+)
 
 data class ValutaMiUiState(
     val isPrefsLoaded: Boolean = false,
@@ -77,6 +104,10 @@ class ValutaMiViewModel(
 
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
+
+    private val _focusState = MutableStateFlow(LiveFocusState())
+    val focusState: StateFlow<LiveFocusState> = _focusState.asStateFlow()
+    private var focusTickerJob: Job? = null
 
     private val activeCareerFlow = combine(
         repository.observeCareers(),
@@ -620,6 +651,392 @@ class ValutaMiViewModel(
 
     fun setPomodoroDurations(focusMin: Int, breakMin: Int) = viewModelScope.launch {
         repository.prefs.setPomodoroDurations(focusMin, breakMin)
+    }
+
+    fun setDesignStyle(style: DesignStyle) = viewModelScope.launch {
+        repository.prefs.setDesignStyle(style)
+        showMessage("Stile attivo: ${style.labelIt}")
+    }
+
+    fun setPremiumUnlocked(unlocked: Boolean) = viewModelScope.launch {
+        repository.prefs.setPremiumUnlocked(unlocked)
+        if (unlocked) {
+            triggerCelebration(
+                title = "ValutaMi Pro Attivo!",
+                subtitle = "Tutte le icone esclusive dell'app sono ora sbloccate.",
+                badgeText = "PRO",
+                kind = CelebrationKind.GOAL_REACHED
+            )
+        } else {
+            showMessage("Modalità Free ripristinata.")
+        }
+    }
+
+    fun selectAppIcon(context: Context, variant: AppIconVariant) = viewModelScope.launch {
+        val isPro = uiState.value.preferences.isPremiumUnlocked
+        if (variant.isPro && !isPro) {
+            showMessage("Sblocca ValutaMi Pro (Beta Gratuita) per attivare l'icona ${variant.labelIt}.")
+            return@launch
+        }
+        runCatching {
+            AppIconSwitcher.applyIcon(context.applicationContext, variant)
+            repository.prefs.setSelectedAppIcon(variant)
+            showMessage("Icona aggiornata: ${variant.labelIt}. Il launcher potrebbe impiegare qualche secondo.")
+        }.onFailure { err ->
+            showMessage("Impossibile cambiare icona: ${err.localizedMessage}")
+        }
+    }
+
+    fun updateOfficialReportCardGrade(subject: SubjectEntity, termIndex: Int, grade: Int?) = viewModelScope.launch {
+        val updated = if (termIndex == 2) {
+            subject.copy(officialReportCardTerm2 = grade, updatedAt = System.currentTimeMillis())
+        } else {
+            subject.copy(officialReportCardTerm1 = grade, updatedAt = System.currentTimeMillis())
+        }
+        repository.saveSubject(updated)
+        showMessage(if (grade != null) "Pagella ${subject.shortCode} salvata: $grade" else "Pagella ${subject.shortCode} ripristinata su Auto.")
+    }
+
+    fun updateCareerAbsenceBudget(career: CareerEntity, annualHours: Double, maxPercent: Double) = viewModelScope.launch {
+        repository.saveCareer(
+            career.copy(
+                annualSchoolHours = annualHours.coerceIn(100.0, 2500.0),
+                maxAbsencePercent = maxPercent.coerceIn(5.0, 60.0),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        showMessage("Monte ore annuo (${annualHours.toInt()}h • max ${maxPercent.toInt()}%) aggiornato.")
+    }
+
+    fun applyGeneratedStudyPlan(
+        careerId: String,
+        subjectId: String?,
+        examTitle: String,
+        steps: List<StudyPlanStep>
+    ) = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        steps.forEachIndexed { idx, step ->
+            repository.saveAgendaEvent(
+                AgendaEventEntity(
+                    id = UUID.randomUUID().toString(),
+                    careerId = careerId,
+                    subjectId = subjectId,
+                    type = AgendaEventType.STUDIO,
+                    priority = if (step.energyLevel == 2) 2 else 1,
+                    title = step.title,
+                    description = "Piano automatico per $examTitle • Fase: ${step.phaseLabel}",
+                    dateEpochDay = step.dateEpochDay,
+                    startMinuteOfDay = 15 * 60 + (idx % 2) * 30,
+                    endMinuteOfDay = 15 * 60 + (idx % 2) * 30 + step.durationMinutes,
+                    energyLevel = step.energyLevel,
+                    estimatedMinutes = step.durationMinutes,
+                    updatedAt = now
+                )
+            )
+            repository.saveTodo(
+                StudentTodoEntity(
+                    id = UUID.randomUUID().toString(),
+                    careerId = careerId,
+                    subjectId = subjectId,
+                    title = step.title,
+                    notes = "Tappa ${idx + 1}/${steps.size} • $examTitle",
+                    dueDateEpochDay = step.dateEpochDay,
+                    priority = if (step.energyLevel == 2) 2 else 1,
+                    isBrainDump = false,
+                    estimatedMinutes = step.durationMinutes,
+                    scheduledStartMinute = 15 * 60 + (idx % 2) * 30,
+                    energyLevel = step.energyLevel,
+                    updatedAt = now
+                )
+            )
+        }
+        showMessage("Piano di studio aggiunto: ${steps.size} tappe in Agenda e Timebox!")
+    }
+
+    fun moveTodoToToday(todo: StudentTodoEntity, startMinute: Int? = null) = viewModelScope.launch {
+        repository.saveTodo(
+            todo.copy(
+                isBrainDump = false,
+                dueDateEpochDay = LocalDate.now().toEpochDay(),
+                scheduledStartMinute = startMinute ?: todo.scheduledStartMinute ?: (15 * 60),
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        showMessage("Spostato nel Timebox di oggi!")
+    }
+
+    fun moveTodoToBrainDump(todo: StudentTodoEntity) = viewModelScope.launch {
+        repository.saveTodo(
+            todo.copy(
+                isBrainDump = true,
+                dueDateEpochDay = null,
+                scheduledStartMinute = null,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        showMessage("Spostato in Brain Dump.")
+    }
+
+    fun replanOverdueItems(mode: ReplanMode) = viewModelScope.launch {
+        val todayEpoch = LocalDate.now().toEpochDay()
+        val now = System.currentTimeMillis()
+        val overdueTodos = uiState.value.todos.filter {
+            !it.isCompleted && !it.isBrainDump && it.dueDateEpochDay != null && it.dueDateEpochDay < todayEpoch
+        }
+        val overdueEvents = uiState.value.agendaEvents.filter {
+            !it.isCompleted && !it.type.isGradable && it.dateEpochDay < todayEpoch
+        }
+        overdueTodos.forEach { td ->
+            val updated = when (mode) {
+                ReplanMode.MOVE_TO_TODAY -> td.copy(dueDateEpochDay = todayEpoch, updatedAt = now)
+                ReplanMode.MOVE_TO_BRAIN_DUMP -> td.copy(isBrainDump = true, dueDateEpochDay = null, scheduledStartMinute = null, updatedAt = now)
+                ReplanMode.MARK_DONE -> td.copy(isCompleted = true, updatedAt = now)
+            }
+            repository.saveTodo(updated)
+        }
+        overdueEvents.forEach { ev ->
+            val updated = when (mode) {
+                ReplanMode.MOVE_TO_TODAY -> ev.copy(dateEpochDay = todayEpoch, updatedAt = now)
+                ReplanMode.MOVE_TO_BRAIN_DUMP -> ev.copy(isCompleted = true, updatedAt = now)
+                ReplanMode.MARK_DONE -> ev.copy(isCompleted = true, updatedAt = now)
+            }
+            repository.saveAgendaEvent(updated)
+        }
+        val total = overdueTodos.size + overdueEvents.size
+        val verb = when (mode) {
+            ReplanMode.MOVE_TO_TODAY -> "spostati a Oggi"
+            ReplanMode.MOVE_TO_BRAIN_DUMP -> "messi in Brain Dump"
+            ReplanMode.MARK_DONE -> "segnati completati"
+        }
+        showMessage("Replan: $total elementi $verb.")
+    }
+
+    fun toggleTodoSubtask(todo: StudentTodoEntity, lineIndex: Int) = viewModelScope.launch {
+        val parsed = StudyAnalyticsCalculator.parseSubtasks(todo.subtasksText).toMutableList()
+        if (lineIndex in parsed.indices) {
+            val (done, text) = parsed[lineIndex]
+            parsed[lineIndex] = (!done) to text
+            repository.saveTodo(
+                todo.copy(
+                    subtasksText = StudyAnalyticsCalculator.serializeSubtasks(parsed),
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    fun updateSchoolGeofence(
+        enabled: Boolean,
+        schoolName: String,
+        lat: Double?,
+        lng: Double?,
+        radiusMeters: Int,
+        autoSilent: Boolean
+    ) = viewModelScope.launch {
+        repository.prefs.updateSchoolGeofenceConfig(enabled, schoolName, lat, lng, radiusMeters, autoSilent)
+    }
+
+    fun evaluateOrSimulateSchoolArrival(context: Context, simulateArrival: Boolean) = viewModelScope.launch {
+        val prefs = uiState.value.preferences
+        val todayDow = LocalDate.now().dayOfWeek.value
+        val subjectMap = uiState.value.subjects.associateBy { it.id }
+        val scheduleSummary = uiState.value.timetableSlots
+            .filter { it.dayOfWeek == todayDow }
+            .sortedBy { it.startMinuteOfDay }
+            .take(4)
+            .joinToString(" • ") { slot ->
+                val hh = slot.startMinuteOfDay / 60
+                val mm = slot.startMinuteOfDay % 60
+                val name = subjectMap[slot.subjectId]?.shortCode ?: "Lez"
+                String.format(Locale.ITALY, "%02d:%02d %s", hh, mm, name)
+            }
+        val res = SchoolGeofenceManager.checkAndApplySchoolStatus(
+            context = context.applicationContext,
+            schoolName = prefs.schoolName,
+            schoolLat = prefs.schoolLat,
+            schoolLng = prefs.schoolLng,
+            radiusMeters = prefs.schoolRadiusMeters,
+            autoSilent = prefs.autoSilentAtSchool,
+            todayScheduleSummary = scheduleSummary,
+            forceSimulateArrival = simulateArrival
+        )
+        repository.prefs.setAtSchoolActive(res.isAtSchool)
+        showMessage(res.message)
+    }
+
+    fun leaveSchoolMode(context: Context) = viewModelScope.launch {
+        SchoolGeofenceManager.restoreNormalRinger(context.applicationContext)
+        repository.prefs.setAtSchoolActive(false)
+        showMessage("Uscito dalla modalità scuola. Suoneria normale ripristinata.")
+    }
+
+    // --- Global Live Focus Timer ---
+    private fun startFocusTicker(appContext: Context) {
+        focusTickerJob?.cancel()
+        focusTickerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val cur = _focusState.value
+                if (!cur.isActive || !cur.isRunning) break
+                val nextRemaining = (cur.remainingSeconds - 1).coerceAtLeast(0)
+                val nextElapsed = cur.elapsedSeconds + 1
+                val updated = cur.copy(remainingSeconds = nextRemaining, elapsedSeconds = nextElapsed)
+                _focusState.value = updated
+                val subLabel = uiState.value.subjects.firstOrNull { it.id == updated.subjectId }?.shortCode ?: "Studio"
+                FocusTimerNotificationManager.showRunning(
+                    context = appContext,
+                    title = updated.title,
+                    subjectLabel = if (updated.isBreakPhase) "Pausa" else subLabel,
+                    remainingSeconds = nextRemaining,
+                    totalSeconds = updated.totalSeconds,
+                    isPaused = false
+                )
+                if (nextRemaining == 0) {
+                    handleFocusPhaseFinished(appContext, updated)
+                    break
+                }
+            }
+        }
+    }
+
+    private suspend fun handleFocusPhaseFinished(appContext: Context, finished: LiveFocusState) {
+        if (!finished.isBreakPhase) {
+            recordFocusMinutes(finished)
+            val breakSeconds = uiState.value.preferences.pomodoroBreakMinutes * 60
+            _focusState.value = finished.copy(
+                isRunning = false,
+                isBreakPhase = true,
+                totalSeconds = breakSeconds,
+                remainingSeconds = breakSeconds,
+                elapsedSeconds = 0
+            )
+            triggerCelebration(
+                title = "Sessione Focus completata!",
+                subtitle = "Hai completato ${finished.title}. Ora goditi una pausa!",
+                badgeText = "+${(finished.totalSeconds / 60).coerceAtLeast(1)}m",
+                kind = CelebrationKind.GOAL_REACHED
+            )
+        } else {
+            FocusTimerNotificationManager.cancel(appContext)
+            _focusState.value = LiveFocusState()
+            showMessage("Pausa terminata! Pronto per il prossimo blocco.")
+        }
+    }
+
+    private suspend fun recordFocusMinutes(state: LiveFocusState) {
+        val career = uiState.value.activeCareer ?: return
+        val minutes = (state.elapsedSeconds / 60).coerceAtLeast(1)
+        repository.saveStudySession(
+            StudySessionEntity(
+                id = UUID.randomUUID().toString(),
+                careerId = career.id,
+                subjectId = state.subjectId,
+                linkedEventId = state.linkedEventId,
+                dateEpochDay = LocalDate.now().toEpochDay(),
+                durationMinutes = minutes,
+                pomodoroCyclesCompleted = 1,
+                notes = state.title
+            )
+        )
+        state.linkedTodoId?.let { todoId ->
+            uiState.value.todos.firstOrNull { it.id == todoId }?.let { todo ->
+                repository.saveTodo(todo.copy(actualMinutes = todo.actualMinutes + minutes, updatedAt = System.currentTimeMillis()))
+            }
+        }
+        state.linkedEventId?.let { evId ->
+            uiState.value.agendaEvents.firstOrNull { it.id == evId }?.let { ev ->
+                repository.saveAgendaEvent(ev.copy(actualMinutes = ev.actualMinutes + minutes, updatedAt = System.currentTimeMillis()))
+            }
+        }
+    }
+
+    fun startFocusSession(
+        context: Context,
+        title: String,
+        subjectId: String?,
+        minutes: Int = uiState.value.preferences.pomodoroFocusMinutes,
+        linkedTodoId: String? = null,
+        linkedEventId: String? = null,
+        openFullScreen: Boolean = false
+    ) {
+        val appContext = context.applicationContext
+        val total = (minutes.coerceIn(1, 180)) * 60
+        val next = LiveFocusState(
+            isActive = true,
+            isRunning = true,
+            isBreakPhase = false,
+            isFullScreen = openFullScreen,
+            title = title.ifBlank { "Sessione di studio" },
+            subjectId = subjectId,
+            linkedTodoId = linkedTodoId,
+            linkedEventId = linkedEventId,
+            totalSeconds = total,
+            remainingSeconds = total,
+            elapsedSeconds = 0
+        )
+        _focusState.value = next
+        val subLabel = uiState.value.subjects.firstOrNull { it.id == subjectId }?.shortCode ?: "Studio"
+        FocusTimerNotificationManager.showRunning(appContext, next.title, subLabel, total, total, isPaused = false)
+        startFocusTicker(appContext)
+    }
+
+    fun toggleFocusPause(context: Context) {
+        val cur = _focusState.value
+        if (!cur.isActive) return
+        val appContext = context.applicationContext
+        val nowRunning = !cur.isRunning
+        _focusState.value = cur.copy(isRunning = nowRunning)
+        val subLabel = uiState.value.subjects.firstOrNull { it.id == cur.subjectId }?.shortCode ?: "Studio"
+        FocusTimerNotificationManager.showRunning(
+            appContext, cur.title, if (cur.isBreakPhase) "Pausa" else subLabel, cur.remainingSeconds, cur.totalSeconds, isPaused = !nowRunning
+        )
+        if (nowRunning) startFocusTicker(appContext) else focusTickerJob?.cancel()
+    }
+
+    fun setFocusFullScreen(open: Boolean) {
+        if (_focusState.value.isActive) {
+            _focusState.value = _focusState.value.copy(isFullScreen = open)
+        }
+    }
+
+    fun startEarlyBreak(context: Context) = viewModelScope.launch {
+        val cur = _focusState.value
+        if (!cur.isActive) return@launch
+        val appContext = context.applicationContext
+        focusTickerJob?.cancel()
+        if (!cur.isBreakPhase && cur.elapsedSeconds >= 60) {
+            recordFocusMinutes(cur)
+        }
+        val breakSec = uiState.value.preferences.pomodoroBreakMinutes * 60
+        _focusState.value = cur.copy(
+            isBreakPhase = true,
+            isRunning = true,
+            totalSeconds = breakSec,
+            remainingSeconds = breakSec,
+            elapsedSeconds = 0
+        )
+        FocusTimerNotificationManager.showRunning(appContext, cur.title, "Pausa", breakSec, breakSec, isPaused = false)
+        startFocusTicker(appContext)
+    }
+
+    fun completeFocusNow(context: Context) = viewModelScope.launch {
+        val cur = _focusState.value
+        if (!cur.isActive) return@launch
+        val appContext = context.applicationContext
+        focusTickerJob?.cancel()
+        if (!cur.isBreakPhase) {
+            val savedState = if (cur.elapsedSeconds >= 60) cur else cur.copy(elapsedSeconds = cur.totalSeconds.coerceAtLeast(60))
+            recordFocusMinutes(savedState)
+            showMessage("Sessione Focus registrata (+${(savedState.elapsedSeconds / 60).coerceAtLeast(1)} min)!")
+        }
+        FocusTimerNotificationManager.cancel(appContext)
+        _focusState.value = LiveFocusState()
+    }
+
+    fun stopFocusSession(context: Context) {
+        focusTickerJob?.cancel()
+        FocusTimerNotificationManager.cancel(context.applicationContext)
+        _focusState.value = LiveFocusState()
     }
 
     fun importCsvRows(

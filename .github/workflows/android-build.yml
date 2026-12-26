@@ -62,13 +62,13 @@ jobs:
           VALUTAMI_KEY_PASSWORD: ${{ secrets.VALUTAMI_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ValutaMi-release-apk
-          path: app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk
+          path: app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk
           retention-days: 90
 
       - name: Publish GitHub Release APK
@@ -78,11 +78,13 @@ jobs:
           name: ValutaMi ${{ github.ref_name }}
           generate_release_notes: true
           body: |
-            ### ValutaMi ${{ github.ref_name }} — Aggiornamento Android (Zero Perdita Dati)
-            - Migrazione Room DB sicura e idempotente (`v1 → v2 → v3`), senza cancellazione dei dati esistenti.
-            - **Stessa firma crittografica** dell'APK Release `v1.0.0` (SHA-256 `11e283e2d3a9f70ec38356e807f028963ddd8a2bbd2aad951ef90023794c1175`).
-            - Se in precedenza avevi installato lo zip di debug CI, esegui prima **Studio → Backup JSON** e poi ripristinalo dopo l'installazione.
+            ### ValutaMi ${{ github.ref_name }} — Design B (Ellie Editorial) + Design C (Appscuola Bento)
+            - **Zero perdita dati**: migrazione Room DB sicura e idempotente (`v1 → v2 → v3 → v4`) senza cancellazione dei dati esistenti.
+            - **Stessa firma crittografica** degli APK Release precedenti (`SHA-256 11e283e2...`).
+            - **Due design in 1 tap**: *Ellie Editorial (Design B)* predefinito + *Appscuola Bento (Design C)* attivabile in un tocco da `Oggi` o `Studio`.
+            - **ValutaMi Pro (Beta Gratuita)**: selettore in-app di 4 icone Android adattive reali.
+            - **Tutte le 8 nuove funzioni studenti**: Piano di Studio Automatico, Assenze con limite legale 25%, Pagella Ufficiale vs Media, Geofence *"Arrivi a scuola?"*, Brain Dump + Timebox + Replan rapido, Barra Focus Live + Schermo intero + Notifica persistente, Grafico Studio *Previsto vs Effettivo* + Energia, Font *OpenDyslexic*.
 
-            **Scarica direttamente il file `ValutaMi-v1.5.0-release.apk` qui sotto.**
+            **Scarica direttamente il file `ValutaMi-v2.0.0-release.apk` qui sotto.**
           files: |
-            app/build/outputs/apk/release/ValutaMi-v1.5.0-release.apk
+            app/build/outputs/apk/release/ValutaMi-v2.0.0-release.apk

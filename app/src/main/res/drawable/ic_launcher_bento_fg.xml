@@ -1,0 +1,42 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 2x2 Bento tiles inside 66dp safe zone -->
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M33,27 H47 C50.3,27 53,29.7 53,33 V47 C53,50.3 50.3,53 47,53 H33 C29.7,53 27,50.3 27,47 V33 C27,29.7 29.7,27 33,27 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M61,27 H75 C78.3,27 81,29.7 81,33 V47 C81,50.3 78.3,53 75,53 H61 C57.7,53 55,50.3 55,47 V33 C55,29.7 57.7,27 61,27 Z" />
+    <path
+        android:fillColor="#06B6D4"
+        android:pathData="M33,55 H47 C50.3,55 53,57.7 53,61 V75 C53,78.3 50.3,81 47,81 H33 C29.7,81 27,78.3 27,75 V61 C27,57.7 29.7,55 33,55 Z" />
+    <path
+        android:fillColor="#F43F5E"
+        android:pathData="M61,55 H75 C78.3,55 81,57.7 81,61 V75 C81,78.3 78.3,81 75,81 H61 C57.7,81 55,78.3 55,75 V61 C55,57.7 57.7,55 61,55 Z" />
+    <!-- Subtle shadow behind white crest & check -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#3A0F172A"
+        android:strokeWidth="8.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,58 L51,69 L72,44" />
+    <!-- Crisp white rising V checkmark -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="7.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M41,56 L51,67 L72,42" />
+    <!-- Minimal graduation cap crest above checkmark -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,32 L40,38.5 L54,45 L68,38.5 Z" />
+    <path
+        android:fillColor="#E0E7FF"
+        android:pathData="M46,42.5 V48 C46,50.2 49.6,52 54,52 C58.4,52 62,50.2 62,48 V42.5 L54,46.2 Z" />
+</vector>
