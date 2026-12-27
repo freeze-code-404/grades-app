@@ -39,11 +39,8 @@ class CloudSyncWorker(
                 .setConstraints(constraints)
                 .setInitialDelay(10, TimeUnit.SECONDS)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                UNIQUE_WORK_NAME,
-                ExistingWorkPolicy.REPLACE,
-                req
-            )
+            // Saving a grade must never fail because the sync could not be scheduled: the next edit tries again.
+            runCatching { WorkManager.getInstance(context).enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, req) }
         }
     }
 }
