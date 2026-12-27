@@ -56,7 +56,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | DONE | see `feat(v2.6.0-p3)` |
 | P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | #8 and #11 DONE; #7 on hold (AI service not chosen) | see `feat(v2.6.0-p4)` |
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | DONE | see `feat(v2.6.0-p5)` |
-| P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
+| P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | IN PROGRESS | pending |
 
 ## Fase 4 — Note sull'assistente AI (#7)
 
@@ -127,10 +127,16 @@ before publishing.
 - Averages: always through `SchoolPerformanceCalculator.averageOf` and `requiredNextGrade`, which follow the formula of the career.
   Rounding: `StudyAnalyticsCalculator.autoPagellaGrade` only. School credits: Allegato A, D.Lgs. 62/2017.
 
-## Backlog for P6
-- Widget picker previews (the launcher shows only the app icon).
+## Fase 6 — Sicurezza e collaudo (in corso, nessuna pubblicazione)
+- With the app lock on, grades are hidden in the recent apps also before Android 13. Imported files are capped at 20 MB. Exported cells never run as formulas.
+- CI: read-only by default; only the `publish` job (tags `v*`) can write, and it fails without the signing key. Phones only (`arm64-v8a`, `armeabi-v7a`); `-PallAbis` for the x86 emulator.
+- Upgrade from the published 2.2.0 to 2.6.0 with the same signature: 0 differences in the 12 tables.
+- `AppFlowTest` (androidTest) uses the real app like a student: onboarding, grade, to-do, study plan, timetable, university, settings, restore, study sessions.
+- Two lists that looked the same: `activity_history` is a log of actions, `study_sessions` is the student's data. Clearing the first never touches the second; sessions are deleted in the Studio tab, with undo.
+- A new career is saved whole (`createCareer`), so closing the app half way cannot leave it without subjects.
 - Support address: valutami.assistenza@gmail.com (`SupportContact`). The owner must also select it in Firebase, Google sign-in.
-- Text of the GitHub release in `android-build.yml` is still the one of 2.1.0, and so is the fallback name of test APKs.
+
+### Left before publishing
 - Privacy policy and consent for minors before opening sync to the public. Licence of the code not chosen.
 - Checks on a real phone with Android 10+: Google sign-in, sync between two phones, Drive backup after 24 hours.
 
