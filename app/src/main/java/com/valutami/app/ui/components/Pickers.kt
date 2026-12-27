@@ -1,5 +1,12 @@
 package com.valutami.app.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -278,3 +285,74 @@ private fun GradeKey(
 }
 
 private const val MILLIS_PER_DAY = 86_400_000L
+
+/** A number chosen by sliding, with its value always in sight. */
+@Composable
+fun SliderRow(
+    label: String,
+    valueLabel: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    modifier: Modifier = Modifier,
+    onChange: (Float) -> Unit
+) {
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(valueLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+            colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+            modifier = Modifier.semantics { contentDescription = label; stateDescription = valueLabel }
+        )
+    }
+}
+
+/** A small number adjusted with two buttons. */
+@Composable
+fun StepperRow(label: String, valueLabel: String, onLess: () -> Unit, onMore: () -> Unit, canLess: Boolean = true, canMore: Boolean = true) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        FilledTonalIconButton(onClick = onLess, enabled = canLess) { Icon(Icons.Default.Remove, contentDescription = "$label: meno") }
+        Text(
+            valueLabel,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 72.dp)
+        )
+        FilledTonalIconButton(onClick = onMore, enabled = canMore) { Icon(Icons.Default.Add, contentDescription = "$label: più") }
+    }
+}
+
+/** University marks, from 18 to 30 with honours. Nothing is selected at first. */
+@Composable
+fun UniversityGradePicker(grade: Int?, lode: Boolean, onChange: (grade: Int, lode: Boolean) -> Unit) {
+    val haptics = LocalValutaMiHaptics.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(18..22, 23..27, 28..30).forEach { range ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                range.forEach { n ->
+                    GradeKey(n.toString(), selected = grade == n && !lode, modifier = Modifier.weight(1f)) {
+                        haptics?.trigger(HapticStyle.TICK)
+                        onChange(n, false)
+                    }
+                }
+                if (range.last == 30) {
+                    GradeKey("30L", selected = lode, modifier = Modifier.weight(2f), description = "30 e lode") {
+                        haptics?.trigger(HapticStyle.TICK)
+                        onChange(30, true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "7,5" and not "7,50" or "7.5". */
+fun plainNumber(value: Double): String = String.format(Locale.ITALY, "%.2f", value).trimEnd('0').trimEnd(',')

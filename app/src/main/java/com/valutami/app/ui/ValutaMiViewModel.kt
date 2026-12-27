@@ -303,7 +303,9 @@ class ValutaMiViewModel(
         type: CareerType,
         yearLabel: String,
         periodNames: List<String>,
-        subjectTemplates: List<String>
+        subjectTemplates: List<String>,
+        tier: SchoolYearTier = SchoolYearTier.BIENNIO,
+        target: Double = if (type.isSchool1To10) 7.5 else 27.0
     ) = viewModelScope.launch {
         val now = System.currentTimeMillis()
         val careerId = UUID.randomUUID().toString()
@@ -318,8 +320,8 @@ class ValutaMiViewModel(
             type = type,
             academicYearLabel = yearLabel,
             isActive = true,
-            targetAverage = if (type.isSchool1To10) 7.5 else 27.0,
-            schoolYearTier = if (type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else SchoolYearTier.QUARTO_ANNO,
+            targetAverage = target,
+            schoolYearTier = if (type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else tier,
             updatedAt = now
         )
         repository.saveCareer(career, setActive = true)
@@ -386,7 +388,7 @@ class ValutaMiViewModel(
 
     fun saveCareer(career: CareerEntity, setActive: Boolean = false) = viewModelScope.launch {
         repository.saveCareer(career, setActive)
-        showMessage("Carriera salvata.")
+        showMessage("Percorso salvato.")
     }
 
     fun deleteCareer(careerId: String) = viewModelScope.launch {

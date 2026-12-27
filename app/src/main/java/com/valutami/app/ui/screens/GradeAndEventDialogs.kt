@@ -1,5 +1,22 @@
 package com.valutami.app.ui.screens
 
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import com.valutami.app.ui.components.minutesLabel
+import com.valutami.app.ui.components.plainNumber
+import com.valutami.app.ui.components.UniversityGradePicker
+import com.valutami.app.ui.components.StepperRow
+import com.valutami.app.ui.components.SliderRow
+import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -179,124 +196,67 @@ fun AddUniversityExamDialog(
     periods: List<AcademicPeriodEntity>,
     initialSubjectId: String? = null,
     existingExam: UniversityExamEntity? = null,
-    titleText: String = "Registra Esame",
+    titleText: String = "Che esame hai dato?",
     onDismiss: () -> Unit,
     onSave: (UniversityExamEntity) -> Unit
 ) {
-    var subjectId by remember { mutableStateOf(existingExam?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
-    var periodId by remember { mutableStateOf(existingExam?.periodId ?: periods.firstOrNull()?.id) }
+    var subjectId by remember { mutableStateOf(existingExam?.subjectId ?: initialSubjectId ?: subjects.singleOrNull()?.id) }
+    val subject = subjects.firstOrNull { it.id == subjectId }
+    val periodId by remember { mutableStateOf(existingExam?.periodId ?: periods.firstOrNull()?.id) }
     var status by remember { mutableStateOf(existingExam?.status ?: ExamStatus.SUPERATO) }
-    var gradeText by remember { mutableStateOf(existingExam?.grade?.toString() ?: "28") }
+    var grade by remember { mutableStateOf(existingExam?.grade) }
     var isLode by remember { mutableStateOf(existingExam?.isLode ?: false) }
     var isIdoneita by remember { mutableStateOf(existingExam?.isIdoneita ?: false) }
-    var cfuText by remember { mutableStateOf((existingExam?.cfu ?: subjects.firstOrNull { it.id == subjectId }?.cfu ?: 6).toString()) }
+    var cfu by remember(subjectId) { mutableIntStateOf(existingExam?.cfu ?: subject?.cfu ?: 6) }
     var countsInAverage by remember { mutableStateOf(existingExam?.countsInAverage ?: true) }
-    var dateText by remember {
-        mutableStateOf(
-            (existingExam?.dateEpochDay?.let { LocalDate.ofEpochDay(it) } ?: LocalDate.now())
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
-    }
+    var dateEpochDay by remember { mutableLongStateOf(existingExam?.dateEpochDay ?: LocalDate.now().toEpochDay()) }
     var notes by remember { mutableStateOf(existingExam?.notes.orEmpty()) }
+    val passed = status == ExamStatus.SUPERATO
+    val missingGrade = passed && !isIdoneita && grade == null
 
-    val subject = subjects.firstOrNull { it.id == subjectId }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(titleText, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (existingExam == null && subjects.size > 1) {
-                    Text("Insegnamento", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        subjects.forEach { s ->
-                            FilterChip(
-                                selected = s.id == subjectId,
-                                onClick = {
-                                    subjectId = s.id
-                                    cfuText = s.cfu.toString()
-                                },
-                                label = { Text(s.name) }
-                            )
-                        }
-                    }
-                }
-                Text("Stato esame", style = MaterialTheme.typography.labelMedium)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ExamStatus.entries.forEach { st ->
-                        FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st.labelIt) })
-                    }
-                }
-                if (status == ExamStatus.SUPERATO) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Idoneità (senza voto)")
-                        Switch(checked = isIdoneita, onCheckedChange = {
-                            isIdoneita = it
-                            if (it) { isLode = false; countsInAverage = false }
-                        })
-                    }
-                    if (!isIdoneita) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = gradeText,
-                                onValueChange = { gradeText = it },
-                                label = { Text("Voto (18–30)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = isLode, onCheckedChange = {
-                                    isLode = it
-                                    if (it) gradeText = "30"
-                                })
-                                Text("Lode")
-                            }
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                            Text("Conta nella media")
-                            Switch(checked = countsInAverage, onCheckedChange = { countsInAverage = it })
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = cfuText, onValueChange = { cfuText = it }, label = { Text("CFU") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("Data") }, singleLine = true, modifier = Modifier.weight(1.4f))
-                }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-            }
+    EditorSheet(
+        title = titleText,
+        confirmLabel = when {
+            subject == null -> "Scegli l'esame"
+            missingGrade -> "Scegli il voto"
+            passed && !isIdoneita -> "Salva $grade" + if (isLode) " e lode" else ""
+            else -> "Salva"
         },
-        confirmButton = {
-            Button(
-                enabled = subject != null,
-                onClick = {
-                    val cfu = cfuText.toIntOrNull()?.coerceIn(1, 60) ?: 6
-                    val g = gradeText.toIntOrNull()?.coerceIn(18, 30)
-                    val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
-                        .getOrNull()
-                    onSave(
-                        (existingExam ?: UniversityExamEntity(
-                            id = UUID.randomUUID().toString(),
-                            careerId = subject!!.careerId,
-                            subjectId = subject.id
-                        )).copy(
-                            periodId = periodId,
-                            status = status,
-                            grade = if (status == ExamStatus.SUPERATO && !isIdoneita) g else null,
-                            isLode = status == ExamStatus.SUPERATO && !isIdoneita && isLode && g == 30,
-                            isIdoneita = status == ExamStatus.SUPERATO && isIdoneita,
-                            cfu = cfu,
-                            countsInAverage = if (isIdoneita) false else countsInAverage,
-                            dateEpochDay = epoch,
-                            notes = notes.trim()
-                        )
-                    )
-                }
-            ) {
-                Text("Salva")
-            }
+        confirmEnabled = subject != null && !missingGrade,
+        onConfirm = {
+            val chosen = subject ?: return@EditorSheet
+            onSave(
+                (existingExam ?: UniversityExamEntity(id = UUID.randomUUID().toString(), careerId = chosen.careerId, subjectId = chosen.id)).copy(
+                    periodId = periodId,
+                    status = status,
+                    grade = grade.takeIf { passed && !isIdoneita },
+                    isLode = passed && !isIdoneita && isLode && grade == 30,
+                    isIdoneita = passed && isIdoneita,
+                    cfu = cfu,
+                    countsInAverage = !isIdoneita && countsInAverage,
+                    dateEpochDay = dateEpochDay,
+                    notes = notes.trim()
+                )
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
+        onDismiss = onDismiss
+    ) {
+        if (existingExam == null && subjects.size > 1) SubjectPicker(subjects, subjectId, { subjectId = it })
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ExamStatus.entries.forEach { st -> FilterChip(selected = status == st, onClick = { status = st }, label = { Text(st.labelIt) }) }
+        }
+        if (passed) {
+            if (!isIdoneita) UniversityGradePicker(grade, isLode) { g, lode -> grade = g; isLode = lode }
+            SwitchRow("Idoneità, senza voto", isIdoneita, { isIdoneita = it })
+        }
+        StepperRow("CFU", "$cfu", onLess = { cfu-- }, onMore = { cfu++ }, canLess = cfu > 1, canMore = cfu < 60)
+        FieldLabel(if (passed) "Quando l'hai dato" else "Quando pensi di darlo")
+        DatePill(dateEpochDay, { dateEpochDay = it })
+        MoreOptions(initiallyOpen = notes.isNotEmpty() || !countsInAverage) {
+            if (passed && !isIdoneita) SwitchRow("Conta nella media", countsInAverage, { countsInAverage = it })
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -603,58 +563,38 @@ fun AddEditPartialExamDialog(
     onDismiss: () -> Unit,
     onSave: (PartialExamEntity) -> Unit
 ) {
-    var title by remember { mutableStateOf(existing?.title ?: "${defaultIndex}° Esonero") }
-    var scoreText by remember { mutableStateOf(existing?.score?.toString() ?: "27") }
-    var weightText by remember { mutableStateOf(existing?.weightPercent?.toInt()?.toString() ?: "50") }
-    var dateText by remember {
-        mutableStateOf(
-            LocalDate.ofEpochDay(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
-    }
+    var title by remember { mutableStateOf(existing?.title ?: "${defaultIndex}° parziale") }
+    var score by remember { mutableFloatStateOf(existing?.score?.toFloat() ?: 18f) }
+    var scoreChosen by remember { mutableStateOf(existing != null) }
+    var weight by remember { mutableFloatStateOf(existing?.weightPercent?.toFloat() ?: 50f) }
+    var dateEpochDay by remember { mutableLongStateOf(existing?.dateEpochDay ?: LocalDate.now().toEpochDay()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Nuova Prova Parziale" else "Modifica Prova Parziale", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = scoreText, onValueChange = { scoreText = it }, label = { Text("Voto (0–30)") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("Peso %") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("Data (gg/mm/aaaa)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (opzionale)") }, modifier = Modifier.fillMaxWidth())
-            }
+    EditorSheet(
+        title = if (existing == null) "Nuovo parziale" else "Modifica parziale",
+        confirmLabel = if (scoreChosen) "Salva ${plainNumber(score.toDouble())}" else "Scegli il voto",
+        confirmEnabled = scoreChosen,
+        onConfirm = {
+            val name = title.trim().ifBlank { "Parziale" }
+            onSave(
+                (existing ?: PartialExamEntity(
+                    id = UUID.randomUUID().toString(), careerId = careerId, examId = examId, title = name,
+                    score = score.toDouble(), dateEpochDay = dateEpochDay
+                )).copy(title = name, score = score.toDouble(), weightPercent = weight.toDouble(), dateEpochDay = dateEpochDay, notes = notes.trim())
+            )
         },
-        confirmButton = {
-            Button(onClick = {
-                val s = parseFiniteDouble(scoreText)?.coerceIn(0.0, 30.0) ?: 24.0
-                val w = parsePositiveFiniteDouble(weightText)?.coerceIn(1.0, 100.0) ?: 50.0
-                val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
-                    .getOrDefault(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
-                onSave(
-                    (existing ?: PartialExamEntity(
-                        id = UUID.randomUUID().toString(),
-                        careerId = careerId,
-                        examId = examId,
-                        title = title.trim().ifBlank { "Prova parziale" },
-                        score = s,
-                        weightPercent = w,
-                        dateEpochDay = epoch
-                    )).copy(
-                        title = title.trim().ifBlank { "Prova parziale" },
-                        score = s,
-                        weightPercent = w,
-                        dateEpochDay = epoch,
-                        notes = notes.trim()
-                    )
-                )
-            }) { Text("Salva") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
+        onDismiss = onDismiss
+    ) {
+        SliderRow("Voto", if (scoreChosen) plainNumber(score.toDouble()) else "–", score, 0f..30f, 59) {
+            score = Math.round(it * 2) / 2f
+            scoreChosen = true
+        }
+        SliderRow("Quanto conta nell'esame", "${weight.toInt()}%", weight, 5f..100f, 18) { weight = Math.round(it / 5) * 5f }
+        DatePill(dateEpochDay, { dateEpochDay = it })
+        MoreOptions(initiallyOpen = notes.isNotEmpty()) {
+            OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -670,199 +610,114 @@ fun AddEditTodoDialog(
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     var subjectId by remember { mutableStateOf(existing?.subjectId) }
-    var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
+    var level by remember { mutableIntStateOf(existing?.priority ?: 1) }
     var isPinned by remember { mutableStateOf(existing?.isPinned ?: false) }
-    var isBrainDump by remember { mutableStateOf(existing?.isBrainDump ?: false) }
-    var estimatedMinutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 30) }
-    var energyLevel by remember { mutableIntStateOf(existing?.energyLevel ?: 1) }
-    var hasTimebox by remember { mutableStateOf(existing?.scheduledStartMinute != null) }
-    var timeboxText by remember { mutableStateOf(existing?.scheduledStartMinute?.let { formatMinutes(it) } ?: "15:00") }
-    var subtasksRaw by remember {
-        mutableStateOf(
-            com.valutami.app.domain.calculator.StudyAnalyticsCalculator.parseSubtasks(existing?.subtasksText.orEmpty())
-                .joinToString("\n") { (done, txt) -> if (done) "[x] $txt" else txt }
-        )
+    var minutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 30) }
+    // Null means "an idea without a date".
+    var dueDay by remember {
+        mutableStateOf(if (existing == null) LocalDate.now().toEpochDay() else existing.dueDateEpochDay.takeIf { !existing.isBrainDump })
     }
-    var hasDueDate by remember { mutableStateOf(existing?.dueDateEpochDay != null && !(existing.isBrainDump)) }
-    var reminderMinutesBefore by remember(existing?.id) { mutableStateOf(existing?.reminderMinutesBefore) }
-    var dueDateText by remember {
-        mutableStateOf(
-            LocalDate.ofEpochDay(existing?.dueDateEpochDay ?: LocalDate.now().toEpochDay())
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
+    var startMinute by remember { mutableStateOf(existing?.scheduledStartMinute) }
+    var reminder by remember { mutableStateOf(existing?.reminderMinutesBefore) }
+    var steps by remember { mutableStateOf(StudyAnalyticsCalculator.parseSubtasks(existing?.subtasksText.orEmpty())) }
+    var newStep by remember { mutableStateOf("") }
+    fun addStep() {
+        if (newStep.isNotBlank()) steps = steps + (false to newStep.trim())
+        newStep = ""
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Nuova cosa da fare" else "Modifica attività", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Cosa devi fare?") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+    EditorSheet(
+        title = if (existing == null) "Cosa devi fare?" else "Modifica",
+        confirmLabel = if (title.isBlank()) "Scrivi cosa devi fare" else if (existing == null) "Aggiungi" else "Salva",
+        confirmEnabled = title.isNotBlank(),
+        onConfirm = {
+            // A step typed but not confirmed is kept too.
+            val allSteps = if (newStep.isBlank()) steps else steps + (false to newStep.trim())
+            onSave(
+                (existing ?: StudentTodoEntity(id = UUID.randomUUID().toString(), careerId = careerId, title = title.trim())).copy(
+                    subjectId = subjectId,
+                    title = title.trim(),
+                    notes = notes.trim(),
+                    dueDateEpochDay = dueDay,
+                    priority = level,
+                    energyLevel = level,
+                    isPinned = isPinned,
+                    isBrainDump = dueDay == null,
+                    estimatedMinutes = minutes,
+                    scheduledStartMinute = startMinute.takeIf { dueDay != null },
+                    subtasksText = StudyAnalyticsCalculator.serializeSubtasks(allSteps),
+                    reminderMinutesBefore = reminder.takeIf { dueDay != null }
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Senza data: salvala tra le idee")
-                    Switch(checked = isBrainDump, onCheckedChange = {
-                        isBrainDump = it
-                        if (it) { hasDueDate = false; hasTimebox = false; reminderMinutesBefore = null }
-                    })
-                }
-                if (subjects.isNotEmpty()) {
-                    Text("Materia (opzionale)", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Generale") })
-                        subjects.forEach { s ->
-                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.shortCode) })
-                        }
-                    }
-                }
-                Text("Priorità e impegno richiesto", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Bassa", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
-                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.valutami.app.data.local.entities.EnergyLevel.entries.forEach { e ->
+            )
+        },
+        onDismiss = onDismiss,
+        onDelete = onDelete.takeIf { existing != null }
+    ) {
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            placeholder = { Text("Es. Finire gli esercizi di pagina 42") },
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (subjects.isNotEmpty()) SubjectPicker(subjects, subjectId, { subjectId = it }, allowNone = true)
+
+        FieldLabel("Quando")
+        dueDay?.let { day -> DatePill(day, { dueDay = it }, quickChoices = true) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (dueDay == null) {
+                FilterChip(selected = true, onClick = { dueDay = LocalDate.now().toEpochDay() }, label = { Text("Senza data") })
+                Text("La trovi tra le idee", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                startMinute?.let { TimePill(it, { m -> startMinute = m }) }
+                TextButton(onClick = { startMinute = if (startMinute == null) 15 * 60 else null }) { Text(if (startMinute == null) "Aggiungi un'ora" else "Togli l'ora") }
+                TextButton(onClick = { dueDay = null }) { Text("Senza data") }
+            }
+        }
+        FieldLabel("Quanto è importante")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0 to "Poco", 1 to "Normale", 2 to "Molto").forEach { (value, label) ->
+                FilterChip(selected = level == value, onClick = { level = value }, label = { Text(label) })
+            }
+        }
+        SliderRow("Quanto ci metti", minutesLabel(minutes), minutes.toFloat(), 5f..180f, 34) { minutes = Math.round(it / 5) * 5 }
+
+        FieldLabel("Un passo alla volta")
+        steps.forEachIndexed { index, (done, text) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = done, onCheckedChange = { checked -> steps = steps.toMutableList().also { it[index] = checked to text } })
+                Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { steps = steps.filterIndexed { i, _ -> i != index } }) { Icon(Icons.Default.Close, contentDescription = "Togli $text") }
+            }
+        }
+        OutlinedTextField(
+            value = newStep,
+            onValueChange = { newStep = it },
+            placeholder = { Text("Aggiungi un passo") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { addStep() }),
+            trailingIcon = { if (newStep.isNotBlank()) IconButton(onClick = { addStep() }) { Icon(Icons.Default.Add, contentDescription = "Aggiungi il passo") } },
+            modifier = Modifier.fillMaxWidth()
+        )
+        MoreOptions(initiallyOpen = notes.isNotEmpty() || reminder != null) {
+            if (dueDay != null) {
+                FieldLabel("Ricordamelo")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExactAlarmScheduler.TODO_OFFSET_PRESETS.forEach { offset ->
                         FilterChip(
-                            selected = energyLevel == e.level,
-                            onClick = { energyLevel = e.level },
-                            label = { Text("${e.emoji} ${e.labelIt}") }
+                            selected = reminder == offset,
+                            onClick = { reminder = offset },
+                            label = { Text(if (offset == null) "No" else ExactAlarmScheduler.formatOffsetLabelIt(offset)) }
                         )
                     }
                 }
-                Text("Durata stimata", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(15, 30, 45, 60, 90).forEach { m ->
-                        FilterChip(selected = estimatedMinutes == m, onClick = { estimatedMinutes = m }, label = { Text("${m}m") })
-                    }
-                }
-                if (!isBrainDump) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Imposta scadenza")
-                        Switch(checked = hasDueDate, onCheckedChange = {
-                            hasDueDate = it
-                            if (!it) reminderMinutesBefore = null
-                        })
-                    }
-                    if (hasDueDate) {
-                        OutlinedTextField(
-                            value = dueDateText,
-                            onValueChange = { dueDateText = it },
-                            label = { Text("Data (gg/mm/aaaa)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text("Promemoria automatico", style = MaterialTheme.typography.labelMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ExactAlarmScheduler.TODO_OFFSET_PRESETS.forEach { offset ->
-                                FilterChip(
-                                    selected = reminderMinutesBefore == offset,
-                                    onClick = { reminderMinutesBefore = offset },
-                                    label = {
-                                        Text(
-                                            if (offset == null) "Nessuno"
-                                            else ExactAlarmScheduler.formatOffsetLabelIt(offset)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                        Text(
-                            "Senza un orario, il promemoria si basa sulle 16:00.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("A un'ora precisa")
-                        Switch(checked = hasTimebox, onCheckedChange = { hasTimebox = it })
-                    }
-                    if (hasTimebox) {
-                        OutlinedTextField(
-                            value = timeboxText,
-                            onValueChange = { timeboxText = it },
-                            label = { Text("Ora inizio (HH:mm)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = subtasksRaw,
-                    onValueChange = { subtasksRaw = it },
-                    label = { Text("Subtask (una riga ciascuno)") },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Appunti, pagine o dettagli") },
-                    minLines = 2,
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Fissa in alto")
-                    Switch(checked = isPinned, onCheckedChange = { isPinned = it })
-                }
-                if (existing != null && onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text("Elimina attività", color = MaterialTheme.colorScheme.error)
-                    }
+                if (startMinute == null && reminder != null) {
+                    Text("Senza un'ora precisa conto dalle 16:00.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    val dueEpoch = if (!isBrainDump && hasDueDate) {
-                        runCatching { LocalDate.parse(dueDateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
-                            .getOrNull()
-                    } else null
-                    val startMin = if (!isBrainDump && hasTimebox) {
-                        val parts = timeboxText.trim().split(":")
-                        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 15
-                        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-                        h * 60 + m
-                    } else null
-                    val serializedSubtasks = subtasksRaw.lines()
-                        .map { it.trim() }
-                        .filter { it.isNotBlank() }
-                        .joinToString("\n") { line ->
-                            if (line.startsWith("[x] ", ignoreCase = true)) "1|${line.substring(4).trim()}"
-                            else "0|${line.removePrefix("[ ] ").trim()}"
-                        }
-                    onSave(
-                        (existing ?: StudentTodoEntity(
-                            id = UUID.randomUUID().toString(),
-                            careerId = careerId,
-                            title = title.trim()
-                        )).copy(
-                            subjectId = subjectId,
-                            title = title.trim(),
-                            notes = notes.trim(),
-                            dueDateEpochDay = dueEpoch,
-                            priority = priority,
-                            isPinned = isPinned,
-                            isBrainDump = isBrainDump,
-                            estimatedMinutes = estimatedMinutes,
-                            scheduledStartMinute = startMin,
-                            energyLevel = energyLevel,
-                            subtasksText = serializedSubtasks,
-                            reminderMinutesBefore = if (!isBrainDump && hasDueDate) reminderMinutesBefore else null
-                        )
-                    )
-                }
-            ) { Text("Salva") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
+            SwitchRow("Tieni in alto", isPinned, { isPinned = it })
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note, pagine, link") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }

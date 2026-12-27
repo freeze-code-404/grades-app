@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.plainNumber
+import com.valutami.app.domain.timetable.SubjectColors
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -121,6 +123,7 @@ fun CareerSubjectsScreen(
     var showAddAttendance by remember { mutableStateOf(false) }
     var pagellaTargetSubject by remember { mutableStateOf<SubjectEntity?>(null) }
     var showAbsenceBudgetDialog by remember { mutableStateOf(false) }
+    var editingAttendance by remember { mutableStateOf<AttendanceRecordEntity?>(null) }
     val activeTermIndex = remember(selectedPeriodId, uiState.periods) {
         if (uiState.periods.indexOfFirst { it.id == selectedPeriodId } == 1) 2 else 1
     }
@@ -578,14 +581,14 @@ fun CareerSubjectsScreen(
                         item { EmptyStateCard("Nessuna registrazione", "Tocca + per annotare un'assenza, un ritardo o una presenza.") }
                     } else {
                         items(uiState.attendanceRecords, key = { it.id }) { rec ->
-                            Card(shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Card(onClick = { editingAttendance = rec }, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (rec.type != AttendanceType.PRESENZA_LEZIONE) {
                                         Checkbox(checked = rec.isJustified, onCheckedChange = { vm.toggleAttendanceJustified(rec) })
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            "${rec.type.labelIt} (${String.format(Locale.ITALY, "%.1f", rec.hoursOrSlots)}h)" +
+                                            "${rec.type.labelIt}, ${plainNumber(rec.hoursOrSlots)} ore" +
                                                 (subjectMap[rec.subjectId]?.let { " • ${it.name}" } ?: ""),
                                             fontWeight = FontWeight.Medium,
                                             style = MaterialTheme.typography.bodyMedium
@@ -615,7 +618,8 @@ fun CareerSubjectsScreen(
     }
 
     if (showAddSubject) {
-        AddSubjectDialog(
+        SubjectEditor(
+            suggestedColor = SubjectColors.next(uiState.subjects.map { it.colorHex }),
             careerId = career.id,
             isUniversity = career.type == CareerType.UNIVERSITA,
             periods = uiState.periods,
@@ -627,15 +631,17 @@ fun CareerSubjectsScreen(
         )
     }
 
-    if (showAddAttendance) {
-        AddAttendanceDialog(
+    if (showAddAttendance || editingAttendance != null) {
+        AttendanceEditor(
             careerId = career.id,
             isUniversity = career.type == CareerType.UNIVERSITA,
             subjects = uiState.subjects,
-            onDismiss = { showAddAttendance = false },
+            existing = editingAttendance,
+            onDismiss = { showAddAttendance = false; editingAttendance = null },
             onSave = { rec ->
                 vm.saveAttendance(rec)
                 showAddAttendance = false
+                editingAttendance = null
             }
         )
     }
@@ -644,11 +650,11 @@ fun CareerSubjectsScreen(
         val currentOfficial = if (activeTermIndex == 2) sub.officialReportCardTerm2 else sub.officialReportCardTerm1
         AlertDialog(
             onDismissRequest = { pagellaTargetSubject = null },
-            title = { Text("Pagella ${activeTermIndex}° Quadrimestre • ${sub.shortCode}", fontWeight = FontWeight.Bold) },
+            title = { Text("${sub.name} in pagella", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Imposta il voto ufficiale della pagella (oppure lascia Auto per usare la media arrotondata).",
+                        "Scegli il voto che hai ricevuto. Con Automatico uso la media arrotondata.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -659,7 +665,7 @@ fun CareerSubjectsScreen(
                                 vm.updateOfficialReportCardGrade(sub, activeTermIndex, null)
                                 pagellaTargetSubject = null
                             },
-                            label = { Text("Auto") }
+                            label = { Text("Automatico") }
                         )
                         (4..10).forEach { g ->
                             FilterChip(
@@ -681,41 +687,10 @@ fun CareerSubjectsScreen(
     }
 
     if (showAbsenceBudgetDialog) {
-        var hoursText by remember { mutableStateOf(career.annualSchoolHours.toInt().toString()) }
-        var pctText by remember { mutableStateOf(career.maxAbsencePercent.toInt().toString()) }
-        AlertDialog(
-            onDismissRequest = { showAbsenceBudgetDialog = false },
-            title = { Text("Monte Ore & Limite Assenze", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = hoursText,
-                        onValueChange = { hoursText = it.filter { c -> c.isDigit() } },
-                        label = { Text("Ore scolastiche annue (es. 1050)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = pctText,
-                        onValueChange = { pctText = it.filter { c -> c.isDigit() } },
-                        label = { Text("Limite massimo assenze % (es. 25)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val h = hoursText.toDoubleOrNull() ?: career.annualSchoolHours
-                    val p = pctText.toDoubleOrNull() ?: career.maxAbsencePercent
-                    vm.updateCareerAbsenceBudget(career, h, p)
-                    showAbsenceBudgetDialog = false
-                }) { Text("Salva") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAbsenceBudgetDialog = false }) { Text("Annulla") }
-            }
-        )
+        AbsenceLimitEditor(career, onDismiss = { showAbsenceBudgetDialog = false }) { hours, percent ->
+            vm.updateCareerAbsenceBudget(career, hours, percent)
+            showAbsenceBudgetDialog = false
+        }
     }
 }
 
@@ -1122,7 +1097,8 @@ private fun SubjectDetailView(
     }
 
     if (showEditSubject) {
-        AddSubjectDialog(
+        SubjectEditor(
+            suggestedColor = SubjectColors.next(uiState.subjects.map { it.colorHex }),
             careerId = career.id,
             isUniversity = career.type == CareerType.UNIVERSITA,
             periods = uiState.periods,
@@ -1185,183 +1161,4 @@ private fun SubjectDetailView(
             }
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun AddSubjectDialog(
-    careerId: String,
-    isUniversity: Boolean,
-    periods: List<com.valutami.app.data.local.entities.AcademicPeriodEntity>,
-    existing: SubjectEntity? = null,
-    onDismiss: () -> Unit,
-    onSave: (SubjectEntity) -> Unit
-) {
-    var name by remember { mutableStateOf(existing?.name.orEmpty()) }
-    var teacher by remember { mutableStateOf(existing?.teacherName.orEmpty()) }
-    var teacherEmail by remember { mutableStateOf(existing?.teacherEmail.orEmpty()) }
-    var room by remember { mutableStateOf(existing?.defaultRoom.orEmpty()) }
-    var building by remember { mutableStateOf(existing?.building.orEmpty()) }
-    var target by remember { mutableStateOf(existing?.targetGrade?.toString() ?: if (isUniversity) "27" else "7.5") }
-    var cfu by remember { mutableStateOf((existing?.cfu ?: 6).toString()) }
-    var countsInAvg by remember { mutableStateOf(existing?.countsInAverage ?: true) }
-    var maxAbsences by remember { mutableStateOf((existing?.maxAbsencesCount ?: 20).toString()) }
-    var minAttendance by remember { mutableStateOf((existing?.minAttendancePercent ?: 75).toString()) }
-    var selectedColor by remember { mutableStateOf(existing?.colorHex ?: SubjectColorPalette.first()) }
-    var selectedPeriodId by remember { mutableStateOf(existing?.periodId ?: periods.firstOrNull()?.id) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    existing != null -> if (isUniversity) "Modifica Corso" else "Modifica Materia"
-                    isUniversity -> "Nuovo Corso / Insegnamento"
-                    else -> "Nuova Materia"
-                },
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = teacher, onValueChange = { teacher = it }, label = { Text("Docente") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = teacherEmail, onValueChange = { teacherEmail = it }, label = { Text("Email docente (opzionale)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = room, onValueChange = { room = it }, label = { Text("Aula") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = building, onValueChange = { building = it }, label = { Text("Edificio / Ala") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text("Voto obiettivo") }, singleLine = true, modifier = Modifier.weight(1f))
-                    if (isUniversity) {
-                        OutlinedTextField(value = minAttendance, onValueChange = { minAttendance = it }, label = { Text("Freq. min %") }, singleLine = true, modifier = Modifier.weight(1f))
-                    } else {
-                        OutlinedTextField(value = maxAbsences, onValueChange = { maxAbsences = it }, label = { Text("Max ore assenza") }, singleLine = true, modifier = Modifier.weight(1f))
-                    }
-                }
-                if (isUniversity) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(value = cfu, onValueChange = { cfu = it }, label = { Text("CFU") }, singleLine = true, modifier = Modifier.weight(1f))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Fa media", style = MaterialTheme.typography.bodySmall)
-                            Switch(checked = countsInAvg, onCheckedChange = { countsInAvg = it })
-                        }
-                    }
-                    if (periods.isNotEmpty()) {
-                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            periods.forEach { p ->
-                                FilterChip(selected = selectedPeriodId == p.id, onClick = { selectedPeriodId = p.id }, label = { Text(p.name) })
-                            }
-                        }
-                    }
-                }
-                Text("Colore materia", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubjectColorPalette.take(8).forEach { hex ->
-                        Box(
-                            modifier = Modifier
-                                .size(if (selectedColor == hex) 30.dp else 24.dp)
-                                .clip(CircleShape)
-                                .background(parseHexColor(hex))
-                                .clickable { selectedColor = hex }
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(enabled = name.isNotBlank(), onClick = {
-                onSave(
-                    (existing ?: SubjectEntity(
-                        id = UUID.randomUUID().toString(),
-                        careerId = careerId,
-                        name = name.trim(),
-                        shortCode = name.trim().take(3).uppercase(),
-                        colorHex = selectedColor
-                    )).copy(
-                        periodId = selectedPeriodId.takeIf { isUniversity },
-                        name = name.trim(),
-                        shortCode = name.trim().take(3).uppercase(),
-                        colorHex = selectedColor,
-                        teacherName = teacher.trim(),
-                        teacherEmail = teacherEmail.trim(),
-                        defaultRoom = room.trim(),
-                        building = building.trim(),
-                        targetGrade = com.valutami.app.domain.calculator.parseFiniteDouble(target)
-                            ?.coerceIn(if (isUniversity) 18.0 else 1.0, if (isUniversity) 30.0 else 10.0)
-                            ?: if (isUniversity) 27.0 else 7.0,
-                        cfu = cfu.toIntOrNull()?.coerceIn(1, 60) ?: 6,
-                        countsInAverage = countsInAvg,
-                        maxAbsencesCount = maxAbsences.toIntOrNull()?.coerceIn(1, 200) ?: 20,
-                        minAttendancePercent = minAttendance.toIntOrNull()?.coerceIn(1, 100) ?: 75
-                    )
-                )
-            }) { Text("Salva") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
-}
-
-@Composable
-private fun AddAttendanceDialog(
-    careerId: String,
-    isUniversity: Boolean,
-    subjects: List<SubjectEntity>,
-    onDismiss: () -> Unit,
-    onSave: (AttendanceRecordEntity) -> Unit
-) {
-    var type by remember { mutableStateOf(if (isUniversity) AttendanceType.PRESENZA_LEZIONE else AttendanceType.ASSENZA) }
-    var subjectId by remember { mutableStateOf(subjects.firstOrNull()?.id) }
-    var hoursText by remember { mutableStateOf(if (isUniversity) "2" else "1") }
-    var justified by remember { mutableStateOf(false) }
-    var notes by remember { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Nuova Registrazione") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AttendanceType.entries.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
-                    }
-                }
-                if (subjects.isNotEmpty()) {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Generale") })
-                        subjects.forEach { s ->
-                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.name) })
-                        }
-                    }
-                }
-                OutlinedTextField(value = hoursText, onValueChange = { hoursText = it }, label = { Text("Ore / moduli") }, singleLine = true)
-                if (type != AttendanceType.PRESENZA_LEZIONE) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Giustificata")
-                        Switch(checked = justified, onCheckedChange = { justified = it })
-                    }
-                }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") })
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onSave(
-                    AttendanceRecordEntity(
-                        id = UUID.randomUUID().toString(),
-                        careerId = careerId,
-                        subjectId = subjectId,
-                        dateEpochDay = LocalDate.now().toEpochDay(),
-                        type = type,
-                        hoursOrSlots = com.valutami.app.domain.calculator.parsePositiveFiniteDouble(hoursText)
-                            ?.coerceIn(0.25, 24.0)
-                            ?: 1.0,
-                        isJustified = justified || type == AttendanceType.PRESENZA_LEZIONE,
-                        notes = notes.trim()
-                    )
-                )
-            }) { Text("Salva") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
 }

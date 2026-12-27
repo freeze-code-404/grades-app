@@ -1269,7 +1269,7 @@ fun SettingsScreen(
                                 Button(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
                                     showNewCareerDialog = true
-                                }) { Text("+ Nuova carriera") }
+                                }) { Text("Nuovo percorso") }
                                 OutlinedButton(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
                                     showEditCareerDialog = true
@@ -1281,7 +1281,7 @@ fun SettingsScreen(
                                 OutlinedButton(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
                                     showFormulasDialog = true
-                                }) { Text("Formule") }
+                                }) { Text("Come si calcola") }
                                 if (uiState.careers.size > 1) {
                                     OutlinedButton(
                                         onClick = {
@@ -1717,106 +1717,31 @@ fun SettingsScreen(
     }
 
     if (showNewCareerDialog) {
-        var name by remember { mutableStateOf("") }
-        var type by remember { mutableStateOf(CareerType.UNIVERSITA) }
-        var year by remember { mutableStateOf("${LocalDate.now().year}/${LocalDate.now().year + 1}") }
-        AlertDialog(
-            onDismissRequest = { showNewCareerDialog = false },
-            title = { Text("Nuova Carriera") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(CareerType.SCUOLA_MEDIA, CareerType.SCUOLA, CareerType.UNIVERSITA).forEach { t ->
-                            FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
-                        }
-                    }
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome percorso") }, singleLine = true)
-                    OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Anno scolastico/accademico") }, singleLine = true)
-                }
-            },
-            confirmButton = {
-                Button(enabled = name.isNotBlank(), onClick = {
-                    val defaultPeriods = when (type) {
-                        CareerType.SCUOLA_MEDIA -> listOf("1° Quadrimestre", "2° Quadrimestre")
-                        CareerType.SCUOLA -> listOf("Trimestre", "Pentamestre")
-                        CareerType.UNIVERSITA -> listOf("1° Semestre", "2° Semestre")
-                    }
-                    vm.createCareerFromOnboarding(name, type, year, defaultPeriods, emptyList())
-                    showNewCareerDialog = false
-                }) { Text("Crea") }
-            },
-            dismissButton = { TextButton(onClick = { showNewCareerDialog = false }) { Text("Annulla") } }
-        )
+        CareerEditor(existing = null, onDismiss = { showNewCareerDialog = false }) { draft ->
+            val periods = when (draft.type) {
+                CareerType.SCUOLA_MEDIA -> listOf("1° Quadrimestre", "2° Quadrimestre")
+                CareerType.SCUOLA -> listOf("Trimestre", "Pentamestre")
+                CareerType.UNIVERSITA -> listOf("1° Semestre", "2° Semestre")
+            }
+            vm.createCareerFromOnboarding(draft.name, draft.type, draft.year, periods, emptyList(), draft.tier, draft.target)
+            showNewCareerDialog = false
+        }
     }
 
     if (showEditCareerDialog && career != null) {
-        var name by remember(career.id) { mutableStateOf(career.name) }
-        var year by remember(career.id) { mutableStateOf(career.academicYearLabel) }
-        var targetAvg by remember(career.id) { mutableStateOf(String.format(Locale.US, "%.1f", career.targetAverage)) }
-        var targetAvgError by remember(career.id) { mutableStateOf<String?>(null) }
-        AlertDialog(
-            onDismissRequest = { showEditCareerDialog = false },
-            title = { Text("Modifica Carriera") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nome percorso") }, singleLine = true)
-                    OutlinedTextField(value = year, onValueChange = { year = it }, label = { Text("Anno scolastico/accademico") }, singleLine = true)
-                    OutlinedTextField(
-                        value = targetAvg,
-                        onValueChange = {
-                            targetAvg = it
-                            targetAvgError = null
-                        },
-                        label = { Text("Obiettivo media generale") },
-                        singleLine = true,
-                        isError = targetAvgError != null,
-                        supportingText = targetAvgError?.let { msg -> { Text(msg) } }
-                    )
-                }
-            },
-            confirmButton = {
-                Button(enabled = name.isNotBlank(), onClick = {
-                    val rawTarget = parseFiniteDouble(targetAvg)
-                    if (rawTarget == null) {
-                        targetAvgError = if (career.type.isSchool1To10) {
-                            "Inserisci un numero valido tra 1 e 10."
-                        } else {
-                            "Inserisci un numero valido tra 18 e 30."
-                        }
-                        return@Button
-                    }
-                    val parsedTarget = if (career.type.isSchool1To10) rawTarget.coerceIn(1.0, 10.0) else rawTarget.coerceIn(18.0, 30.0)
-                    val updatedCareer = career.copy(name = name.trim(), academicYearLabel = year.trim(), targetAverage = parsedTarget)
-                    showEditCareerDialog = false
-                    runProtectedAction(
-                        title = "Modifica carriera",
-                        subtitle = "Verifica di essere il proprietario per salvare le modifiche"
-                    ) {
-                        vm.saveCareer(updatedCareer)
-                    }
-                }) { Text("Salva") }
-            },
-            dismissButton = { TextButton(onClick = { showEditCareerDialog = false }) { Text("Annulla") } }
-        )
+        CareerEditor(existing = career, onDismiss = { showEditCareerDialog = false }) { draft ->
+            showEditCareerDialog = false
+            runProtectedAction(title = "Modifica percorso", subtitle = "Conferma che il telefono è tuo") {
+                vm.saveCareer(career.copy(name = draft.name, academicYearLabel = draft.year, schoolYearTier = draft.tier, targetAverage = draft.target))
+            }
+        }
     }
 
     if (showFormulasDialog && career != null) {
-        SettingsFormulasDialog(
-            career = career,
-            onDismiss = { showFormulasDialog = false },
-            onSave = { plus, minus, half, passing, catMode, tier, lode, cfu, mult, off, thesis, bonus ->
-                showFormulasDialog = false
-                runProtectedAction(
-                    title = "Modifica formule di calcolo",
-                    subtitle = "Verifica di essere il proprietario per aggiornare le formule"
-                ) {
-                    vm.updateCareerFormulas(career, plus, minus, half, passing, catMode, tier, lode, cfu, mult, off, thesis, bonus)
-                }
-            }
-        )
+        FormulasEditor(career, onDismiss = { showFormulasDialog = false }) { updated ->
+            showFormulasDialog = false
+            runProtectedAction(title = "Modifica i calcoli", subtitle = "Conferma che il telefono è tuo") { vm.saveCareer(updated) }
+        }
     }
 
     // Conferma eliminazione carriera (doppia conferma + verifica proprietario)
@@ -2167,114 +2092,6 @@ private fun SettingsSectionCard(
             content()
         }
     }
-}
-
-@Composable
-private fun SettingsFormulasDialog(
-    career: CareerEntity,
-    onDismiss: () -> Unit,
-    onSave: (Double, Double, Double, Double, CategoryAverageMode, SchoolYearTier, Double, Int, Double, Double, Double, Double) -> Unit
-) {
-    var plus by remember { mutableStateOf(career.plusModifier.toString()) }
-    var minus by remember { mutableStateOf(career.minusModifier.toString()) }
-    var half by remember { mutableStateOf(career.halfModifier.toString()) }
-    var passing by remember { mutableStateOf(career.passingGrade.toString()) }
-    var catMode by remember { mutableStateOf(career.categoryAverageMode) }
-    var tier by remember { mutableStateOf(career.schoolYearTier) }
-    var lode by remember { mutableStateOf(career.lodeValue.toString()) }
-    var cfu by remember { mutableStateOf(career.totalTargetCfu.toString()) }
-    var mult by remember { mutableStateOf(String.format(Locale.US, "%.4f", career.degreeBaseMultiplier)) }
-    var offset by remember { mutableStateOf(career.degreeBaseOffset.toString()) }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Formule Personalizzate") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (career.type.isSchool1To10) {
-                    OutlinedTextField(value = plus, onValueChange = { plus = it; validationError = null }, label = { Text("Valore simbolo + (default 0.25)") }, singleLine = true)
-                    OutlinedTextField(value = minus, onValueChange = { minus = it; validationError = null }, label = { Text("Valore simbolo - (default -0.25)") }, singleLine = true)
-                    OutlinedTextField(value = half, onValueChange = { half = it; validationError = null }, label = { Text("Valore ½ (default 0.5)") }, singleLine = true)
-                    OutlinedTextField(value = passing, onValueChange = { passing = it; validationError = null }, label = { Text("Soglia sufficienza (default 6.0)") }, singleLine = true)
-                    Text("Calcolo media materia", style = MaterialTheme.typography.labelMedium)
-                    CategoryAverageMode.entries.forEach { m ->
-                        FilterChip(selected = catMode == m, onClick = { catMode = m }, label = { Text(m.labelIt) })
-                    }
-                    if (career.type == CareerType.SCUOLA) {
-                        Text("Fascia crediti scolastici", style = MaterialTheme.typography.labelMedium)
-                        SchoolYearTier.entries.filter { it != SchoolYearTier.SCUOLA_MEDIA }.forEach { t ->
-                            FilterChip(selected = tier == t, onClick = { tier = t }, label = { Text(t.labelIt) })
-                        }
-                    }
-                } else {
-                    OutlinedTextField(value = lode, onValueChange = { lode = it; validationError = null }, label = { Text("Valore 30 e Lode (es. 30 o 31)") }, singleLine = true)
-                    OutlinedTextField(value = cfu, onValueChange = { cfu = it; validationError = null }, label = { Text("CFU totali obiettivo") }, singleLine = true)
-                    OutlinedTextField(value = mult, onValueChange = { mult = it; validationError = null }, label = { Text("Moltiplicatore base laurea (default 3.6667)") }, singleLine = true)
-                    OutlinedTextField(value = offset, onValueChange = { offset = it; validationError = null }, label = { Text("Offset base laurea (default 0)") }, singleLine = true)
-                }
-                validationError?.let { msg ->
-                    Text(
-                        text = msg,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                if (career.type.isSchool1To10) {
-                    val pPlus = parseFiniteDouble(plus)?.takeIf { it in 0.0..2.0 }
-                    val pMinus = parseFiniteDouble(minus)?.takeIf { it in -2.0..0.0 }
-                    val pHalf = parseFiniteDouble(half)?.takeIf { it in 0.0..2.0 }
-                    val pPassing = parseFiniteDouble(passing)?.takeIf { it in 1.0..10.0 }
-                    if (pPlus == null || pMinus == null || pHalf == null || pPassing == null) {
-                        validationError = "Inserisci valori numerici finiti validi (+/½ in 0..2, - in -2..0, sufficienza in 1..10)."
-                        return@Button
-                    }
-                    onSave(
-                        pPlus,
-                        pMinus,
-                        pHalf,
-                        pPassing,
-                        catMode,
-                        if (career.type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else tier,
-                        career.lodeValue,
-                        career.totalTargetCfu,
-                        career.degreeBaseMultiplier,
-                        career.degreeBaseOffset,
-                        career.estimatedThesisPoints,
-                        career.estimatedBonusPoints
-                    )
-                } else {
-                    val pLode = parseFiniteDouble(lode)?.takeIf { it in 18.0..33.0 }
-                    val pCfu = cfu.trim().toIntOrNull()?.takeIf { it in 1..600 }
-                    val pMult = parseFiniteDouble(mult)?.takeIf { it > 0.0 && it <= 10.0 }
-                    val pOffset = parseFiniteDouble(offset)
-                    if (pLode == null || pCfu == null || pMult == null || pOffset == null) {
-                        validationError = "Inserisci valori numerici finiti validi (Lode 18..33, CFU 1..600, moltiplicatore 0..10)."
-                        return@Button
-                    }
-                    onSave(
-                        career.plusModifier,
-                        career.minusModifier,
-                        career.halfModifier,
-                        career.passingGrade,
-                        catMode,
-                        tier,
-                        pLode,
-                        pCfu,
-                        pMult,
-                        pOffset,
-                        career.estimatedThesisPoints,
-                        career.estimatedBonusPoints
-                    )
-                }
-            }) { Text("Salva formule") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
 }
 
 enum class SettingsSection(val title: String, val icon: ImageVector) {

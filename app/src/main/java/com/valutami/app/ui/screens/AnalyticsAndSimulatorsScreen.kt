@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.SliderRow
+import com.valutami.app.ui.components.plainNumber
 import com.valutami.app.ui.components.SubjectPicker
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -488,7 +490,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GradeCategory.entries.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.labelIt) }) }
             }
-            SliderRow("Voglio arrivare a", formatGrade(target.toDouble()), target, 5f..10f, 9) { target = it }
+            SliderRow("Voglio arrivare a", plainNumber(target.toDouble()), target, 5f..10f, 9) { target = it }
             Surface(
                 color = if (needed.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(14.dp),
@@ -509,7 +511,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
 
             HorizontalDivider(color = visuals.cardBorderColor)
             Text("E se prendo…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            SliderRow("Il prossimo voto", formatGrade(guess.toDouble()), guess, 1f..10f, 17) { guess = it }
+            SliderRow("Il prossimo voto", plainNumber(guess.toDouble()), guess, 1f..10f, 17) { guess = it }
             val before = SchoolPerformanceCalculator.averageOf(career, grades)
             val after = SchoolPerformanceCalculator.simulateWhatIf(career, grades, guesses + (guess.toDouble() to category))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -523,7 +525,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
             }
             if (guesses.isNotEmpty()) {
                 Text(
-                    "Contando anche: " + guesses.joinToString { formatGrade(it.first) },
+                    "Contando anche: " + guesses.joinToString { plainNumber(it.first) },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -534,26 +536,6 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
             }
             Text("È solo una prova: i tuoi voti non cambiano.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-private fun formatGrade(value: Double): String = String.format(Locale.ITALY, "%.2f", value).trimEnd('0').trimEnd(',')
-
-@Composable
-private fun SliderRow(label: String, valueLabel: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, onChange: (Float) -> Unit) {
-    Column {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(valueLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = range,
-            steps = steps,
-            colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
-            modifier = Modifier.semantics { contentDescription = label; stateDescription = valueLabel }
-        )
     }
 }
 
@@ -623,7 +605,7 @@ private fun UniversityDegreeSimulatorCard(
                 }
             }
 
-            SliderRow("Media che voglio", formatGrade(targetGpa), targetGpa.toFloat(), 18f..30f, 23) { targetGpa = Math.round(it * 2) / 2.0 }
+            SliderRow("Media che voglio", plainNumber(targetGpa), targetGpa.toFloat(), 18f..30f, 23) { targetGpa = Math.round(it * 2) / 2.0 }
             Surface(
                 color = if (gpaEval.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(12.dp),
@@ -636,8 +618,8 @@ private fun UniversityDegreeSimulatorCard(
                 }
             }
 
-            SliderRow("Punti della tesi", "+" + formatGrade(thesisPts), thesisPts.toFloat(), 0f..12f, 23) { thesisPts = Math.round(it * 2) / 2.0 }
-            SliderRow("Punti extra (in corso, Erasmus…)", "+" + formatGrade(bonusPts), bonusPts.toFloat(), 0f..5f, 9) { bonusPts = Math.round(it * 2) / 2.0 }
+            SliderRow("Punti della tesi", "+" + plainNumber(thesisPts), thesisPts.toFloat(), 0f..12f, 23) { thesisPts = Math.round(it * 2) / 2.0 }
+            SliderRow("Punti extra (in corso, Erasmus…)", "+" + plainNumber(bonusPts), bonusPts.toFloat(), 0f..5f, 9) { bonusPts = Math.round(it * 2) / 2.0 }
             OutlinedButton(onClick = {
                 val safeThesis = thesisPts.takeIf { it.isFinite() }?.coerceIn(0.0, 12.0) ?: 0.0
                 val safeBonus = bonusPts.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0
