@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
 import com.valutami.app.data.local.entities.ActivityHistoryEntity
 import com.valutami.app.data.local.entities.AgendaBoardEntity
@@ -297,16 +298,16 @@ interface ValutaMiDao {
     suspend fun softDeleteStudySessionsByCareer(careerId: String, ts: Long)
 
     // --- Mark synced ---
-    @Query("UPDATE careers SET needsSync = 0 WHERE id = :id") suspend fun markCareerSynced(id: String)
-    @Query("UPDATE academic_periods SET needsSync = 0 WHERE id = :id") suspend fun markPeriodSynced(id: String)
-    @Query("UPDATE subjects SET needsSync = 0 WHERE id = :id") suspend fun markSubjectSynced(id: String)
-    @Query("UPDATE school_grades SET needsSync = 0 WHERE id = :id") suspend fun markSchoolGradeSynced(id: String)
-    @Query("UPDATE university_exams SET needsSync = 0 WHERE id = :id") suspend fun markUniversityExamSynced(id: String)
-    @Query("UPDATE partial_exams SET needsSync = 0 WHERE id = :id") suspend fun markPartialExamSynced(id: String)
-    @Query("UPDATE timetable_slots SET needsSync = 0 WHERE id = :id") suspend fun markTimetableSlotSynced(id: String)
-    @Query("UPDATE agenda_events SET needsSync = 0 WHERE id = :id") suspend fun markAgendaEventSynced(id: String)
-    @Query("UPDATE attendance_records SET needsSync = 0 WHERE id = :id") suspend fun markAttendanceSynced(id: String)
-    @Query("UPDATE study_sessions SET needsSync = 0 WHERE id = :id") suspend fun markStudySessionSynced(id: String)
+    @Query("UPDATE careers SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markCareerSynced(id: String, updatedAt: Long)
+    @Query("UPDATE academic_periods SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markPeriodSynced(id: String, updatedAt: Long)
+    @Query("UPDATE subjects SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markSubjectSynced(id: String, updatedAt: Long)
+    @Query("UPDATE school_grades SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markSchoolGradeSynced(id: String, updatedAt: Long)
+    @Query("UPDATE university_exams SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markUniversityExamSynced(id: String, updatedAt: Long)
+    @Query("UPDATE partial_exams SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markPartialExamSynced(id: String, updatedAt: Long)
+    @Query("UPDATE timetable_slots SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markTimetableSlotSynced(id: String, updatedAt: Long)
+    @Query("UPDATE agenda_events SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markAgendaEventSynced(id: String, updatedAt: Long)
+    @Query("UPDATE attendance_records SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markAttendanceSynced(id: String, updatedAt: Long)
+    @Query("UPDATE study_sessions SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt") suspend fun markStudySessionSynced(id: String, updatedAt: Long)
 
     // --- Agenda Boards CRUD & sync ---
     @Query("SELECT * FROM agendas WHERE isDeleted = 0")
@@ -330,8 +331,8 @@ interface ValutaMiDao {
     @Query("UPDATE agendas SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
     suspend fun softDeleteAgendasByCareer(careerId: String, ts: Long)
 
-    @Query("UPDATE agendas SET needsSync = 0 WHERE id = :id")
-    suspend fun markAgendaSynced(id: String)
+    @Query("UPDATE agendas SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt")
+    suspend fun markAgendaSynced(id: String, updatedAt: Long)
 
     // --- Student Todos & Quick Notes CRUD & sync ---
     @Query("SELECT * FROM student_todos WHERE careerId = :careerId AND isDeleted = 0 ORDER BY isCompleted ASC, isPinned DESC, priority DESC, updatedAt DESC")
@@ -358,8 +359,8 @@ interface ValutaMiDao {
     @Query("UPDATE student_todos SET isDeleted = 1, needsSync = 1, updatedAt = :ts WHERE careerId = :careerId")
     suspend fun softDeleteTodosByCareer(careerId: String, ts: Long)
 
-    @Query("UPDATE student_todos SET needsSync = 0 WHERE id = :id")
-    suspend fun markTodoSynced(id: String)
+    @Query("UPDATE student_todos SET needsSync = 0 WHERE id = :id AND updatedAt = :updatedAt")
+    suspend fun markTodoSynced(id: String, updatedAt: Long)
 
     // --- Activity History (Cronologia) ---
     @Query("SELECT * FROM activity_history WHERE careerId = :careerId ORDER BY timestampMillis DESC LIMIT 500")
@@ -397,4 +398,34 @@ interface ValutaMiDao {
     @Query("DELETE FROM attendance_records") suspend fun wipeAttendanceRecords()
     @Query("DELETE FROM study_sessions") suspend fun wipeStudySessions()
     @Query("DELETE FROM student_todos") suspend fun wipeTodos()
+
+    // --- New cloud account: everything has to be sent again ---
+    @Query("UPDATE careers SET needsSync = 1") suspend fun requeueCareers()
+    @Query("UPDATE agendas SET needsSync = 1") suspend fun requeueAgendas()
+    @Query("UPDATE academic_periods SET needsSync = 1") suspend fun requeueAcademicPeriods()
+    @Query("UPDATE subjects SET needsSync = 1") suspend fun requeueSubjects()
+    @Query("UPDATE school_grades SET needsSync = 1") suspend fun requeueSchoolGrades()
+    @Query("UPDATE university_exams SET needsSync = 1") suspend fun requeueUniversityExams()
+    @Query("UPDATE partial_exams SET needsSync = 1") suspend fun requeuePartialExams()
+    @Query("UPDATE timetable_slots SET needsSync = 1") suspend fun requeueTimetableSlots()
+    @Query("UPDATE agenda_events SET needsSync = 1") suspend fun requeueAgendaEvents()
+    @Query("UPDATE attendance_records SET needsSync = 1") suspend fun requeueAttendanceRecords()
+    @Query("UPDATE study_sessions SET needsSync = 1") suspend fun requeueStudySessions()
+    @Query("UPDATE student_todos SET needsSync = 1") suspend fun requeueStudentTodos()
+
+    @Transaction
+    suspend fun requeueEverything() {
+        requeueCareers()
+        requeueAgendas()
+        requeueAcademicPeriods()
+        requeueSubjects()
+        requeueSchoolGrades()
+        requeueUniversityExams()
+        requeuePartialExams()
+        requeueTimetableSlots()
+        requeueAgendaEvents()
+        requeueAttendanceRecords()
+        requeueStudySessions()
+        requeueStudentTodos()
+    }
 }

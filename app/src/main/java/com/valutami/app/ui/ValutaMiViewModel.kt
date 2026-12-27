@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.valutami.app.ui.components.StudyPlanChoice
 import com.valutami.app.data.ValutaMiRepository
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.local.UserPreferences
@@ -33,6 +34,9 @@ import com.valutami.app.data.local.entities.ThemeMode
 import com.valutami.app.data.local.entities.TimerRingtonePreset
 import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
+import com.valutami.app.data.backup.AutoBackup
+import com.valutami.app.data.local.AutoBackupState
+import com.valutami.app.data.local.entities.ValutaMiBackupPayload
 import com.valutami.app.data.sync.CloudSyncState
 import com.valutami.app.data.sync.FirebaseSyncManager
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
@@ -40,6 +44,10 @@ import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.geofence.DndFilterValues
 import com.valutami.app.domain.geofence.GeofenceStatusKind
 import com.valutami.app.domain.geofence.SchoolGeofencePolicy
+import com.valutami.app.domain.planner.SpreadItem
+import com.valutami.app.domain.planner.StudyCalendar
+import com.valutami.app.domain.planner.StudyPlanGenerator
+import com.valutami.app.domain.planner.StudyPlanIds
 import com.valutami.app.domain.planner.StudyPlanStep
 import com.valutami.app.system.AppIconSwitcher
 import com.valutami.app.system.ExactAlarmScheduler
@@ -54,6 +62,7 @@ import com.valutami.app.ui.components.CelebrationEvent
 import com.valutami.app.ui.components.CelebrationKind
 import com.valutami.app.ui.theme.SubjectColorPalette
 import android.content.Intent
+import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,10 +78,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Locale
 import java.util.UUID
 
-enum class ReplanMode { MOVE_TO_TODAY, MOVE_TO_BRAIN_DUMP, MARK_DONE }
+enum class ReplanMode { SPREAD, NO_DATE, MARK_DONE }
 
 data class LiveFocusState(
     val isActive: Boolean = false,
@@ -590,6 +600,15 @@ class ValutaMiViewModel(
 
     fun deleteAgendaEvent(eventId: String) = viewModelScope.launch {
         val removed = uiState.value.agendaEvents.firstOrNull { it.id == eventId }
+        // Without the test, the study sessions still to do have no purpose.
+        val plan = uiState.value.agendaEvents.filter { StudyPlanIds.keyOf(it.id) == eventId && !it.isCompleted }
+        if (removed != null && plan.isNotEmpty()) {
+            repository.replaceAgendaEvents(removed.careerId, plan + removed, emptyList(), "Evento eliminato: ${removed.title}", "Con il suo piano di studio")
+            showMessage("Eliminato con il suo piano di studio.") {
+                viewModelScope.launch { repository.replaceAgendaEvents(removed.careerId, emptyList(), plan + removed, "Eliminazione annullata: ${removed.title}") }
+            }
+            return@launch
+        }
         repository.deleteAgendaEvent(eventId)
         showMessage("Evento eliminato.", removed?.let { ev -> { viewModelScope.launch { repository.saveAgendaEvent(ev) } } })
     }
@@ -748,6 +767,8 @@ class ValutaMiViewModel(
             runCatching { SchoolGeofenceScheduler.sync(appContext, false, false) }
             FocusTimerService.cancelAndResetAwait(appContext)
         }
+        // Signed out first: otherwise the next sync would bring everything back.
+        syncManager.signOut()
         repository.resetAllLocalData()
         _lastGeofenceStatus.value = null
         showMessage("Tutti i dati locali sono stati azzerati.")
@@ -900,51 +921,67 @@ class ValutaMiViewModel(
         showMessage("Monte ore annuo (${annualHours.toInt()}h • max ${maxPercent.toInt()}%) aggiornato.")
     }
 
-    fun applyGeneratedStudyPlan(
-        careerId: String,
-        subjectId: String?,
-        examTitle: String,
-        steps: List<StudyPlanStep>
-    ) = viewModelScope.launch {
-        val now = System.currentTimeMillis()
-        steps.forEachIndexed { idx, step ->
-            repository.saveAgendaEvent(
-                AgendaEventEntity(
-                    id = UUID.randomUUID().toString(),
-                    careerId = careerId,
-                    subjectId = subjectId,
-                    type = AgendaEventType.STUDIO,
-                    priority = if (step.energyLevel == 2) 2 else 1,
-                    title = step.title,
-                    description = "Piano automatico per $examTitle • Fase: ${step.phaseLabel}",
-                    dateEpochDay = step.dateEpochDay,
-                    startMinuteOfDay = 15 * 60 + (idx % 2) * 30,
-                    endMinuteOfDay = 15 * 60 + (idx % 2) * 30 + step.durationMinutes,
-                    energyLevel = step.energyLevel,
-                    estimatedMinutes = step.durationMinutes,
-                    reminderOffsetsCsv = "15",
-                    updatedAt = now
-                )
-            )
-            repository.saveTodo(
-                StudentTodoEntity(
-                    id = UUID.randomUUID().toString(),
-                    careerId = careerId,
-                    subjectId = subjectId,
-                    title = step.title,
-                    notes = "Tappa ${idx + 1}/${steps.size} • $examTitle",
-                    dueDateEpochDay = step.dateEpochDay,
-                    priority = if (step.energyLevel == 2) 2 else 1,
-                    isBrainDump = false,
-                    estimatedMinutes = step.durationMinutes,
-                    scheduledStartMinute = 15 * 60 + (idx % 2) * 30,
-                    energyLevel = step.energyLevel,
-                    updatedAt = now
-                )
-            )
-        }
-        showMessage("Piano di studio pronto: ${steps.size} tappe aggiunte ad Agenda e Oggi!")
+    /** Free time as the planner sees it; the sessions of [replacingPlanKey] do not count, they will be replaced. */
+    fun studyCalendar(replacingPlanKey: String? = null, ignoring: Set<String> = emptySet()): StudyCalendar = uiState.value.let { s ->
+        StudyCalendar(
+            now = LocalDateTime.now(),
+            lessons = s.timetableSlots,
+            weekAReferenceMondayEpochDay = s.preferences.weekAReferenceMondayEpochDay,
+            events = s.agendaEvents.filter {
+                it.id !in ignoring && (replacingPlanKey == null || StudyPlanIds.keyOf(it.id) != replacingPlanKey)
+            },
+            todos = s.todos.filter { it.id !in ignoring }
+        )
     }
+
+    /** Saves the plan as study sessions in the agenda. A new plan for the same test replaces the old one. */
+    fun applyStudyPlan(career: CareerEntity, choice: StudyPlanChoice) =
+        viewModelScope.launch {
+            val careerId = career.id
+            val examTitle = choice.testTitle
+            val state = uiState.value
+            val key = choice.testId ?: UUID.randomUUID().toString()
+            val old = state.agendaEvents.filter { StudyPlanIds.keyOf(it.id) == key && !it.isCompleted }
+            val agendaId = choice.testId?.let { id -> state.agendaEvents.firstOrNull { it.id == id }?.agendaId }
+            // A test met here for the first time goes in the agenda too, with its usual reminders.
+            val testType = when {
+                choice.isOral && career.type.isSchool1To10 -> AgendaEventType.INTERROGAZIONE
+                career.type.isSchool1To10 -> AgendaEventType.VERIFICA
+                else -> AgendaEventType.ESAME
+            }
+            val isSubjectName = state.subjects.any { it.id == choice.subjectId && it.name == examTitle }
+            val newTest = if (choice.testId != null) null else AgendaEventEntity(
+                id = key,
+                careerId = careerId,
+                subjectId = choice.subjectId,
+                type = testType,
+                title = if (isSubjectName) "${testType.labelIt} di $examTitle" else examTitle,
+                dateEpochDay = choice.testEpochDay,
+                reminderOffsetsCsv = state.preferences.defaultEventRemindersCsv
+            )
+            val sessions = choice.steps.map { step ->
+                AgendaEventEntity(
+                    id = StudyPlanIds.newId(key, UUID.randomUUID().toString().take(8)),
+                    careerId = careerId,
+                    agendaId = agendaId,
+                    subjectId = choice.subjectId,
+                    type = AgendaEventType.STUDIO,
+                    title = step.title,
+                    description = "${step.phase.labelIt} per $examTitle. ${step.phase.reasonIt}.",
+                    dateEpochDay = step.dateEpochDay,
+                    startMinuteOfDay = step.startMinuteOfDay,
+                    endMinuteOfDay = step.startMinuteOfDay?.let { it + step.durationMinutes },
+                    energyLevel = step.phase.energyLevel,
+                    estimatedMinutes = step.durationMinutes,
+                    reminderOffsetsCsv = "15"
+                )
+            }
+            val count = if (sessions.size == 1) "1 sessione" else "${sessions.size} sessioni"
+            repository.replaceAgendaEvents(careerId, old, sessions + listOfNotNull(newTest), "Piano di studio: $examTitle", count)
+            showMessage(if (old.isEmpty()) "Piano pronto: $count in agenda." else "Piano aggiornato: $count in agenda.") {
+                viewModelScope.launch { repository.replaceAgendaEvents(careerId, sessions + listOfNotNull(newTest), old, "Piano annullato: $examTitle") }
+            }
+        }
 
     fun moveTodoToToday(todo: StudentTodoEntity, startMinute: Int? = null) = viewModelScope.launch {
         repository.saveTodo(
@@ -971,37 +1008,89 @@ class ValutaMiViewModel(
     }
 
     fun replanOverdueItems(mode: ReplanMode) = viewModelScope.launch {
-        val todayEpoch = LocalDate.now().toEpochDay()
-        val now = System.currentTimeMillis()
-        val overdueTodos = uiState.value.todos.filter {
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay()
+        val state = uiState.value
+        val careerId = state.activeCareer?.id ?: return@launch
+        val overdueTodos = state.todos.filter {
             !it.isCompleted && !it.isBrainDump && it.dueDateEpochDay != null && it.dueDateEpochDay < todayEpoch
         }
-        val overdueEvents = uiState.value.agendaEvents.filter {
+        val overdueEvents = state.agendaEvents.filter {
             !it.isCompleted && !it.type.isGradable && it.dateEpochDay < todayEpoch
         }
-        overdueTodos.forEach { td ->
-            val updated = when (mode) {
-                ReplanMode.MOVE_TO_TODAY -> td.copy(dueDateEpochDay = todayEpoch, updatedAt = now)
-                ReplanMode.MOVE_TO_BRAIN_DUMP -> td.copy(isBrainDump = true, dueDateEpochDay = null, scheduledStartMinute = null, updatedAt = now)
-                ReplanMode.MARK_DONE -> td.copy(isCompleted = true, updatedAt = now)
-            }
-            repository.saveTodo(updated)
-        }
-        overdueEvents.forEach { ev ->
-            val updated = when (mode) {
-                ReplanMode.MOVE_TO_TODAY -> ev.copy(dateEpochDay = todayEpoch, updatedAt = now)
-                ReplanMode.MOVE_TO_BRAIN_DUMP -> ev.copy(isCompleted = true, updatedAt = now)
-                ReplanMode.MARK_DONE -> ev.copy(isCompleted = true, updatedAt = now)
-            }
-            repository.saveAgendaEvent(updated)
-        }
         val total = overdueTodos.size + overdueEvents.size
-        val verb = when (mode) {
-            ReplanMode.MOVE_TO_TODAY -> "spostati a Oggi"
-            ReplanMode.MOVE_TO_BRAIN_DUMP -> "messi tra le idee senza data"
-            ReplanMode.MARK_DONE -> "segnati completati"
+        if (total == 0) return@launch
+
+        // A delay moves the rest of the same plan too, so that its steps stay in order.
+        val delayedPlans = overdueEvents.mapNotNull { StudyPlanIds.keyOf(it.id) }.toSet()
+        val movedEvents = if (mode != ReplanMode.SPREAD) overdueEvents else {
+            overdueEvents + state.agendaEvents.filter { !it.isCompleted && it.dateEpochDay >= todayEpoch && StudyPlanIds.keyOf(it.id) in delayedPlans }
+        }.sortedWith(compareBy({ it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
+        val newTodos: List<StudentTodoEntity>
+        val newEvents: List<AgendaEventEntity>
+        var ideas = emptyList<StudentTodoEntity>()
+        when (mode) {
+            ReplanMode.SPREAD -> {
+                val examDays = state.agendaEvents.filter { it.type.isGradable }.associate { it.id to LocalDate.ofEpochDay(it.dateEpochDay) }
+                val calendar = studyCalendar(ignoring = (overdueTodos.map { it.id } + movedEvents.map { it.id }).toSet())
+                val items = movedEvents.map { ev ->
+                    // A plan session is useful only before its own test.
+                    val plan = StudyPlanIds.keyOf(ev.id)
+                    SpreadItem(
+                        id = ev.id,
+                        minutes = ev.estimatedMinutes,
+                        lastDay = plan?.let { examDays[it] }?.minusDays(1),
+                        firstDay = LocalDate.ofEpochDay(ev.dateEpochDay),
+                        sequence = plan
+                    )
+                } + overdueTodos.map { SpreadItem(it.id, it.estimatedMinutes) }
+                val placements = StudyPlanGenerator.spread(items, calendar).associateBy { it.id }
+                newTodos = overdueTodos.map { td ->
+                    val p = placements.getValue(td.id)
+                    td.copy(dueDateEpochDay = p.day.toEpochDay(), scheduledStartMinute = p.startMinuteOfDay)
+                }
+                newEvents = movedEvents.map { ev ->
+                    val p = placements.getValue(ev.id)
+                    ev.copy(
+                        dateEpochDay = p.day.toEpochDay(),
+                        startMinuteOfDay = p.startMinuteOfDay,
+                        endMinuteOfDay = p.startMinuteOfDay?.let { it + ev.estimatedMinutes.coerceIn(5, 180) }
+                    )
+                }
+            }
+            ReplanMode.NO_DATE -> {
+                newTodos = overdueTodos.map { it.copy(isBrainDump = true, dueDateEpochDay = null, scheduledStartMinute = null) }
+                newEvents = emptyList()
+                // An event always has a day: without one it becomes an idea, not a finished task.
+                ideas = overdueEvents.map { ev ->
+                    StudentTodoEntity(
+                        id = UUID.randomUUID().toString(), careerId = careerId, subjectId = ev.subjectId, title = ev.title,
+                        notes = ev.description, isBrainDump = true, estimatedMinutes = ev.estimatedMinutes, energyLevel = ev.energyLevel
+                    )
+                }
+            }
+            ReplanMode.MARK_DONE -> {
+                newTodos = overdueTodos.map { it.copy(isCompleted = true) }
+                newEvents = overdueEvents.map { it.copy(isCompleted = true) }
+            }
         }
-        showMessage(if (total == 1) "1 attività riorganizzata." else "$total attività: $verb.")
+        (newTodos + ideas).forEach { repository.saveTodo(it) }
+        if (overdueEvents.isNotEmpty()) {
+            repository.replaceAgendaEvents(careerId, if (newEvents.isEmpty()) overdueEvents else emptyList(), newEvents, "Impegni arretrati riorganizzati")
+        }
+        val what = if (total == 1) "1 attività" else "$total attività"
+        val result = when (mode) {
+            ReplanMode.SPREAD -> "$what nei prossimi momenti liberi."
+            ReplanMode.NO_DATE -> "$what tra le idee senza data."
+            ReplanMode.MARK_DONE -> if (total == 1) "1 attività segnata come fatta." else "$total attività segnate come fatte."
+        }
+        showMessage(result) {
+            viewModelScope.launch {
+                ideas.forEach { repository.deleteTodo(it.id) }
+                overdueTodos.forEach { repository.saveTodo(it) }
+                if (overdueEvents.isNotEmpty()) repository.replaceAgendaEvents(careerId, emptyList(), movedEvents, "Riorganizzazione annullata")
+            }
+        }
     }
 
     fun toggleTodoSubtask(todo: StudentTodoEntity, lineIndex: Int) = viewModelScope.launch {
@@ -1277,29 +1366,66 @@ class ValutaMiViewModel(
 
     suspend fun buildBackupJson(): String = repository.buildBackupJson()
 
-    fun restoreBackupJson(rawJson: String) = viewModelScope.launch {
-        repository.restoreBackupJson(rawJson)
-            .onSuccess { n -> showMessage("Backup ripristinato ($n carriere).") }
-            .onFailure { err -> showMessage("Errore ripristino JSON: ${err.localizedMessage}") }
+    val autoBackup: StateFlow<AutoBackupState> = repository.prefs.autoBackupState()
+
+    private val _backupBusy = MutableStateFlow(false)
+    val backupBusy: StateFlow<Boolean> = _backupBusy.asStateFlow()
+
+    fun enableAutoBackup(context: Context, uri: Uri) = backupJob { AutoBackup.enable(context.applicationContext, repository, uri) }
+
+    fun runAutoBackupNow(context: Context) = backupJob { AutoBackup.run(context.applicationContext, repository) }
+
+    private fun backupJob(block: suspend () -> Result<Unit>) = viewModelScope.launch {
+        if (_backupBusy.value) return@launch
+        _backupBusy.value = true
+        try {
+            block()
+                .onSuccess { showMessage("Copia salvata.") }
+                .onFailure { showMessage(it.message ?: "Copia non riuscita.") }
+        } finally {
+            _backupBusy.value = false
+        }
+    }
+
+    fun disableAutoBackup(context: Context) {
+        AutoBackup.disable(context.applicationContext, repository)
+        showMessage("Copia automatica spenta. Il file già salvato resta dov'è.")
+    }
+
+    fun restoreBackup(payload: ValutaMiBackupPayload) = viewModelScope.launch {
+        runCatching { repository.restoreBackup(payload) }
+            .onSuccess { previous ->
+                showMessage(
+                    "Copia ripristinata.",
+                    previous?.let { json ->
+                        {
+                            viewModelScope.launch {
+                                runCatching { repository.undoRestore(json) }.onFailure { showMessage("Non sono riuscito ad annullare.") }
+                            }
+                        }
+                    }
+                )
+            }
+            .onFailure { showMessage("Ripristino non riuscito: non ho cambiato nulla.") }
     }
 
     fun signInGoogle(activity: Activity) = viewModelScope.launch {
         syncManager.signInWithGoogle(activity)
-            .onSuccess {
-                showMessage("Accesso eseguito! Avvio sincronizzazione…")
-                syncManager.syncNow()
-            }
-            .onFailure { err -> showMessage(err.localizedMessage ?: "Accesso non riuscito") }
+            .onSuccess { showMessage(syncManager.syncNow().message) }
+            .onFailure { err -> showMessage(err.message ?: "Accesso non riuscito.") }
     }
 
     fun signOutGoogle() {
         syncManager.signOut()
-        showMessage("Disconnesso dall'account Cloud.")
+        showMessage("Account scollegato. I dati restano sul telefono.")
     }
 
-    fun triggerSyncNow() = viewModelScope.launch {
-        val res = syncManager.syncNow()
-        showMessage(res.message)
+    fun triggerSyncNow(mergeAccounts: Boolean = false) = viewModelScope.launch {
+        showMessage(syncManager.syncNow(mergeAccounts).message)
+    }
+
+    fun deleteCloudAccount() = viewModelScope.launch {
+        showMessage(syncManager.deleteCloudAccount().message)
     }
 
     class Factory(

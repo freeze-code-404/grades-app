@@ -104,7 +104,8 @@ import com.valutami.app.ui.components.EmptyStateCard
 import com.valutami.app.ui.components.EnergyBadge
 import com.valutami.app.ui.components.MonoDurationPill
 import com.valutami.app.ui.components.SectionHeader
-import com.valutami.app.ui.components.StudyPlanGeneratorDialog
+import com.valutami.app.ui.components.StudyPlanSheet
+import com.valutami.app.ui.components.StudySessionRow
 import com.valutami.app.ui.components.SubjectDot
 import com.valutami.app.ui.components.formatAvg
 import com.valutami.app.ui.components.formatDayMonth
@@ -175,8 +176,13 @@ fun HomeDashboardScreen(
 
     val upcomingEvents = remember(uiState.agendaEvents, today) {
         uiState.agendaEvents.filter {
-            !it.isCompleted && it.dateEpochDay in today.toEpochDay()..today.plusDays(14).toEpochDay()
+            !it.isCompleted && it.type != AgendaEventType.STUDIO && it.dateEpochDay in today.toEpochDay()..today.plusDays(14).toEpochDay()
         }.sortedWith(compareBy({ it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
+    }
+
+    val studySessionsToday = remember(uiState.agendaEvents, today) {
+        uiState.agendaEvents.filter { it.type == AgendaEventType.STUDIO && it.dateEpochDay == today.toEpochDay() && !it.isCompleted }
+            .sortedBy { it.startMinuteOfDay ?: Int.MAX_VALUE }
     }
 
     val pendingConversions = remember(uiState.agendaEvents, today) {
@@ -205,8 +211,9 @@ fun HomeDashboardScreen(
         else -> timeboxTodos
     }
     val openTodoCount = brainDumpTodos.size + timeboxTodos.size
-    val plannedMinutesToday = remember(timeboxTodos, today) {
-        timeboxTodos.filter { it.dueDateEpochDay == today.toEpochDay() }.sumOf { it.estimatedMinutes }
+    val plannedMinutesToday = remember(timeboxTodos, studySessionsToday, today) {
+        timeboxTodos.filter { it.dueDateEpochDay == today.toEpochDay() }.sumOf { it.estimatedMinutes } +
+            studySessionsToday.sumOf { it.estimatedMinutes }
     }
     val dailyEnergy = remember(uiState.todos, uiState.agendaEvents, today) {
         StudyAnalyticsCalculator.computeDailyEnergy(uiState.todos, uiState.agendaEvents, today.toEpochDay())
@@ -219,8 +226,8 @@ fun HomeDashboardScreen(
     val studentTip = remember(schoolSummary, upcomingEvents, today) {
         when {
             schoolSummary?.closestUpgradeHint != null -> schoolSummary.closestUpgradeHint
-            upcomingEvents.isNotEmpty() -> {
-                val next = upcomingEvents.first()
+            upcomingEvents.any { it.type.isGradable } -> {
+                val next = upcomingEvents.first { it.type.isGradable }
                 val days = ChronoUnit.DAYS.between(today, LocalDate.ofEpochDay(next.dateEpochDay))
                 val whenStr = when (days) {
                     0L -> "oggi"
@@ -391,14 +398,14 @@ fun HomeDashboardScreen(
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Button(
-                                    onClick = { vm.replanOverdueItems(ReplanMode.MOVE_TO_TODAY) },
+                                    onClick = { vm.replanOverdueItems(ReplanMode.SPREAD) },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = if (isEditorial) visuals.inkPillColor else visuals.bentoBlueColor)
                                 ) {
-                                    Text("Sposta a Oggi", style = MaterialTheme.typography.labelMedium)
+                                    Text("Riorganizza", style = MaterialTheme.typography.labelMedium)
                                 }
                                 OutlinedButton(
-                                    onClick = { vm.replanOverdueItems(ReplanMode.MOVE_TO_BRAIN_DUMP) },
+                                    onClick = { vm.replanOverdueItems(ReplanMode.NO_DATE) },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
                                     Text("Senza data", style = MaterialTheme.typography.labelMedium)
@@ -473,7 +480,7 @@ fun HomeDashboardScreen(
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = if (schoolSummary.insufficientSubjectsCount == 0) "Tutte sufficienti" else "${schoolSummary.insufficientSubjectsCount} da recuperare",
+                                        text = if (schoolSummary.overallAverage == null) "Nessun voto ancora" else if (schoolSummary.insufficientSubjectsCount == 0) "Tutte sufficienti" else "${schoolSummary.insufficientSubjectsCount} da recuperare",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = heroPrimaryText
@@ -689,6 +696,36 @@ fun HomeDashboardScreen(
                         ) {
                             Icon(Icons.Default.Lightbulb, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Text(studentTip, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
+
+            if (studySessionsToday.isNotEmpty()) {
+                item(key = "study-today") {
+                    Card(
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+                    ) {
+                        Column(Modifier.padding(start = 6.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Da studiare oggi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+                            studySessionsToday.forEach { ev ->
+                                StudySessionRow(
+                                    event = ev,
+                                    subject = subjectMap[ev.subjectId],
+                                    onDone = { vm.toggleEventCompleted(ev) },
+                                    onStart = { vm.startFocusSession(
+                                        context = context,
+                                        title = ev.title,
+                                        subjectId = ev.subjectId,
+                                        minutes = ev.estimatedMinutes.coerceIn(5, 120),
+                                        linkedEventId = ev.id,
+                                        openFullScreen = true
+                                    ) },
+                                    onOpen = { editingEvent = ev }
+                                )
+                            }
                         }
                     }
                 }
@@ -1253,14 +1290,14 @@ fun HomeDashboardScreen(
     }
 
     if (showStudyPlanDialog) {
-        StudyPlanGeneratorDialog(
-            careerId = career.id,
+        StudyPlanSheet(
             subjects = uiState.subjects,
-            upcomingEvents = upcomingEvents,
+            events = uiState.agendaEvents,
+            calendarFor = { vm.studyCalendar(it) },
             onDismiss = { showStudyPlanDialog = false },
-            onApplyPlan = { subId, examTitle, steps ->
-                vm.applyGeneratedStudyPlan(career.id, subId, examTitle, steps)
+            onApply = { choice ->
                 showStudyPlanDialog = false
+                vm.applyStudyPlan(career, choice)
             }
         )
     }

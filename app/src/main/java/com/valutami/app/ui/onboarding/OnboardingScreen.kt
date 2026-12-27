@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -41,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.valutami.app.data.local.entities.CareerType
+import com.valutami.app.data.local.entities.ValutaMiBackupPayload
+import com.valutami.app.ui.components.RestoreBackupDialog
+import com.valutami.app.ui.components.rememberBackupPicker
 import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -53,8 +58,15 @@ fun OnboardingScreen(
         periodNames: List<String>,
         subjectTemplates: List<String>
     ) -> Unit,
-    onLoadDemoData: () -> Unit
+    onLoadDemoData: () -> Unit,
+    onRestoreBackup: (ValutaMiBackupPayload) -> Unit = {}
 ) {
+    var restoreError by remember { mutableStateOf<String?>(null) }
+    var toRestore by remember { mutableStateOf<ValutaMiBackupPayload?>(null) }
+    val pickBackup = rememberBackupPicker(onPicked = { restoreError = null; toRestore = it }, onError = { restoreError = it })
+    toRestore?.let { payload ->
+        RestoreBackupDialog(payload, mergesWithCurrentData = false, onConfirm = { toRestore = null; onRestoreBackup(payload) }, onDismiss = { toRestore = null })
+    }
     val today = remember { LocalDate.now() }
     val defaultYear = remember {
         "${today.year - if (today.monthValue < 9) 1 else 0}/${today.year + if (today.monthValue >= 9) 1 else 0}"
@@ -127,7 +139,7 @@ fun OnboardingScreen(
                     modifier = Modifier.size(40.dp)
                 )
                 Column {
-                    Text("Benvenuto in ValutaMi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Ciao da ValutaMi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(
                         "Voti, esami, orario, agenda e medie in un'unica app.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -155,6 +167,15 @@ fun OnboardingScreen(
                         Text("Prova subito con dati demo")
                     }
                 }
+            }
+
+            Column {
+                OutlinedButton(onClick = pickBackup, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                    Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Ho già una copia dei miei dati")
+                }
+                restoreError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             }
 
             Text("1. Scegli il tuo percorso principale", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

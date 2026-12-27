@@ -2,6 +2,7 @@ package com.valutami.app.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.valutami.app.data.backup.AutoBackup
 import com.valutami.app.data.export.CsvImportExportManager
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.export.JsonBackupManager
@@ -30,8 +31,10 @@ import com.valutami.app.data.sync.CloudSyncWorker
 import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
 import com.valutami.app.widget.ValutaMiWidgetUpdater
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 class ValutaMiRepository(
@@ -96,23 +99,29 @@ class ValutaMiRepository(
     suspend fun resetAllLocalData() {
         runCatching { ExactAlarmScheduler.cancelAll(context) }
         runInTransaction {
-            dao.wipeCareers()
-            dao.wipeAgendas()
-            dao.wipePeriods()
-            dao.wipeSubjects()
-            dao.wipeSchoolGrades()
-            dao.wipeUniversityExams()
-            dao.wipePartialExams()
-            dao.wipeTimetableSlots()
-            dao.wipeAgendaEvents()
-            dao.wipeAttendanceRecords()
-            dao.wipeStudySessions()
-            dao.wipeTodos()
-            dao.clearAllActivityHistory()
+            wipeAllTables()
         }
+        AutoBackup.cancel(context)
+        AutoBackup.deleteSnapshots(context)
         prefs.clearPersonalAndAccountData()
         FileShareHelper.deleteExports(context, olderThanMillis = 0L)
         notifyChanged()
+    }
+
+    private suspend fun wipeAllTables() {
+        dao.wipeCareers()
+        dao.wipeAgendas()
+        dao.wipePeriods()
+        dao.wipeSubjects()
+        dao.wipeSchoolGrades()
+        dao.wipeUniversityExams()
+        dao.wipePartialExams()
+        dao.wipeTimetableSlots()
+        dao.wipeAgendaEvents()
+        dao.wipeAttendanceRecords()
+        dao.wipeStudySessions()
+        dao.wipeTodos()
+        dao.clearAllActivityHistory()
     }
 
     private fun notifyChanged() {
@@ -464,6 +473,28 @@ class ValutaMiRepository(
         notifyChanged()
     }
 
+    /** Adds and removes several events as one action: one history line, one undo. */
+    suspend fun replaceAgendaEvents(
+        careerId: String,
+        remove: List<AgendaEventEntity>,
+        add: List<AgendaEventEntity>,
+        historyTitle: String,
+        historyDetails: String = ""
+    ) {
+        val now = System.currentTimeMillis()
+        val saved = add.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) }
+        runInTransaction {
+            remove.forEach { dao.softDeleteAgendaEvent(it.id, now) }
+            dao.upsertAgendaEvents(saved)
+        }
+        logHistory(careerId, "AGENDA", historyTitle, historyDetails)
+        val currentPrefs = prefs.preferences.first()
+        val savedIds = saved.map { it.id }.toSet()
+        remove.filter { it.id !in savedIds }.forEach { runCatching { ExactAlarmScheduler.cancelEntity(context, it.id) } }
+        saved.forEach { runCatching { ExactAlarmScheduler.rescheduleEvent(context, it, currentPrefs) } }
+        notifyChanged()
+    }
+
     suspend fun saveAttendance(record: AttendanceRecordEntity) {
         val existed = dao.getAttendanceRecordById(record.id) != null
         dao.upsertAttendanceRecord(record.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
@@ -698,6 +729,20 @@ class ValutaMiRepository(
         return firstCareerId
     }
 
+    suspend fun hasData(): Boolean = dao.getActiveCareers().isNotEmpty()
+
+    /** Reminders and widgets after records arrived from another device. */
+    suspend fun onRemoteChanges() {
+        val careers = dao.getActiveCareers()
+        val current = prefs.preferences.first()
+        if (careers.isNotEmpty() && careers.none { it.id == current.activeCareerId }) {
+            prefs.setActiveCareerId(careers.first().id)
+            prefs.setOnboardingCompleted(true)
+        }
+        runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
+        ValutaMiWidgetUpdater.enqueueRefresh(context)
+    }
+
     suspend fun buildBackupJson(): String {
         val payload = ValutaMiBackupPayload(
             schemaVersion = 5,
@@ -713,29 +758,43 @@ class ValutaMiRepository(
             attendanceRecords = dao.getAllActiveAttendanceRecords(),
             studySessions = dao.getAllActiveStudySessions(),
             todos = dao.getAllActiveTodos(),
-            activityHistory = dao.getAllActivityHistory()
+            activityHistory = dao.getAllActivityHistory(),
+            weekAReferenceMondayEpochDay = prefs.preferences.first().weekAReferenceMondayEpochDay
         )
         return JsonBackupManager.serialize(payload)
     }
 
-    suspend fun restoreBackupJson(rawJson: String): Result<Int> {
-        val parsed = JsonBackupManager.deserialize(rawJson)
-        return parsed.map { payload ->
+    /**
+     * Adds the content of a backup; items present in both take the version of the backup. Returns
+     * the previous content, to undo, or null when the app was empty.
+     */
+    suspend fun restoreBackup(payload: ValutaMiBackupPayload): String? {
+        val previous = if (hasData()) buildBackupJson() else null
+        previous?.let { json -> withContext(Dispatchers.IO) { AutoBackup.saveSnapshot(context, "prima-del-ripristino", json) } }
+        applyBackupPayload(payload)
+        afterRestore(payload, "Backup ripristinato", "${payload.careers.size} carriere, ${payload.schoolGrades.size + payload.universityExams.size} voti")
+        return previous
+    }
+
+    /** Puts back exactly what was there before a restore. */
+    suspend fun undoRestore(previousJson: String) {
+        val payload = JsonBackupManager.deserialize(previousJson).getOrThrow()
+        runInTransaction {
+            wipeAllTables()
             applyBackupPayload(payload)
-            payload.careers.firstOrNull()?.let {
-                prefs.setActiveCareerId(it.id)
-                prefs.setOnboardingCompleted(true)
-                logHistory(
-                    careerId = it.id,
-                    category = "BACKUP",
-                    actionTitle = "Backup ripristinato",
-                    details = "Schema v${payload.schemaVersion} • ${payload.careers.size} carriere, ${payload.activityHistory.size} voci cronologia"
-                )
-            }
-            runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
-            notifyChanged()
-            payload.careers.size
         }
+        afterRestore(payload, "Ripristino annullato", "")
+    }
+
+    private suspend fun afterRestore(payload: ValutaMiBackupPayload, title: String, details: String) {
+        val current = prefs.preferences.first().activeCareerId
+        val active = payload.careers.firstOrNull { it.id == current } ?: payload.careers.first()
+        prefs.setActiveCareerId(active.id)
+        prefs.setOnboardingCompleted(true)
+        payload.weekAReferenceMondayEpochDay?.let { prefs.setWeekAReferenceMonday(it) }
+        logHistory(active.id, "BACKUP", title, details)
+        runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
+        notifyChanged()
     }
 
     suspend fun applyCsvImport(

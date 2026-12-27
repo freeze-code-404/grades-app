@@ -1,19 +1,14 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// Collection /users/{userId} -> fields: uid (string, immutable, <=128), displayName (string, <=120),
-//   photoUrl (string, <=2048, empty or http/https), lastSyncAt (int >= 0), updatedAt (int >= 0).
-// Collection /users/{userId}/sync_records/{recordId} -> fields: id (string, immutable, <=128, equals recordId),
-//   ownerId (string, immutable, <=128, equals userId), entityType (string, immutable, allowed enum),
-//   payloadJson (string, 2..32768), updatedAt (int >= 0), isDeleted (bool).
+// Data model:
+// /users/{userId}/sync_records/{recordId}
+//   id (string, immutable, equals recordId), ownerId (string, immutable, equals userId),
+//   entityType (string, immutable, allowed values), entityId (string, immutable),
+//   payloadJson (string, 2..32768), updatedAt (int >= 0: when the student edited it),
+//   isDeleted (bool), serverUpdatedAt (timestamp, always the server time of the write).
 //
-// Access Matrix:
-// /users/{userId} -> get/list/delete: owner only (request.auth.uid == userId);
-//   create: owner only with valid schema and uid == userId;
-//   update: owner only with valid schema and immutable uid.
-// /users/{userId}/sync_records/{recordId} -> get/list/delete: owner only;
-//   create: owner only with valid schema, ownerId == userId, and id == recordId;
-//   update: owner only with valid schema and immutable id, ownerId, entityType.
+// Access: only the owner reads, writes and deletes. No name, e-mail or photo is stored, and
+// /users/{userId} itself holds no document. Everything else is denied.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -37,22 +32,6 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isValidPhotoUrl(url) {
-      return url is string
-        && url.size() <= 2048
-        && (url == '' || url.matches("^https://.*") || url.matches("^http://.*"));
-    }
-
-    function isValidUserProfile(data) {
-      return hasRequiredFields(['uid', 'displayName', 'photoUrl', 'lastSyncAt', 'updatedAt'])
-        && hasOnlyAllowedFields(['uid', 'displayName', 'photoUrl', 'lastSyncAt', 'updatedAt'])
-        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
-        && data.displayName is string && data.displayName.size() <= 120
-        && isValidPhotoUrl(data.photoUrl)
-        && data.lastSyncAt is int && data.lastSyncAt >= 0
-        && data.updatedAt is int && data.updatedAt >= 0;
-    }
-
     function isValidEntityType(entityType) {
       return entityType is string && entityType in [
         'CAREER',
@@ -71,25 +50,19 @@ service cloud.firestore {
     }
 
     function isValidSyncRecord(data) {
-      return hasRequiredFields(['id', 'ownerId', 'entityType', 'payloadJson', 'updatedAt', 'isDeleted'])
-        && hasOnlyAllowedFields(['id', 'ownerId', 'entityType', 'payloadJson', 'updatedAt', 'isDeleted'])
+      return hasRequiredFields(['id', 'ownerId', 'entityType', 'entityId', 'payloadJson', 'updatedAt', 'isDeleted', 'serverUpdatedAt'])
+        && hasOnlyAllowedFields(['id', 'ownerId', 'entityType', 'entityId', 'payloadJson', 'updatedAt', 'isDeleted', 'serverUpdatedAt'])
         && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
         && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
         && isValidEntityType(data.entityType)
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 1000
+        && data.serverUpdatedAt == request.time
         && data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 32768
         && data.updatedAt is int && data.updatedAt >= 0
         && data.isDeleted is bool;
     }
 
     match /users/{userId} {
-      allow get, list, delete: if isOwner(userId);
-      allow create: if isOwner(userId)
-        && isValidUserProfile(request.resource.data)
-        && request.resource.data.uid == userId;
-      allow update: if isOwner(userId)
-        && isValidUserProfile(request.resource.data)
-        && areImmutableFieldsUnchanged(['uid']);
-
       match /sync_records/{recordId} {
         allow get, list, delete: if isOwner(userId);
         allow create: if isOwner(userId)
@@ -98,7 +71,8 @@ service cloud.firestore {
           && request.resource.data.id == recordId;
         allow update: if isOwner(userId)
           && isValidSyncRecord(request.resource.data)
-          && areImmutableFieldsUnchanged(['id', 'ownerId', 'entityType']);
+          && areImmutableFieldsUnchanged(['id', 'ownerId', 'entityType', 'entityId'])
+          && request.resource.data.updatedAt >= resource.data.updatedAt;
       }
     }
 

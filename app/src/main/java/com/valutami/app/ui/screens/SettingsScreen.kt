@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.OpenableColumns
+import androidx.compose.material3.HorizontalDivider
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -129,6 +131,10 @@ import com.valutami.app.system.ValutaMiAlarmReceiver
 import com.valutami.app.system.ValutaMiHapticsController
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
+import com.valutami.app.data.local.entities.ValutaMiBackupPayload
+import com.valutami.app.ui.components.AutoBackupPanel
+import com.valutami.app.ui.components.RestoreBackupDialog
+import com.valutami.app.ui.components.rememberBackupPicker
 import com.valutami.app.ui.components.pressScale
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import com.valutami.app.ui.theme.gradientPreviewColors
@@ -174,7 +180,8 @@ fun SettingsScreen(
     var fullScreenAllowedState by remember { mutableStateOf(ExactAlarmScheduler.canUseFullScreenIntent(context)) }
     var deleteCareerStep by remember { mutableIntStateOf(0) }
     var resetAllStep by remember { mutableIntStateOf(0) }
-    var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
+    var pendingRestore by remember { mutableStateOf<ValutaMiBackupPayload?>(null) }
+    var showDeleteCloud by remember { mutableStateOf(false) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -311,16 +318,9 @@ fun SettingsScreen(
         }
     }
 
-    val jsonRestoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
-            if (!raw.isNullOrBlank()) {
-                pendingRestoreJson = raw
-            } else {
-                vm.showMessage("File JSON non leggibile.")
-            }
-        }
-    }
+    val pickBackup = rememberBackupPicker(onPicked = { pendingRestore = it }, onError = { vm.showMessage(it) })
+    val autoBackup by vm.autoBackup.collectAsStateWithLifecycle()
+    val backupBusy by vm.backupBusy.collectAsStateWithLifecycle()
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -1240,12 +1240,12 @@ fun SettingsScreen(
                         }
 
                         Text(
-                            "Privacy: nome e coordinate restano esclusivamente in locale (valutami_local_private_prefs) e non vengono mai inviati nei backup cloud.",
+                            "Il nome e la posizione della scuola restano solo su questo telefono: non finiscono in nessun backup.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Nota Android/Emulatore: il controllo automatico in background dipende da 'Consenti sempre' (Android 10+) e dal risparmio energetico (WorkManager ~15 min). In interni o sull'emulatore il GPS può essere fermo o assente: usa 'Verifica GPS ora' o 'Simula arrivo'.",
+                            "Il controllo avviene circa ogni 15 minuti e richiede il permesso di posizione “Consenti sempre”. Al chiuso il GPS può metterci un po' di più.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1294,12 +1294,43 @@ fun SettingsScreen(
                         }
                     }
 
-                    // 7. Report PDF, Importazione & Backup
+                    // 7. Backup
+                    item {
+                        SettingsSectionCard(icon = Icons.Default.Save, title = "Backup", subtitle = null) {
+                            AutoBackupPanel(
+                                state = autoBackup,
+                                busy = backupBusy,
+                                onChoose = { vm.enableAutoBackup(context, it) },
+                                onRunNow = { vm.runAutoBackupNow(context) },
+                                onDisable = { vm.disableAutoBackup(context) },
+                                onError = { vm.showMessage(it) }
+                            )
+                            HorizontalDivider(color = visuals.cardBorderColor)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = pickBackup) { Text("Ripristina una copia") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        val json = vm.buildBackupJson()
+                                        val file = FileShareHelper.writeExportFile(context, "ValutaMi backup ${LocalDate.now()}.json", json)
+                                        FileShareHelper.shareFile(context, file, "application/json", "Condividi una copia")
+                                    }
+                                }) { Text("Condividi una copia") }
+                            }
+                            Text(
+                                "La copia contiene voti, assenze e impegni in chiaro: tienila in un posto solo tuo. " +
+                                    "Se nel telefono è attivo il backup di Google, ValutaMi è già compreso.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // 7b. Esporta e importa
                     item {
                         SettingsSectionCard(
                             icon = Icons.Default.Download,
-                            title = "Report PDF, Importazione e Backup",
-                            subtitle = "Include grafici vettoriali, confronto obiettivi, previsioni e backup completo JSON (schema v5 con cronologia)."
+                            title = "Esporta e importa",
+                            subtitle = "La tua pagella in PDF, i voti per Excel"
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = {
@@ -1323,24 +1354,15 @@ fun SettingsScreen(
                                     }
                                     val file = FileShareHelper.writeExportFile(context, "ValutaMi_${career.type.name.lowercase()}.csv", csv)
                                     FileShareHelper.shareFile(context, file, "text/csv", "Esporta CSV")
-                                }) { Text("Esporta CSV") }
+                                }) { Text("Voti per Excel") }
                                 OutlinedButton(onClick = { csvImportLauncher.launch("*/*") }) {
                                     Icon(Icons.Default.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Importa CSV")
+                                    Text("Importa voti")
                                 }
-                                OutlinedButton(onClick = {
-                                    scope.launch {
-                                        haptics?.trigger(HapticStyle.CLICK)
-                                        val json = vm.buildBackupJson()
-                                        val file = FileShareHelper.writeExportFile(context, "ValutaMi_Backup_${LocalDate.now()}.json", json)
-                                        FileShareHelper.shareFile(context, file, "application/json", "Salva backup JSON")
-                                    }
-                                }) { Text("Backup JSON") }
                             }
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextButton(onClick = { jsonRestoreLauncher.launch("*/*") }) { Text("Ripristina backup JSON") }
-                                TextButton(onClick = { showDemoLoadConfirm = true }) { Text("Carica dati demo") }
+                                TextButton(onClick = { showDemoLoadConfirm = true }) { Text("Carica un esempio") }
                             }
                         }
                     }
@@ -1350,7 +1372,7 @@ fun SettingsScreen(
                 item {
                     SettingsSectionCard(
                         icon = Icons.Default.Cloud,
-                        title = "Cloud Sync (Firebase)",
+                        title = "Più telefoni insieme",
                         subtitle = uiState.syncState.statusMessage
                     ) {
                         if (uiState.syncState.isFirebaseConfigured && activity != null) {
@@ -1361,7 +1383,8 @@ fun SettingsScreen(
                                     Button(onClick = { vm.triggerSyncNow() }, enabled = !uiState.syncState.isSyncing) {
                                         Text(if (uiState.syncState.isSyncing) "Sincronizzo…" else "Sincronizza ora")
                                     }
-                                    OutlinedButton(onClick = { vm.signOutGoogle() }) { Text("Esci") }
+                                    OutlinedButton(onClick = { vm.signOutGoogle() }) { Text("Scollega") }
+                                    TextButton(onClick = { showDeleteCloud = true }) { Text("Elimina la copia") }
                                 }
                             }
                         }
@@ -1860,7 +1883,7 @@ fun SettingsScreen(
             title = { Text("Ultima conferma") },
             text = {
                 Text(
-                    if (protectOwnerActions) "Operazione irreversibile. Ti consigliamo prima un Backup JSON. Conferma con impronta, PIN o password del telefono."
+                    if (protectOwnerActions) "Operazione irreversibile. Ti consigliamo di salvare prima una copia. Conferma con impronta, PIN o password del telefono."
                     else "Operazione irreversibile: tutti i dati locali saranno azzerati."
                 )
             },
@@ -1882,31 +1905,43 @@ fun SettingsScreen(
         )
     }
 
-    // Conferma ripristino backup JSON (verifica proprietario)
-    pendingRestoreJson?.let { rawJson ->
+    pendingRestore?.let { payload ->
+        RestoreBackupDialog(
+            payload = payload,
+            mergesWithCurrentData = uiState.careers.isNotEmpty(),
+            onConfirm = {
+                pendingRestore = null
+                runProtectedAction(title = "Ripristina una copia", subtitle = "Conferma che il telefono è tuo") { vm.restoreBackup(payload) }
+            },
+            onDismiss = { pendingRestore = null }
+        )
+    }
+
+    if (uiState.syncState.needsAccountConfirmation) {
         AlertDialog(
-            onDismissRequest = { pendingRestoreJson = null },
-            icon = { Icon(Icons.Default.Security, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Ripristinare il backup JSON?") },
-            text = {
-                Text(
-                    if (protectOwnerActions) "Il ripristino può sovrascrivere carriere e voti esistenti con lo stesso ID. Conferma la tua identità per procedere."
-                    else "Il ripristino può sovrascrivere carriere e voti esistenti con lo stesso ID. Vuoi continuare?"
-                )
-            },
+            onDismissRequest = { vm.signOutGoogle() },
+            title = { Text("Unire i dati a questo account?") },
+            text = { Text("Su questo telefono ci sono dati sincronizzati con un altro account Google. Se li unisci, finiranno anche in ${uiState.syncState.userEmail ?: "questo account"}.") },
+            confirmButton = { Button(onClick = { vm.triggerSyncNow(mergeAccounts = true) }) { Text("Unisci") } },
+            dismissButton = { TextButton(onClick = { vm.signOutGoogle() }) { Text("No, scollega") } }
+        )
+    }
+
+    if (showDeleteCloud) {
+        AlertDialog(
+            onDismissRequest = { showDeleteCloud = false },
+            title = { Text("Eliminare la copia online?") },
+            text = { Text("Cancello i tuoi dati da internet e l'account ValutaMi. Quello che hai sul telefono resta.") },
             confirmButton = {
-                Button(onClick = {
-                    val payloadToRestore = rawJson
-                    pendingRestoreJson = null
-                    runProtectedAction(
-                        title = "Ripristino backup JSON",
-                        subtitle = "Verifica di essere il proprietario per sovrascrivere i dati"
-                    ) {
-                        vm.restoreBackupJson(payloadToRestore)
-                    }
-                }) { Text("Ripristina") }
+                Button(
+                    onClick = {
+                        showDeleteCloud = false
+                        runProtectedAction(title = "Elimina la copia online", subtitle = "Conferma che il telefono è tuo") { vm.deleteCloudAccount() }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Elimina") }
             },
-            dismissButton = { TextButton(onClick = { pendingRestoreJson = null }) { Text("Annulla") } }
+            dismissButton = { TextButton(onClick = { showDeleteCloud = false }) { Text("Annulla") } }
         )
     }
 

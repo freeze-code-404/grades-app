@@ -77,7 +77,7 @@ fun friendlyDate(date: LocalDate, today: LocalDate = LocalDate.now()): String = 
     today.plusDays(1) -> "Domani"
     today.minusDays(1) -> "Ieri"
     else -> date.format(
-        DateTimeFormatter.ofPattern(if (date.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", Locale.ITALIAN)
+        DateTimeFormatter.ofPattern(if (kotlin.math.abs(date.toEpochDay() - today.toEpochDay()) < 180) "EEE d MMM" else "EEE d MMM yyyy", Locale.ITALIAN)
     )
 }
 

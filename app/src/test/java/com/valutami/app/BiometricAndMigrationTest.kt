@@ -267,7 +267,8 @@ class BiometricAndMigrationTest {
         repo.setTutorialCompleted(true)
         repo.setCustomTimerRingtoneUri("content://audio/song.mp3")
         repo.setCustomTimerRingtoneName("song.mp3")
-        repo.updateSyncTimestamps(999L, 888L)
+        repo.setLastCloudSync(999L)
+        repo.setSyncCursor("utente", 888L)
         repo.updateSchoolGeofenceConfig(true, "Scuola Nuova", 41.9028, 12.4964, 300, true)
 
         val updated = repo.preferences.first()
@@ -288,7 +289,7 @@ class BiometricAndMigrationTest {
         assertNull(afterReset.customTimerRingtoneUri)
         assertEquals("", afterReset.customTimerRingtoneName)
         assertEquals(0L, afterReset.lastCloudSyncMillis)
-        assertEquals(0L, afterReset.lastPulledRemoteUpdatedAt)
+        assertEquals(UserPreferencesRepository.SyncCursor(null, 0L), repo.syncCursor())
         // Visual theme preference preserved
         assertEquals(ThemeMode.DARK, afterReset.themeMode)
         assertEquals(0, localSp.all.size)

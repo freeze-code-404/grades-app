@@ -187,7 +187,8 @@ class MainActivity : FragmentActivity() {
                             onCompleteSetup = { name, type, yearLabel, periodNames, subjectTemplates ->
                                 vm.createCareerFromOnboarding(name, type, yearLabel, periodNames, subjectTemplates)
                             },
-                            onLoadDemoData = { vm.loadDemoData() }
+                            onLoadDemoData = { vm.loadDemoData() },
+                            onRestoreBackup = { vm.restoreBackup(it) }
                         )
                     }
                     else -> {

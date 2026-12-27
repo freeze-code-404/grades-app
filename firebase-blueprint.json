@@ -1,36 +1,5 @@
 {
   "entities": {
-    "UserProfile": {
-      "title": "User Profile",
-      "description": "Minimal PII-free profile metadata for cross-device sync state.",
-      "type": "object",
-      "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID of the owner",
-          "maxLength": 128
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Display name shown in profile",
-          "maxLength": 120
-        },
-        "photoUrl": {
-          "type": "string",
-          "description": "Optional avatar URL",
-          "maxLength": 2048
-        },
-        "lastSyncAt": {
-          "type": "integer",
-          "description": "Epoch millis of last successful sync"
-        },
-        "updatedAt": {
-          "type": "integer",
-          "description": "Epoch millis of last update"
-        }
-      },
-      "required": ["uid", "displayName", "photoUrl", "lastSyncAt", "updatedAt"]
-    },
     "SyncRecord": {
       "title": "Sync Record",
       "description": "Generic Last-Write-Wins envelope for synced ValutaMi Room entities.",
@@ -58,21 +27,35 @@
         },
         "updatedAt": {
           "type": "integer",
-          "description": "Epoch millis of last local modification"
+          "description": "Epoch millis of the student's last edit: the most recent one wins"
         },
         "isDeleted": {
           "type": "boolean",
           "description": "Soft-delete tombstone flag"
+        },
+        "entityId": {
+          "type": "string",
+          "description": "Local id of the entity"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server time of the write, used as sync cursor"
         }
       },
-      "required": ["id", "ownerId", "entityType", "payloadJson", "updatedAt", "isDeleted"]
+      "required": [
+        "id",
+        "ownerId",
+        "entityType",
+        "payloadJson",
+        "updatedAt",
+        "isDeleted",
+        "entityId",
+        "serverUpdatedAt"
+      ]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": "UserProfile",
-      "description": "Owner-private sync metadata profile document"
-    },
     "/users/{userId}/sync_records/{recordId}": {
       "schema": "SyncRecord",
       "description": "Owner-private encrypted-over-TLS Room entity sync records"

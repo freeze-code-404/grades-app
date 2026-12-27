@@ -8,7 +8,9 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.valutami.app.BuildConfig
 import com.valutami.app.ValutaMiApplication
+import java.util.concurrent.TimeUnit
 
 class CloudSyncWorker(
     appContext: Context,
@@ -21,18 +23,21 @@ class CloudSyncWorker(
             return Result.success()
         }
         val res = app.syncManager.syncNow()
-        return if (res.success) Result.success() else Result.retry()
+        return if (res.success || !res.canRetry) Result.success() else Result.retry()
     }
 
     companion object {
         private const val UNIQUE_WORK_NAME = "valutami_cloud_sync"
 
+        /** Waits a moment, so that several edits in a row travel together. */
         fun enqueueOneShot(context: Context) {
+            if (!BuildConfig.FIREBASE_ENABLED) return
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             val req = OneTimeWorkRequestBuilder<CloudSyncWorker>()
                 .setConstraints(constraints)
+                .setInitialDelay(10, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
                 UNIQUE_WORK_NAME,

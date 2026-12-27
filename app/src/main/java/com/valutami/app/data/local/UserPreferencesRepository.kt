@@ -20,6 +20,8 @@ import com.valutami.app.data.local.entities.TimerRingtonePreset
 import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
@@ -31,6 +33,14 @@ import java.time.temporal.TemporalAdjusters
 
 private val Context.valutaMiDataStore: DataStore<Preferences> by preferencesDataStore(name = "valutami_prefs")
 private const val LOCAL_PRIVATE_PREFS_NAME = "valutami_local_private_prefs"
+
+/** The copy ValutaMi keeps up to date in a place chosen by the student, such as Google Drive. */
+data class AutoBackupState(
+    val uri: String? = null,
+    val fileName: String = "",
+    val lastSuccessMillis: Long = 0L,
+    val lastError: String? = null
+)
 
 data class UserPreferences(
     val activeCareerId: String? = null,
@@ -73,8 +83,7 @@ data class UserPreferences(
     val hapticsEnabled: Boolean = true,
     val hapticIntensity: Int = 1,
     val timerVibrationEnabled: Boolean = true,
-    val lastCloudSyncMillis: Long = 0L,
-    val lastPulledRemoteUpdatedAt: Long = 0L
+    val lastCloudSyncMillis: Long = 0L
 ) {
     /** At school with auto-silence on, alerts may vibrate but must never ring in class. */
     val mustStaySilentAtSchool: Boolean get() = isAtSchoolActive && autoSilentAtSchool
@@ -131,6 +140,12 @@ class UserPreferencesRepository(private val context: Context) {
         const val SCHOOL_LNG = "school_lng"
         const val IS_AT_SCHOOL_ACTIVE = "is_at_school_active"
         const val SCHOOL_PREV_DND = "school_previous_dnd_filter"
+        const val SYNC_ACCOUNT = "sync_account"
+        const val SYNC_CURSOR = "sync_cursor"
+        const val BACKUP_URI = "auto_backup_uri"
+        const val BACKUP_NAME = "auto_backup_name"
+        const val BACKUP_LAST_OK = "auto_backup_last_ok"
+        const val BACKUP_ERROR = "auto_backup_error"
     }
 
     private data class LocalPrivatePrefs(
@@ -144,6 +159,7 @@ class UserPreferencesRepository(private val context: Context) {
     private val localPrefs: SharedPreferences =
         context.getSharedPreferences(LOCAL_PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
     private val localPrivatePrefsState = MutableStateFlow(readLocalPrivatePrefs())
+    private val autoBackup = MutableStateFlow(readAutoBackup())
     private val migrationMutex = Mutex()
     @Volatile
     private var legacySchoolMigrated = false
@@ -281,8 +297,7 @@ class UserPreferencesRepository(private val context: Context) {
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 1).coerceIn(0, 2),
             timerVibrationEnabled = prefs[Keys.TIMER_VIBRATION_ENABLED] ?: true,
-            lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC] ?: 0L,
-            lastPulledRemoteUpdatedAt = prefs[Keys.LAST_PULLED_AT] ?: 0L
+            lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC] ?: 0L
         )
     }
 
@@ -431,12 +446,45 @@ class UserPreferencesRepository(private val context: Context) {
         context.valutaMiDataStore.edit { it[Keys.TIMER_VIBRATION_ENABLED] = enabled }
     }
 
-    suspend fun updateSyncTimestamps(lastSyncMillis: Long, lastPulledRemote: Long) {
-        context.valutaMiDataStore.edit {
-            it[Keys.LAST_CLOUD_SYNC] = lastSyncMillis
-            it[Keys.LAST_PULLED_AT] = lastPulledRemote
-        }
+    /**
+     * Where the cloud sync stopped, and for which account. It lives outside the system backup: a
+     * phone restored from an older copy must read the cloud from the start.
+     */
+    data class SyncCursor(val accountId: String?, val cursor: Long)
+
+    fun syncCursor(): SyncCursor = SyncCursor(localPrefs.getString(LocalKeys.SYNC_ACCOUNT, null), localPrefs.getLong(LocalKeys.SYNC_CURSOR, 0L))
+
+    fun setSyncCursor(accountId: String, cursor: Long) {
+        localPrefs.edit().putString(LocalKeys.SYNC_ACCOUNT, accountId).putLong(LocalKeys.SYNC_CURSOR, cursor).apply()
     }
+
+    fun clearSyncCursor() {
+        localPrefs.edit().remove(LocalKeys.SYNC_ACCOUNT).remove(LocalKeys.SYNC_CURSOR).apply()
+    }
+
+    suspend fun setLastCloudSync(millis: Long) {
+        context.valutaMiDataStore.edit { it[Keys.LAST_CLOUD_SYNC] = millis }
+    }
+
+    // --- Backup automatico: il file scelto vale solo su questo telefono ---
+    fun autoBackupState(): StateFlow<AutoBackupState> = autoBackup.asStateFlow()
+
+    fun setAutoBackup(state: AutoBackupState) {
+        localPrefs.edit()
+            .putString(LocalKeys.BACKUP_URI, state.uri)
+            .putString(LocalKeys.BACKUP_NAME, state.fileName)
+            .putLong(LocalKeys.BACKUP_LAST_OK, state.lastSuccessMillis)
+            .putString(LocalKeys.BACKUP_ERROR, state.lastError)
+            .apply()
+        autoBackup.value = state
+    }
+
+    private fun readAutoBackup() = AutoBackupState(
+        uri = localPrefs.getString(LocalKeys.BACKUP_URI, null),
+        fileName = localPrefs.getString(LocalKeys.BACKUP_NAME, null).orEmpty(),
+        lastSuccessMillis = localPrefs.getLong(LocalKeys.BACKUP_LAST_OK, 0L),
+        lastError = localPrefs.getString(LocalKeys.BACKUP_ERROR, null)
+    )
 
     suspend fun setTutorialCompleted(completed: Boolean) {
         context.valutaMiDataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
@@ -491,6 +539,7 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun clearPersonalAndAccountData() {
         localPrefs.edit().clear().commit()
         localPrivatePrefsState.value = readLocalPrivatePrefs()
+        autoBackup.value = readAutoBackup()
         legacySchoolMigrated = true
         context.valutaMiDataStore.edit {
             it.remove(Keys.ACTIVE_CAREER_ID)

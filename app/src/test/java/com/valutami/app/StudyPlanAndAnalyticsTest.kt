@@ -9,7 +9,6 @@ import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.ValutaMiBackupPayload
 import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
-import com.valutami.app.domain.planner.StudyPlanGenerator
 import com.valutami.app.system.SchoolGeofenceManager
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -19,27 +18,6 @@ import org.junit.Test
 import java.time.LocalDate
 
 class StudyPlanAndAnalyticsTest {
-
-    @Test
-    fun studyPlanGenerator_clampsAndCreatesGentleFinalDay() {
-        val today = LocalDate.of(2026, 10, 15).toEpochDay()
-        val oneDay = StudyPlanGenerator.generatePlan("Fisica", today + 1, 60, today)
-        assertEquals(1, oneDay.size)
-        assertEquals(60, oneDay.first().durationMinutes)
-
-        val twoDays = StudyPlanGenerator.generatePlan("Storia", today + 2, 40, today)
-        assertEquals(2, twoDays.size)
-        assertEquals(40, twoDays[0].durationMinutes)
-        assertEquals(30, twoDays[1].durationMinutes)
-
-        val sixDays = StudyPlanGenerator.generatePlan("Rinascimento", today + 6, 45, today)
-        assertEquals(6, sixDays.size)
-        assertEquals(22, sixDays.last().durationMinutes)
-        assertEquals(0, sixDays.last().energyLevel) // gentle rest day
-
-        val clamped = StudyPlanGenerator.generatePlan("Maturità", today + 40, 45, today)
-        assertEquals(14, clamped.size)
-    }
 
     @Test
     fun attendanceCalculator_computesLegal25PercentLimit() {

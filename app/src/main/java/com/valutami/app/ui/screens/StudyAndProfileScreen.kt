@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.valutami.app.data.local.entities.AgendaEventEntity
+import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
 import com.valutami.app.ui.ValutaMiUiState
@@ -81,9 +83,11 @@ import com.valutami.app.ui.components.AnimatedRollingText
 import com.valutami.app.ui.components.AnimatedStatusText
 import com.valutami.app.ui.components.EmptyStateCard
 import com.valutami.app.ui.components.MonoDurationPill
-import com.valutami.app.ui.components.StudyPlanGeneratorDialog
+import com.valutami.app.ui.components.StudyPlanSheet
+import com.valutami.app.ui.components.StudySessionRow
 import com.valutami.app.ui.components.SubjectDot
 import com.valutami.app.ui.components.formatDayMonth
+import com.valutami.app.ui.components.friendlyDate
 import com.valutami.app.ui.components.pressScale
 import com.valutami.app.ui.theme.JetBrainsMonoFontFamily
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
@@ -168,6 +172,21 @@ fun StudyAndProfileScreen(
     val totalSessions = uiState.studySessions.size
     val subjectMap = remember(uiState.subjects) { uiState.subjects.associateBy { it.id } }
     val quickTodos = remember(uiState.todos) { uiState.todos.filter { !it.isCompleted }.take(4) }
+    val nextSessions = remember(uiState.agendaEvents, todayEpoch) {
+        uiState.agendaEvents.filter { it.type == AgendaEventType.STUDIO && !it.isCompleted && it.dateEpochDay >= todayEpoch }
+            .sortedWith(compareBy({ it.dateEpochDay }, { it.startMinuteOfDay ?: Int.MAX_VALUE }))
+    }
+    val startSession = { ev: AgendaEventEntity ->
+        haptics?.trigger(HapticStyle.HEAVY)
+        vm.startFocusSession(
+            context = context,
+            title = ev.title,
+            subjectId = ev.subjectId,
+            minutes = ev.estimatedMinutes.coerceIn(5, 120),
+            linkedEventId = ev.id,
+            openFullScreen = true
+        )
+    }
     val timeText = String.format(Locale.ITALY, "%02d:%02d", displayRemaining / 60, displayRemaining % 60)
 
     LazyColumn(
@@ -536,7 +555,7 @@ fun StudyAndProfileScreen(
                         color = if (prefs.focusAppLockEnabled) visuals.successContainer else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = if (prefs.focusAppLockEnabled) "🛡 Blocco app attivo" else "Blocco app spento",
+                            text = if (prefs.focusAppLockEnabled) "🛡 Blocco attivo" else "Blocco spento",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (prefs.focusAppLockEnabled) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -593,8 +612,8 @@ fun StudyAndProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sessioni rapide e Piano", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Avvia il timer da un compito o crea un piano", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Piano di studio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Prepara la prossima prova, un pezzo alla volta", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(onClick = {
                             haptics?.trigger(HapticStyle.CLICK)
@@ -602,13 +621,34 @@ fun StudyAndProfileScreen(
                         }) {
                             Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Piano")
+                            Text("Nuovo")
                         }
                     }
 
-                    if (quickTodos.isEmpty()) {
+                    nextSessions.take(3).groupBy { it.dateEpochDay }.forEach { (day, list) ->
                         Text(
-                            "Nessuna attività in sospeso: usa il timer libero qui sopra oppure genera un Piano di Studio.",
+                            friendlyDate(LocalDate.ofEpochDay(day)).replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        list.forEach { ev ->
+                            StudySessionRow(ev, subjectMap[ev.subjectId], { vm.toggleEventCompleted(ev) }, { startSession(ev) }, { startSession(ev) })
+                        }
+                    }
+                    if (nextSessions.size > 3) {
+                        val more = nextSessions.size - 3
+                        Text(
+                            if (more == 1) "Un'altra sessione in agenda" else "Altre $more sessioni in agenda",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (quickTodos.isNotEmpty() && nextSessions.isNotEmpty()) {
+                        Text("Cose da fare", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                    if (quickTodos.isEmpty() && nextSessions.isEmpty()) {
+                        Text(
+                            "Nessuna sessione in programma. Tocca Nuovo e scegli la prova: al resto pensa ValutaMi.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -724,15 +764,15 @@ fun StudyAndProfileScreen(
     }
 
     if (showStudyPlanDialog) {
-        StudyPlanGeneratorDialog(
-            careerId = career.id,
+        StudyPlanSheet(
             subjects = uiState.subjects,
-            upcomingEvents = uiState.agendaEvents.filter { !it.isCompleted },
+            events = uiState.agendaEvents,
+            calendarFor = { vm.studyCalendar(it) },
             onDismiss = { showStudyPlanDialog = false },
-            onApplyPlan = { subId, examTitle, steps ->
-                haptics?.trigger(HapticStyle.SUCCESS)
-                vm.applyGeneratedStudyPlan(career.id, subId, examTitle, steps)
+            onApply = { choice ->
                 showStudyPlanDialog = false
+                haptics?.trigger(HapticStyle.SUCCESS)
+                vm.applyStudyPlan(career, choice)
             }
         )
     }

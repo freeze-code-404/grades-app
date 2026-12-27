@@ -466,5 +466,7 @@ data class ValutaMiBackupPayload(
     val attendanceRecords: List<AttendanceRecordEntity> = emptyList(),
     val studySessions: List<StudySessionEntity> = emptyList(),
     val todos: List<StudentTodoEntity> = emptyList(),
-    val activityHistory: List<ActivityHistoryEntity> = emptyList()
+    val activityHistory: List<ActivityHistoryEntity> = emptyList(),
+    /** Which weeks are "A"; without it a restored A/B timetable could be a week off. */
+    val weekAReferenceMondayEpochDay: Long? = null
 )

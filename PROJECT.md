@@ -54,7 +54,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | DONE | `b701866` |
 | P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | DONE | `5776a1c` + QA fixes |
 | P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | DONE | see `feat(v2.6.0-p3)` |
-| P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | PLANNED | pending |
+| P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | #8 and #11 DONE; #7 on hold (AI service not chosen) | see `feat(v2.6.0-p4)` |
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
 | P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
 
@@ -91,11 +91,24 @@ Fixed: postponed reminders lost on app restart, invented study minutes, missing/
 Do Not Disturb outside lesson time, ringing in class, week A/B ignored outside Home, wrong hourly timetable grid, time-zone changes,
 invalid typed dates saved silently, exports left in cache, Back closing the app, misleading chart axis, stock lilac containers, Times-like serif.
 
-### Known issues left for P4 (cloud sync, currently disabled: no `google-services.json`)
-- `syncNow()` pushes before pulling and overwrites newer remote records; the pull cursor uses device clocks and can miss records.
-- After a full reset, a signed-in user would download everything again.
-- Alarms are not rescheduled after a remote pull; raw Firestore errors are shown to the user.
-- `applyGeneratedStudyPlan` creates both an event and a to-do for each step, and sessions can overlap.
+## Fase 4 — Piani di studio e backup (#8, #11)
+- **Planner** (`domain/planner/StudyPlanGenerator.kt`, offline, no AI): takes lessons, timed events, to-dos, other plans and other tests
+  into account; topics are studied, practised from the next day, reviewed 3 days later, then rehearsal and light eve.
+  What does not fit is always said in `notes`, never dropped silently.
+- A plan is a set of `STUDIO` agenda events (no duplicate to-dos) whose ids share a key (`StudyPlanIds`): the id of the test.
+  A new plan replaces the old one; deleting the test removes the sessions still to do. "Riorganizza" keeps the order of each plan.
+- **Backup, three layers**:
+  1. Android Auto Backup (Google account of the phone): database and settings, no GPS position. Verified with uninstall/reinstall.
+  2. `data/backup/AutoBackup.kt`: one file updated daily where the student chooses (Drive through the system picker, no account or key
+     in the app), read back after writing; never written when the app is empty. The last 5 copies stay in `noBackupFilesDir`.
+  3. `data/sync/` (Firestore), still off until `app/google-services.json` exists.
+- **Sync** (`SyncEngine`): reads before writing, most recent edit wins, atomic `writeIfNewer`, cursor given by the server, a different
+  account asks before merging, unreadable records are retried, account and cloud copy can be deleted from the app (Google Play rule).
+  The rules in `firestore.rules` were tested on the Firestore emulator (18 checks).
+
+### Needed from the owner to turn sync on
+Firebase project with Google sign-in, database `valutami-db`, `firestore.rules` published, SHA-1 of the release key registered,
+`app/google-services.json` available to the build. Privacy policy and consent for minors before publishing.
 
 ## Backlog for P5
 - To-do, subject, attendance and university exam dialogs still use typed fields: move them to `EditorSheet`, `DatePill`, `TimePill`.
