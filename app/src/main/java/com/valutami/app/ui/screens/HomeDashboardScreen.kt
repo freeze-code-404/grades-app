@@ -1217,6 +1217,7 @@ fun HomeDashboardScreen(
     if (showAddEventDialog || editingEvent != null) {
         AddAgendaEventDialog(
             careerId = career.id,
+            isUniversity = career.type == com.valutami.app.data.local.entities.CareerType.UNIVERSITA,
             subjects = uiState.subjects,
             agendas = uiState.agendas,
             existing = editingEvent,

@@ -250,8 +250,8 @@ fun AnalyticsAndSimulatorsScreen(
                         modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Confronto materie vs obiettivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Tocca una barra per scarto e numero prove. La tacca verticale indica l'obiettivo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Materie e obiettivi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("La tacca indica il tuo obiettivo. Tocca una barra per i dettagli.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SubjectTargetComparisonChart(items = barItems, maxVal = 10.0)
                         }
                     }

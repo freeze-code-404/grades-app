@@ -53,7 +53,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 |-------|------|-------------|--------------|--------|--------|
 | P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | DONE | `b701866` |
 | P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | DONE | `5776a1c` + QA fixes |
-| P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | PLANNED | pending |
+| P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | DONE | see `feat(v2.6.0-p3)` |
 | P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | PLANNED | pending |
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
 | P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
@@ -86,8 +86,25 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 - **Notification Deep Links**: Intent extras `valutami_nav_tab`, `valutami_open_event_id`, `valutami_open_grade_conv_event_id`, `valutami_open_focus` handled in `MainActivity` / `ValutaMiMainScreen`.
 - **Per-phase Gate**: `./gradlew testDebugUnitTest lintDebug assembleDebug` pass + real Android emulator launch & PNG screenshots in `/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e5880dde-9d65-48be-85a0-cb0c62804350` + Reviewer `APPROVE` + Auditor `CLEAN` + clean git commit (excluding `.agents/`) + Italian report to Sentinel.
 
-## Backlog for P5 (found during P2 emulator QA)
-- "Converti in voto": the preselected subject is scrolled out of view and the grade is prefilled with `7+`; replace with an interactive picker with no default grade.
-- Settings copy uses jargon students will not know ("isteresi anti-oscillazione", "Geofence & DND", "filtro precedente").
-- "1 assenze/ritardi" needs singular/plural.
+## Review of the Antigravity code (done during P3)
+Fixed: postponed reminders lost on app restart, invented study minutes, missing/endless "Com'è andata?", triple notifications,
+Do Not Disturb outside lesson time, ringing in class, week A/B ignored outside Home, wrong hourly timetable grid, time-zone changes,
+invalid typed dates saved silently, exports left in cache, Back closing the app, misleading chart axis, stock lilac containers, Times-like serif.
+
+### Known issues left for P4 (cloud sync, currently disabled: no `google-services.json`)
+- `syncNow()` pushes before pulling and overwrites newer remote records; the pull cursor uses device clocks and can miss records.
+- After a full reset, a signed-in user would download everything again.
+- Alarms are not rescheduled after a remote pull; raw Firestore errors are shown to the user.
+- `applyGeneratedStudyPlan` creates both an event and a to-do for each step, and sessions can overlap.
+
+## Backlog for P5
+- To-do, subject, attendance and university exam dialogs still use typed fields: move them to `EditorSheet`, `DatePill`, `TimePill`.
+- Settings: split the long page into sections; "?" explanations; guide and tutorial.
 - Truncated `...` subtitles in the Settings style cards.
+- Widget picker previews (the launcher shows only the app icon).
+
+## UI rules
+- Editors use `EditorSheet`; dates and times are picked, never typed. Nothing personal (grade, subject) is preselected.
+- Plain Italian for ages 10-18: no "brain dump", "timebox", "slot", "geofence", "DND".
+- Destructive or bulk actions offer "Annulla" through `showMessage(msg, undo)`.
+- One rule for weeks A/B: `TimetableLogic.lessonsOn`.

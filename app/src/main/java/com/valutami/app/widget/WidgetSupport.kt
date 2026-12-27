@@ -4,22 +4,24 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
+import androidx.glance.ImageProvider
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
 import androidx.glance.currentState
+import androidx.glance.layout.ContentScale
 import androidx.glance.text.FontWeight
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
@@ -29,6 +31,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.valutami.app.MainActivity
+import com.valutami.app.R
 import com.valutami.app.ValutaMiApplication
 import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AgendaEventEntity
@@ -105,9 +108,20 @@ fun widgetColors(options: WidgetOptions): WidgetColors {
 fun style(color: ColorProvider, size: TextUnit, bold: Boolean = false) =
     TextStyle(color = color, fontSize = size, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
 
-fun fixedColor(hex: String?): ColorProvider = parseHexColor(hex ?: "#7A7D86").let { ColorProvider(day = it, night = it) }
+/** Lightened on dark backgrounds, where a deep blue subject would vanish. */
+fun subjectColor(hex: String?, options: WidgetOptions): ColorProvider {
+    val base = parseHexColor(hex ?: "#7A7D86")
+    val light = lerp(base, Color.White, 0.4f)
+    return when (options.look) {
+        WidgetLook.AUTO -> ColorProvider(day = base, night = light)
+        WidgetLook.LIGHT -> ColorProvider(day = base, night = base)
+        WidgetLook.DARK, WidgetLook.VIVID -> ColorProvider(day = light, night = light)
+    }
+}
 
-fun GlanceModifier.card(colors: WidgetColors) = background(colors.background).cornerRadius(22.dp)
+/** A tinted shape, because Glance rounds corners by itself only from Android 12. */
+fun GlanceModifier.card(colors: WidgetColors) =
+    background(ImageProvider(R.drawable.widget_card), ContentScale.FillBounds, ColorFilter.tint(colors.background))
 
 /** Reading the tick makes the widget recompute the time whenever a refresh is requested. */
 @Composable

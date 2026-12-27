@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -93,6 +94,7 @@ import com.valutami.app.ui.components.SubjectDot
 import com.valutami.app.ui.components.TargetReachedPill
 import com.valutami.app.ui.components.formatAvg
 import com.valutami.app.ui.components.formatShortDate
+import com.valutami.app.ui.components.friendlyDate
 import com.valutami.app.ui.components.pressScale
 import com.valutami.app.ui.theme.JetBrainsMonoFontFamily
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
@@ -726,6 +728,7 @@ private fun SubjectDetailView(
     onBack: () -> Unit
 ) {
     val career = uiState.activeCareer ?: return
+    BackHandler(onBack = onBack)
     val visuals = LocalValutaMiVisuals.current
     val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
     var showAddGrade by remember { mutableStateOf(false) }
@@ -797,50 +800,6 @@ private fun SubjectDetailView(
             }
 
             // Interactive Syllabus / Topics Checklist
-            item {
-                Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(18.dp))
-                ) {
-                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val doneCnt = syllabusItems.count { it.first }
-                        Text("Programma e argomenti ($doneCnt/${syllabusItems.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                        syllabusItems.forEachIndexed { idx, (done, text) ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    val updated = syllabusItems.toMutableList()
-                                    updated[idx] = !done to text
-                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
-                                }
-                            ) {
-                                Checkbox(checked = done, onCheckedChange = {
-                                    val updated = syllabusItems.toMutableList()
-                                    updated[idx] = it to text
-                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
-                                })
-                                Text(text, textDecoration = if (done) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = newTopicText,
-                                onValueChange = { newTopicText = it },
-                                label = { Text("Nuovo argomento") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Button(enabled = newTopicText.isNotBlank(), onClick = {
-                                val updated = syllabusItems + (false to newTopicText.trim())
-                                vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
-                                newTopicText = ""
-                            }) { Text("+") }
-                        }
-                    }
-                }
-            }
-
             if (career.type.isSchool1To10) {
                 val stats = SchoolPerformanceCalculator.computeSubjectStats(career, subject, uiState.schoolGrades)
                 val req = SchoolPerformanceCalculator.calculateRequiredGrade(stats.weightedSum, stats.totalWeight, subject.targetGrade)
@@ -871,13 +830,16 @@ private fun SubjectDetailView(
                                 }
                             }
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("Scr: ${formatAvg(stats.writtenAverage)}", style = MaterialTheme.typography.bodySmall)
-                                Text("Ora: ${formatAvg(stats.oralAverage)}", style = MaterialTheme.typography.bodySmall)
-                                Text("Pra: ${formatAvg(stats.practicalAverage)}", style = MaterialTheme.typography.bodySmall)
+                                listOf("Scritto" to stats.writtenAverage, "Orale" to stats.oralAverage, "Pratico" to stats.practicalAverage).forEach { (label, value) ->
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                                        Text(formatAvg(value), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
                             if (stats.minGrade != null && stats.maxGrade != null) {
                                 Text(
-                                    "Min ${formatAvg(stats.minGrade)} • Max ${formatAvg(stats.maxGrade)} • Mediana ${formatAvg(stats.medianGrade)}",
+                                    "Dal ${formatAvg(stats.minGrade)} al ${formatAvg(stats.maxGrade)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -906,7 +868,7 @@ private fun SubjectDetailView(
                         }
                     }
                 }
-                item { Text("Valutazioni (${subjectGrades.size}) • Tocca per modificare", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+                item { Text(if (subjectGrades.isEmpty()) "I tuoi voti" else "I tuoi voti (${subjectGrades.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
                 if (subjectGrades.isEmpty()) {
                     item { EmptyStateCard("Nessun voto", "Tocca + per inserire il primo voto di ${subject.name}.") }
                 } else {
@@ -926,7 +888,7 @@ private fun SubjectDetailView(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(g.topic.ifBlank { g.category.labelIt }, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(
-                                        "${formatShortDate(g.dateEpochDay)} • ${g.category.shortIt} • ${g.weightPercent.toInt()}%" +
+                                        "${friendlyDate(LocalDate.ofEpochDay(g.dateEpochDay))} • ${g.category.labelIt}" + (if (g.weightPercent == 100.0) "" else ", pesa ${g.weightPercent.toInt()}%") +
                                             if (!g.countsInAverage) " • Extra" else "",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1039,6 +1001,50 @@ private fun SubjectDetailView(
                                     Icon(Icons.Default.Delete, contentDescription = "Elimina parziale", modifier = Modifier.size(18.dp))
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(18.dp))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val doneCnt = syllabusItems.count { it.first }
+                        Text(if (syllabusItems.isEmpty()) "Argomenti da studiare" else "Argomenti studiati: $doneCnt su ${syllabusItems.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        syllabusItems.forEachIndexed { idx, (done, text) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    val updated = syllabusItems.toMutableList()
+                                    updated[idx] = !done to text
+                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                }
+                            ) {
+                                Checkbox(checked = done, onCheckedChange = {
+                                    val updated = syllabusItems.toMutableList()
+                                    updated[idx] = it to text
+                                    vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                })
+                                Text(text, textDecoration = if (done) TextDecoration.LineThrough else null, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = newTopicText,
+                                onValueChange = { newTopicText = it },
+                                label = { Text("Nuovo argomento") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(enabled = newTopicText.isNotBlank(), onClick = {
+                                val updated = syllabusItems + (false to newTopicText.trim())
+                                vm.saveSubject(subject.copy(syllabusNotes = updated.joinToString("\n") { (d, t) -> "${if (d) "1" else "0"}|$t" }))
+                                newTopicText = ""
+                            }) { Text("+") }
                         }
                     }
                 }

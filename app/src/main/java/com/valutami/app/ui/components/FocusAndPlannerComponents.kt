@@ -843,7 +843,7 @@ fun FullScreenFocusOverlay(
         AlertDialog(
             onDismissRequest = { showShieldExitConfirm = false },
             title = { Text("Uscire dalla modalità Focus?") },
-            text = { Text("Focus Shield è attivo per aiutarti a restare concentrato. Vuoi davvero ridurre la schermata immersiva? Il timer continuerà in background.") },
+            text = { Text("Il blocco delle app è attivo per aiutarti a restare concentrato. Vuoi davvero ridurre la schermata immersiva? Il timer continuerà in background.") },
             confirmButton = {
                 Button(onClick = {
                     showShieldExitConfirm = false
@@ -868,7 +868,7 @@ fun FullScreenFocusOverlay(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Focus Shield combina:\n• Schermo sempre acceso durante la sessione\n• Conferma di uscita anti-distrazione\n• Blocco Schermo OS (Screen Pinning)\n• Scorciatoie a Non Disturbare e Benessere Digitale",
+                        "Il blocco delle app comprende:\n• Schermo sempre acceso durante la sessione\n• Conferma di uscita anti-distrazione\n• Schermo fissato su ValutaMi\n• Scorciatoie a Non Disturbare e Benessere Digitale",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

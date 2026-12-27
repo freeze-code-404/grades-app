@@ -354,7 +354,7 @@ object SchoolPerformanceCalculator {
                 currentAverage = currentAvg,
                 targetDelta = delta,
                 maintenanceNumeric = null,
-                message = "Ti serve almeno ${fmt(req)} (peso ${nextWeightPercent.toInt()}%) per raggiungere ${fmt(targetAverage)}.",
+                message = "Ti serve almeno ${fmt(req)}${if (nextWeightPercent == 100.0) "" else " (in una prova che pesa ${nextWeightPercent.toInt()}%)"} per arrivare a ${fmt(targetAverage)}.",
                 secondaryHint = "Media attuale ${fmt(currentAvg)} (${fmt(delta)} rispetto all'obiettivo)."
             )
             else -> {

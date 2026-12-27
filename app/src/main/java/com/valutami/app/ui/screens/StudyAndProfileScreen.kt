@@ -109,9 +109,9 @@ fun StudyAndProfileScreen(
     val focusState by vm.focusState.collectAsStateWithLifecycle()
     val presets = remember {
         listOf(
-            FocusModePreset(0, "Sprint", 15),
-            FocusModePreset(1, "Pomodoro", 25),
-            FocusModePreset(2, "Deep Work", 50),
+            FocusModePreset(0, "Veloce", 15),
+            FocusModePreset(1, "Classico", 25),
+            FocusModePreset(2, "Lungo", 50),
             FocusModePreset(3, "Libero", 35)
         )
     }
@@ -184,13 +184,13 @@ fun StudyAndProfileScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Studio & Focus",
+                        "Studio",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        "Concentrazione, timer e cronologia",
+                        "Timer, sessioni e piano",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -468,7 +468,7 @@ fun StudyAndProfileScreen(
                         ) {
                             Icon(Icons.Default.OpenInFull, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Immersiva")
+                            Text("Schermo intero")
                         }
                         if (focusState.isActive) {
                             OutlinedButton(
@@ -536,7 +536,7 @@ fun StudyAndProfileScreen(
                         color = if (prefs.focusAppLockEnabled) visuals.successContainer else MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Text(
-                            text = if (prefs.focusAppLockEnabled) "🛡 Shield ON" else "Shield OFF",
+                            text = if (prefs.focusAppLockEnabled) "🛡 Blocco app attivo" else "Blocco app spento",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = if (prefs.focusAppLockEnabled) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,

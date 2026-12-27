@@ -2,14 +2,14 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="12dp"
-    android:background="#EEF2FF">
+    android:background="@drawable/widget_card"
+    android:padding="16dp">
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:text="@string/widget_loading"
-        android:textColor="#312E81"
+        android:textColor="#5A5D66"
         android:textSize="14sp" />
 </FrameLayout>

@@ -358,7 +358,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = "Aspetto, vibrazioni, timer, scuola e backup",
+                        text = "Aspetto, timer, notifiche, scuola e dati",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -374,10 +374,10 @@ fun SettingsScreen(
                 item {
                     SettingsSectionCard(
                         icon = Icons.Default.Palette,
-                        title = "Aspetto, Stile e Tipografia",
-                        subtitle = "Personalizza tema, design, palette e font senza perdere i dati"
+                        title = "Aspetto",
+                        subtitle = "Scegli tema, stile, colori e carattere"
                     ) {
-                        Text("Tema luminosità", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Chiaro o scuro", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ThemeMode.entries.forEach { mode ->
                                 FilterChip(
@@ -391,7 +391,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Stile Interfaccia (modificabile solo qui)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Stile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DesignStyle.entries.forEach { style ->
                                 val selected = uiState.preferences.designStyle == style
@@ -462,7 +462,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Palette e gradienti predefiniti", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Colori", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             GradientPreset.entries.chunked(2).forEach { pair ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -516,7 +516,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Stile tipografico (numeri tabulari)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Carattere", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FontPreset.entries.forEach { fp ->
                                 val selected = uiState.preferences.fontPreset == fp
@@ -547,14 +547,14 @@ fun SettingsScreen(
                         }
 
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Effetti animati obiettivi e bei voti", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Festeggia i bei voti con un'animazione", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(checked = uiState.preferences.celebrationsEnabled, onCheckedChange = {
                                 haptics?.trigger(HapticStyle.CLICK)
                                 vm.setCelebrationsEnabled(it)
                             })
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Colori dinamici Material You (sovrascrive palette)", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Usa i colori dello sfondo del telefono", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(checked = uiState.preferences.dynamicColorEnabled, onCheckedChange = {
                                 haptics?.trigger(HapticStyle.CLICK)
                                 vm.setDynamicColor(it)
@@ -658,11 +658,11 @@ fun SettingsScreen(
                 item {
                     SettingsSectionCard(
                         icon = Icons.Default.Vibration,
-                        title = "Vibrazioni e Feedback Aptico",
+                        title = "Vibrazioni",
                         subtitle = "Controlla le vibrazioni su tocchi, voti, completamenti e fine timer"
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Vibrazioni e feedback aptico", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Vibra quando tocco", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = uiState.preferences.hapticsEnabled,
                                 onCheckedChange = { enabled ->
@@ -918,7 +918,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Focus Shield (anti-distrazione)", color = MaterialTheme.colorScheme.onSurface)
+                                Text("Blocca le altre app", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Durante il timer a schermo intero blocca il telefono su ValutaMi: le altre app non si aprono finché non finisci o non scegli di uscire. Android ti chiederà conferma.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -955,8 +955,8 @@ fun SettingsScreen(
 
                     SettingsSectionCard(
                         icon = Icons.Default.LocationOn,
-                        title = "Arrivi a scuola? (Geofence & DND)",
-                        subtitle = "Attiva Non Disturbare all'arrivo e ripristina esattamente il filtro precedente quando esci."
+                        title = "Silenzioso a scuola",
+                        subtitle = "Quando arrivi a scuola il telefono va in Non disturbare. Finite le lezioni, o quando esci, torna com'era."
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -964,7 +964,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "Rilevamento automatico scuola",
+                                "Riconosci quando sono a scuola",
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
@@ -1070,7 +1070,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Auto-silenzioso all'arrivo (DND)", color = MaterialTheme.colorScheme.onSurface)
+                                Text("Metti in Non disturbare", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     if (hasDndPerm) "Non Disturbare: autorizzato" else "Non Disturbare: permesso necessario",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1143,7 +1143,7 @@ fun SettingsScreen(
                                 steps = 8
                             )
                             Text(
-                                "Soglia di uscita: ${exitThreshold}m (isteresi anti-oscillazione)",
+                                "Il silenzioso si spegne quando sei a più di ${exitThreshold} metri.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1387,7 +1387,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Notifiche intelligenti e riepilogo serale", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Notifiche e riepilogo della sera", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = prefs.notificationsEnabled,
                                 onCheckedChange = { enabled ->
@@ -1461,9 +1461,9 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Avvisi urgenti (stile chiamata)", color = MaterialTheme.colorScheme.onSurface)
+                                Text("Chiamami prima delle prove importanti", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    "Sveglia con suoneria e schermo intero (se consentito) per le prove segnate come urgenti.",
+                                    "Ti chiama a schermo intero prima delle prove che scegli tu.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1483,7 +1483,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Promemoria \"Com'è andata?\" post-prova", color = MaterialTheme.colorScheme.onSurface)
+                                Text("Chiedimi com'è andata dopo le prove", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Messaggi vari e incoraggianti dopo verifiche, interrogazioni ed esami con azioni rapide.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1566,7 +1566,7 @@ fun SettingsScreen(
                         subtitle = "Tutti i dati scolastici sono salvati in locale in sicurezza."
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Blocco privacy biometrico (impronta/volto)", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Apri l'app solo con impronta, volto o PIN", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = uiState.preferences.biometricLockEnabled,
                                 onCheckedChange = { enabled ->
@@ -1589,7 +1589,7 @@ fun SettingsScreen(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Protezione azioni sensibili", color = MaterialTheme.colorScheme.onSurface)
+                                Text("Proteggi le azioni importanti", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Richiede impronta, PIN o password per eliminare cronologia, carriere, ripristinare backup o azzerare i dati.",
                                     style = MaterialTheme.typography.labelSmall,

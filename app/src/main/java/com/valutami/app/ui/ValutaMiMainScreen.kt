@@ -149,6 +149,9 @@ fun ValutaMiMainScreen(
         onDeepLinkConsumed()
     }
 
+    // Back returns to Oggi before leaving the app. Declared first, so inner screens take precedence.
+    BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
+
     BackHandler(enabled = showSettings) {
         hapticsController.trigger(HapticStyle.CLICK)
         showSettings = false

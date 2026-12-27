@@ -8,10 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.glance.Button
-import androidx.glance.ButtonDefaults
+import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
@@ -35,6 +36,7 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.ColumnScope
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
@@ -43,6 +45,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.Text
+import com.valutami.app.R
 import com.valutami.app.ValutaMiApplication
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.TimetableSlotEntity
@@ -94,7 +97,7 @@ private fun LessonLine(slot: TimetableSlotEntity, data: WidgetData, colors: Widg
     Row(modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(hhmm(slot.startMinuteOfDay), style = style(colors.muted, options.size(13)))
         Spacer(GlanceModifier.width(8.dp))
-        Spacer(GlanceModifier.width(4.dp).height(16.dp).background(fixedColor(subject?.colorHex)).cornerRadius(2.dp))
+        Spacer(GlanceModifier.width(4.dp).height(16.dp).background(subjectColor(subject?.colorHex, options)).cornerRadius(2.dp))
         Spacer(GlanceModifier.width(8.dp))
         Text(subject?.name ?: "Lezione", style = style(colors.text, options.size(14)), maxLines = 1, modifier = GlanceModifier.defaultWeight())
         if (options.showDetails && slot.room.isNotBlank()) Text(slot.room, style = style(colors.muted, options.size(12)), maxLines = 1)
@@ -190,7 +193,7 @@ class ValutaMiTimetableWidget : GlanceAppWidget() {
                 style = style(colors.muted, options.size(13)), maxLines = 1
             )
             Row(GlanceModifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(GlanceModifier.width(5.dp).height(26.dp).background(fixedColor(subject?.colorHex)).cornerRadius(3.dp))
+                Spacer(GlanceModifier.width(5.dp).height(26.dp).background(subjectColor(subject?.colorHex, options)).cornerRadius(3.dp))
                 Spacer(GlanceModifier.width(10.dp))
                 Text(subject?.name ?: "Lezione", style = style(colors.text, options.size(20), bold = true), maxLines = 1, modifier = GlanceModifier.defaultWeight())
                 if (options.showDetails && main.room.isNotBlank() && LocalSize.current.width >= WIDE.width) {
@@ -243,7 +246,7 @@ class ValutaMiAgendaWidget : GlanceAppWidget() {
                     items(events, itemId = { it.id.hashCode().toLong() }) { event ->
                         Row(GlanceModifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                             CheckBox(checked = false, onCheckedChange = actionRunCallback<CompleteEventAction>(actionParametersOf(CompleteEventAction.EVENT_ID to event.id)))
-                            Spacer(GlanceModifier.width(4.dp).height(28.dp).background(fixedColor(data.subjects[event.subjectId]?.colorHex)).cornerRadius(2.dp))
+                            Spacer(GlanceModifier.width(4.dp).height(28.dp).background(subjectColor(data.subjects[event.subjectId]?.colorHex, options)).cornerRadius(2.dp))
                             Column(
                                 GlanceModifier.defaultWeight().padding(start = 10.dp, top = 4.dp, bottom = 4.dp)
                                     .clickable(actionStartActivity(openApp(context, 1, event.id, event.careerId)))
@@ -269,6 +272,7 @@ class CompleteEventAction : ActionCallback {
         val app = context.applicationContext as? ValutaMiApplication ?: return
         val event = app.database.dao().getAgendaEventById(parameters[EVENT_ID] ?: return) ?: return
         if (!event.isCompleted && !event.isDeleted) app.repository.saveAgendaEvent(event.copy(isCompleted = true))
+        ValutaMiAgendaWidget().update(context, glanceId)
     }
 
     companion object {
@@ -283,9 +287,10 @@ class ValutaMiFocusWidget : GlanceAppWidget() {
         val first = data.first()
         // Every second would drain the battery: only real changes redraw the widget.
         val timer = FocusTimerStateHolder.state.distinctUntilChangedBy { listOf(it.isActive, it.isRunning, it.isBreakPhase, it.title, it.totalSeconds) }
+        val initialTimer = FocusTimerStateHolder.state.value
         provideContent {
             val current by remember { data }.collectAsState(first)
-            val state by remember { timer }.collectAsState(FocusTimerStateHolder.state.value)
+            val state by remember { timer }.collectAsState(initialTimer)
             Content(current, state)
         }
     }
@@ -336,13 +341,10 @@ class ValutaMiFocusWidget : GlanceAppWidget() {
 
     @Composable
     private fun TimerButton(text: String, colors: WidgetColors, action: Action, modifier: GlanceModifier) {
-        Button(
-            text = text,
-            onClick = action,
-            maxLines = 1,
-            colors = ButtonDefaults.buttonColors(backgroundColor = colors.accent, contentColor = colors.onAccent),
-            modifier = modifier
-        )
+        Box(
+            modifier.height(44.dp).background(ImageProvider(R.drawable.widget_card), ContentScale.FillBounds, ColorFilter.tint(colors.accent)).clickable(action),
+            contentAlignment = Alignment.Center
+        ) { Text(text, style = style(colors.onAccent, 15.sp, bold = true), maxLines = 1) }
     }
 }
 

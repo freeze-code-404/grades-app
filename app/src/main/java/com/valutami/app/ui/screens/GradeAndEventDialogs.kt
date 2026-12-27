@@ -85,7 +85,8 @@ fun AddSchoolGradeDialog(
     onDismiss: () -> Unit,
     onSave: (subjectId: String, periodId: String, numeric: Double, label: String, category: GradeCategory, weight: Double, countsInAvg: Boolean, dateEpochDay: Long, topic: String, notes: String) -> Unit
 ) {
-    var selectedSubjectId by remember { mutableStateOf(existingGrade?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
+    // No subject is guessed: a grade must never land in the wrong one by accident.
+    var selectedSubjectId by remember { mutableStateOf(existingGrade?.subjectId ?: initialSubjectId ?: subjects.singleOrNull()?.id.orEmpty()) }
     var dateEpochDay by remember { mutableStateOf(existingGrade?.dateEpochDay ?: initialDateEpochDay) }
     var selectedPeriodId by remember {
         mutableStateOf(
@@ -106,6 +107,7 @@ fun AddSchoolGradeDialog(
     EditorSheet(
         title = if (isEstimate) "Quanto credi di aver preso?" else titleText,
         confirmLabel = when {
+            selectedSubjectId.isBlank() -> "Scegli la materia"
             parsedValue == null -> "Scegli un voto"
             isEstimate -> "Salva la stima"
             else -> "Salva ${gradeInput.trim()}"
@@ -307,12 +309,14 @@ fun AddAgendaEventDialog(
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
     existing: AgendaEventEntity? = null,
     isNew: Boolean = existing == null,
+    isUniversity: Boolean = false,
     defaultReminderOffsetsCsv: String = "60,1440",
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
     onSave: (AgendaEventEntity) -> Unit
 ) {
-    var type by remember { mutableStateOf(existing?.type ?: AgendaEventType.VERIFICA) }
+    var type by remember { mutableStateOf(existing?.type ?: if (isUniversity) AgendaEventType.ESAME else AgendaEventType.VERIFICA) }
+    val offTrack = if (isUniversity) setOf(AgendaEventType.VERIFICA, AgendaEventType.INTERROGAZIONE) else setOf(AgendaEventType.ESAME, AgendaEventType.PARZIALE)
     var agendaId by remember { mutableStateOf(existing?.agendaId ?: initialAgendaId ?: agendas.firstOrNull()?.id) }
     var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
     var subjectId by remember { mutableStateOf(existing?.subjectId) }
@@ -332,7 +336,7 @@ fun AddAgendaEventDialog(
 
     EditorSheet(
         title = if (isNew) "Nuovo impegno" else "Modifica impegno",
-        confirmLabel = if (isNew) "Aggiungi" else "Salva",
+        confirmLabel = if (finalTitle.isBlank()) "Scegli la materia o un titolo" else if (isNew) "Aggiungi" else "Salva",
         confirmEnabled = finalTitle.isNotBlank(),
         onDismiss = onDismiss,
         onDelete = onDelete,
@@ -363,7 +367,7 @@ fun AddAgendaEventDialog(
         }
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AgendaEventType.entries.forEach { t ->
+            AgendaEventType.entries.filter { it !in offTrack || it == type }.forEach { t ->
                 FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
             }
         }
@@ -509,12 +513,12 @@ fun AddTimetableSlotDialog(
     onDelete: (() -> Unit)? = null,
     onSave: (TimetableSlotEntity) -> Unit
 ) {
-    var subjectId by remember { mutableStateOf(existingSlot?.subjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
+    var subjectId by remember { mutableStateOf(existingSlot?.subjectId ?: subjects.singleOrNull()?.id.orEmpty()) }
     var dayOfWeek by remember { mutableIntStateOf(existingSlot?.dayOfWeek ?: initialDayOfWeek) }
     var start by remember { mutableIntStateOf(existingSlot?.startMinuteOfDay ?: initialStartMinute) }
     var end by remember { mutableIntStateOf(existingSlot?.endMinuteOfDay ?: (initialStartMinute + initialLengthMinutes)) }
     var pattern by remember { mutableStateOf(existingSlot?.weekPattern ?: WeekPattern.EVERY_WEEK) }
-    var room by remember { mutableStateOf(existingSlot?.room ?: subjects.firstOrNull()?.defaultRoom.orEmpty()) }
+    var room by remember { mutableStateOf(existingSlot?.room ?: subjects.singleOrNull()?.defaultRoom.orEmpty()) }
     var building by remember { mutableStateOf(existingSlot?.building.orEmpty()) }
     var notes by remember { mutableStateOf(existingSlot?.notes.orEmpty()) }
 
@@ -539,7 +543,7 @@ fun AddTimetableSlotDialog(
 
     EditorSheet(
         title = if (existingSlot == null) "Nuova lezione" else "Modifica lezione",
-        confirmLabel = if (existingSlot == null) "Aggiungi" else "Salva",
+        confirmLabel = if (subjectId.isBlank()) "Scegli la materia" else if (existingSlot == null) "Aggiungi" else "Salva",
         confirmEnabled = subjectId.isNotBlank() && end > start,
         onDismiss = onDismiss,
         onDelete = onDelete,
