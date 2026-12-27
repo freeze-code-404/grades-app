@@ -486,6 +486,8 @@ class UserPreferencesRepository(private val context: Context) {
         lastError = localPrefs.getString(LocalKeys.BACKUP_ERROR, null)
     )
 
+    suspend fun snapshot(): UserPreferences = preferences.first()
+
     suspend fun setTutorialCompleted(completed: Boolean) {
         context.valutaMiDataStore.edit { it[Keys.TUTORIAL_COMPLETED] = completed }
     }

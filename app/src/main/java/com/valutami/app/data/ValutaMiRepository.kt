@@ -145,6 +145,24 @@ class ValutaMiRepository(
         notifyChanged()
     }
 
+    /** Saves a new career whole: closing the app half way must never leave one without subjects. */
+    suspend fun createCareer(
+        career: CareerEntity,
+        agendas: List<AgendaBoardEntity>,
+        periods: List<AcademicPeriodEntity>,
+        subjects: List<SubjectEntity>
+    ) {
+        runInTransaction {
+            dao.upsertAgendas(agendas)
+            dao.upsertPeriods(periods)
+            dao.upsertSubjects(subjects)
+            dao.upsertCareer(career)
+        }
+        prefs.setActiveCareerId(career.id)
+        logHistory(career.id, "CARRIERA", "Nuova carriera: ${career.name}", "${subjects.size} materie", career.id)
+        notifyChanged()
+    }
+
     suspend fun deleteCareer(careerId: String) {
         runInTransaction {
             val existing = dao.getCareerById(careerId)
@@ -535,6 +553,28 @@ class ValutaMiRepository(
             details = session.notes.ifBlank { "Studio" },
             entityId = session.id
         )
+        notifyChanged()
+    }
+
+    /** Removes study sessions, and the minutes they had added to the event they belonged to. */
+    suspend fun deleteStudySessions(sessions: List<StudySessionEntity>) = changeStudySessions(sessions, removed = true)
+
+    suspend fun restoreStudySessions(sessions: List<StudySessionEntity>) = changeStudySessions(sessions, removed = false)
+
+    private suspend fun changeStudySessions(sessions: List<StudySessionEntity>, removed: Boolean) {
+        val careerId = sessions.firstOrNull()?.careerId ?: return
+        val now = System.currentTimeMillis()
+        runInTransaction {
+            dao.upsertStudySessions(sessions.map { it.copy(isDeleted = removed, updatedAt = now, needsSync = true) })
+            sessions.filter { it.linkedEventId != null }.groupBy { it.linkedEventId!! }.forEach { (eventId, own) ->
+                dao.getAgendaEventById(eventId)?.let { event ->
+                    val minutes = own.sumOf { it.durationMinutes } * if (removed) -1 else 1
+                    dao.upsertAgendaEvent(event.copy(actualMinutes = (event.actualMinutes + minutes).coerceAtLeast(0), updatedAt = now, needsSync = true))
+                }
+            }
+        }
+        val what = if (sessions.size == 1) "Sessione di studio" else "${sessions.size} sessioni di studio"
+        logHistory(careerId, "STUDIO", "$what: ${if (removed) "eliminazione" else "eliminazione annullata"}", "${sessions.sumOf { it.durationMinutes }} min")
         notifyChanged()
     }
 

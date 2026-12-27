@@ -1,5 +1,9 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.minutesLabel
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import com.valutami.app.ui.components.HelpText
 import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -147,7 +151,8 @@ fun StudyAndProfileScreen(
     val isRunning = focusState.isActive && focusState.isRunning
     var selectedSubjectId by remember(uiState.subjects) { mutableStateOf(uiState.subjects.firstOrNull()?.id) }
     var showStudyPlanDialog by remember { mutableStateOf(false) }
-    var showHistorySheetLocal by remember { mutableStateOf(false) }
+    var confirmDeleteSessions by remember { mutableStateOf(false) }
+    var shownSessions by remember { mutableIntStateOf(8) }
 
     val progress by animateFloatAsState(
         targetValue = ((displayTotal - displayRemaining).toFloat() / displayTotal.toFloat()).coerceIn(0f, 1f),
@@ -711,28 +716,20 @@ fun StudyAndProfileScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "Ultime sessioni registrate",
+                            "Le tue sessioni",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
-                        OutlinedButton(
-                            onClick = {
-                                haptics?.trigger(HapticStyle.CLICK)
-                                showHistorySheetLocal = true
-                            },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Cronologia", maxLines = 1, style = MaterialTheme.typography.labelMedium)
+                        if (uiState.studySessions.size > 1) {
+                            TextButton(onClick = { confirmDeleteSessions = true }) { Text("Elimina tutte") }
                         }
                     }
                     if (uiState.studySessions.isEmpty()) {
                         EmptyStateCard("Nessuna sessione ancora", "Completa il tuo primo blocco Focus per vedere i progressi qui.")
                     } else {
-                        uiState.studySessions.sortedByDescending { it.dateEpochDay }.take(8).forEachIndexed { idx, session ->
+                        uiState.studySessions.sortedByDescending { it.dateEpochDay }.take(shownSessions).forEachIndexed { idx, session ->
                             if (idx > 0) HorizontalDivider(color = visuals.cardBorderColor)
                             val sub = subjectMap[session.subjectId]
                             Row(
@@ -746,7 +743,17 @@ fun StudyAndProfileScreen(
                                     Text("${sub?.shortCode ?: "GEN"} • ${formatDayMonth(session.dateEpochDay)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 MonoDurationPill(session.durationMinutes)
+                                IconButton(onClick = { vm.deleteStudySessions(listOf(session)) }) {
+                                    Icon(
+                                        Icons.Default.DeleteOutline,
+                                        contentDescription = "Elimina la sessione di ${session.durationMinutes} minuti",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
+                        }
+                        if (uiState.studySessions.size > shownSessions) {
+                            TextButton(onClick = { shownSessions += 20 }, modifier = Modifier.fillMaxWidth()) { Text("Mostra altre") }
                         }
                     }
                 }
@@ -754,14 +761,21 @@ fun StudyAndProfileScreen(
         }
     }
 
-    if (showHistorySheetLocal) {
-        ActivityHistorySheet(
-            activity = activity,
-            entries = uiState.activityHistory,
-            protectWithOwnerAuth = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled,
-            onClearHistory = { vm.clearActivityHistory(career.id) },
-            onNotify = { vm.showMessage(it) },
-            onDismiss = { showHistorySheetLocal = false }
+    if (confirmDeleteSessions) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSessions = false },
+            title = { Text("Eliminare tutte le sessioni?") },
+            text = { Text("Sono ${uiState.studySessions.size}, per ${minutesLabel(totalStudiedMinutes)} di studio. I minuti spariranno anche dai grafici.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDeleteSessions = false
+                        vm.deleteStudySessions(uiState.studySessions)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Elimina tutte") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSessions = false }) { Text("Annulla") } }
         )
     }
 

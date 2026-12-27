@@ -325,8 +325,7 @@ class ValutaMiViewModel(
             schoolYearTier = if (type == CareerType.SCUOLA_MEDIA) SchoolYearTier.SCUOLA_MEDIA else tier,
             updatedAt = now
         )
-        repository.saveCareer(career, setActive = true)
-        repository.saveAgenda(
+        val agendas = listOf(
             AgendaBoardEntity(
                 id = UUID.randomUUID().toString(),
                 careerId = careerId,
@@ -334,9 +333,7 @@ class ValutaMiViewModel(
                 colorHex = "#3949AB",
                 description = "Prove principali",
                 updatedAt = now
-            )
-        )
-        repository.saveAgenda(
+            ),
             AgendaBoardEntity(
                 id = UUID.randomUUID().toString(),
                 careerId = careerId,
@@ -350,40 +347,37 @@ class ValutaMiViewModel(
         val today = LocalDate.now()
         val baseStart = LocalDate.of(today.year - if (today.monthValue < 9) 1 else 0, 9, 15)
         var firstPeriodId: String? = null
-        periodNames.forEachIndexed { idx, pName ->
+        val periods = periodNames.mapIndexed { idx, pName ->
             val pid = UUID.randomUUID().toString()
             if (idx == 0) firstPeriodId = pid
             val months = (9 / periodNames.size.coerceAtLeast(1)).coerceAtLeast(2)
-            repository.savePeriod(
-                AcademicPeriodEntity(
-                    id = pid,
-                    careerId = careerId,
-                    name = pName,
-                    startDateEpochDay = baseStart.plusMonths((idx * months).toLong()).toEpochDay(),
-                    endDateEpochDay = baseStart.plusMonths(((idx + 1) * months).toLong()).toEpochDay(),
-                    sortOrder = idx,
-                    updatedAt = now
-                )
+            AcademicPeriodEntity(
+                id = pid,
+                careerId = careerId,
+                name = pName,
+                startDateEpochDay = baseStart.plusMonths((idx * months).toLong()).toEpochDay(),
+                endDateEpochDay = baseStart.plusMonths(((idx + 1) * months).toLong()).toEpochDay(),
+                sortOrder = idx,
+                updatedAt = now
             )
         }
 
         val colors = mutableListOf<String>()
-        subjectTemplates.forEach { sName ->
+        val subjects = subjectTemplates.map { sName ->
             colors += SubjectColors.next(colors)
-            repository.saveSubject(
-                SubjectEntity(
-                    id = UUID.randomUUID().toString(),
-                    careerId = careerId,
-                    periodId = firstPeriodId.takeIf { type == CareerType.UNIVERSITA },
-                    name = sName,
-                    shortCode = sName.take(3).uppercase(),
-                    colorHex = colors.last(),
-                    targetGrade = target,
-                    cfu = 6,
-                    updatedAt = now
-                )
+            SubjectEntity(
+                id = UUID.randomUUID().toString(),
+                careerId = careerId,
+                periodId = firstPeriodId.takeIf { type == CareerType.UNIVERSITA },
+                name = sName,
+                shortCode = sName.take(3).uppercase(),
+                colorHex = colors.last(),
+                targetGrade = target,
+                cfu = 6,
+                updatedAt = now
             )
         }
+        repository.createCareer(career, agendas, periods, subjects)
 
         repository.prefs.setOnboardingCompleted(true)
     }
@@ -720,6 +714,14 @@ class ValutaMiViewModel(
 
     fun deleteAttendance(recordId: String) = viewModelScope.launch {
         repository.deleteAttendance(recordId)
+    }
+
+    fun deleteStudySessions(sessions: List<StudySessionEntity>) = viewModelScope.launch {
+        if (sessions.isEmpty()) return@launch
+        repository.deleteStudySessions(sessions)
+        showMessage(if (sessions.size == 1) "Sessione eliminata." else "${sessions.size} sessioni eliminate.") {
+            viewModelScope.launch { repository.restoreStudySessions(sessions) }
+        }
     }
 
     fun saveStudySession(session: StudySessionEntity) = viewModelScope.launch {

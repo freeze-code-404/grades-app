@@ -328,7 +328,7 @@ private fun QuickAddBar(
                 trailingIcon = {
                     if (parsed != null) {
                         IconButton(onClick = { submit() }) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Aggiungi impegno", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Salva quello che hai scritto", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 },

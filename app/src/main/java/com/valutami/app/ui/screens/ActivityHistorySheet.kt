@@ -128,7 +128,7 @@ fun ActivityHistorySheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${entries.size} azioni registrate in locale",
+                            text = if (entries.size == 1) "1 azione, solo su questo telefono" else "${entries.size} azioni, solo su questo telefono",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -190,7 +190,7 @@ fun ActivityHistorySheet(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Qui vedrai voti, esami, eventi, sessioni di studio e operazioni di sicurezza.",
+                            text = "Qui trovi l'elenco delle cose che fai nell'app: un voto aggiunto, un impegno spostato.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -224,7 +224,7 @@ fun ActivityHistorySheet(
             },
             title = { Text("Eliminare la cronologia?") },
             text = {
-                Text("Stai per eliminare tutte le ${entries.size} voci della cronologia per questa carriera. I tuoi voti, esami e agenda non verranno modificati.")
+                Text("Si cancella solo l'elenco delle azioni di questo percorso. Voti, impegni e sessioni di studio restano: le sessioni si eliminano dalla scheda Studio.")
             },
             confirmButton = {
                 Button(
