@@ -5,6 +5,7 @@ import com.valutami.app.domain.help.HelpTopic
 import com.valutami.app.ui.components.SliderRow
 import com.valutami.app.ui.components.plainNumber
 import com.valutami.app.ui.components.SubjectPicker
+import com.valutami.app.ui.components.EmptyStateCard
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
@@ -114,7 +115,7 @@ fun AnalyticsAndSimulatorsScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Rendimento e Simulatori",
+                    "Come stai andando",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
@@ -131,7 +132,15 @@ fun AnalyticsAndSimulatorsScreen(
         }
 
         // Studio: Previsto vs Effettivo + Carico Energia giornaliero (Ellie / Structured)
-        if (career.type.isSchool1To10 && schoolSummary != null) {
+        // Before the first grade, charts full of zeros would say nothing.
+        if (schoolSummary != null && schoolSummary.gradedSubjectsCount == 0) {
+            item {
+                EmptyStateCard(
+                    if (selectedPeriodId == null) "Qui vedrai come stai andando" else "Nessun voto in questo periodo",
+                    "Dopo il primo voto trovi media, andamento e quanto ti serve per arrivare al tuo obiettivo."
+                )
+            }
+        } else if (career.type.isSchool1To10 && schoolSummary != null) {
             // Summary KPI Bento Grid
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -186,7 +195,7 @@ fun AnalyticsAndSimulatorsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             },
-                            subtitle = if ((schoolSummary.stdDeviation ?: 9.0) <= 1.0) "I tuoi voti si somigliano" else "I tuoi voti cambiano molto",
+                            subtitle = if (schoolSummary.stdDeviation == null) "Servono più voti" else if (schoolSummary.stdDeviation <= 1.0) "Voti simili tra loro" else "Voti molto diversi",
                             modifier = Modifier.weight(1f)
                         )
                     }

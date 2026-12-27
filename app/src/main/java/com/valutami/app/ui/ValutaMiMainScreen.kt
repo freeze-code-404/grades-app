@@ -1,5 +1,11 @@
 package com.valutami.app.ui
 
+import com.valutami.app.ui.onboarding.tourTarget
+import com.valutami.app.ui.onboarding.TourTarget
+import com.valutami.app.ui.onboarding.TourStep
+import com.valutami.app.ui.onboarding.TourState
+import com.valutami.app.ui.onboarding.LocalTour
+import com.valutami.app.ui.onboarding.AppTourOverlay
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -172,7 +178,17 @@ fun ValutaMiMainScreen(
         }
     }
 
-    CompositionLocalProvider(LocalValutaMiHaptics provides hapticsController) {
+    val tour = remember { TourState() }
+    LaunchedEffect(uiState.preferences.tutorialCompleted, uiState.activeCareer != null) {
+        // Never over something the student opened on purpose, such as a notification.
+        if (!uiState.preferences.tutorialCompleted && uiState.activeCareer != null && pendingDeepLink == null && !focusState.isActive && tour.step == null) {
+            showSettings = false
+            selectedTab = 0
+            tour.step = TourStep.WELCOME
+        }
+    }
+
+    CompositionLocalProvider(LocalValutaMiHaptics provides hapticsController, LocalTour provides tour) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -210,7 +226,9 @@ fun ValutaMiMainScreen(
                         ) {
                             tabs.forEachIndexed { index, tab ->
                                 val isSelected = selectedTab == index
+                                val tourTab = listOf(null, TourTarget.TAB_AGENDA, TourTarget.TAB_SUBJECTS, TourTarget.TAB_ANALYSIS, TourTarget.TAB_STUDY)[index]
                                 NavigationBarItem(
+                                    modifier = if (tourTab == null) Modifier else Modifier.tourTarget(tourTab),
                                     selected = isSelected,
                                     onClick = {
                                         if (selectedTab != index) {
@@ -328,7 +346,12 @@ fun ValutaMiMainScreen(
                     activity = activity,
                     uiState = uiState,
                     vm = vm,
-                    onBack = { showSettings = false }
+                    onBack = { showSettings = false },
+                    onStartTour = {
+                        showSettings = false
+                        selectedTab = 0
+                        tour.step = TourStep.WELCOME
+                    }
                 )
             }
 
@@ -366,6 +389,8 @@ fun ValutaMiMainScreen(
                 onToggleTimerSound = { vm.setTimerSoundEnabled(!uiState.preferences.timerSoundEnabled) },
                 ringtoneLabel = activeRingtoneLabel
             )
+
+            if (!showSettings) AppTourOverlay(tour, onTab = { selectedTab = it }, onFinish = { vm.setTutorialCompleted() })
 
             CelebrationOverlay(
                 event = celebrationEvent,

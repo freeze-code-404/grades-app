@@ -1,5 +1,6 @@
 package com.valutami.app.ui
 
+import com.valutami.app.domain.timetable.SubjectColors
 import android.app.Activity
 import android.content.Context
 import androidx.lifecycle.ViewModel
@@ -366,7 +367,9 @@ class ValutaMiViewModel(
             )
         }
 
-        subjectTemplates.forEachIndexed { idx, sName ->
+        val colors = mutableListOf<String>()
+        subjectTemplates.forEach { sName ->
+            colors += SubjectColors.next(colors)
             repository.saveSubject(
                 SubjectEntity(
                     id = UUID.randomUUID().toString(),
@@ -374,8 +377,8 @@ class ValutaMiViewModel(
                     periodId = firstPeriodId.takeIf { type == CareerType.UNIVERSITA },
                     name = sName,
                     shortCode = sName.take(3).uppercase(),
-                    colorHex = SubjectColorPalette[idx % SubjectColorPalette.size],
-                    targetGrade = if (type.isSchool1To10) 7.5 else 27.0,
+                    colorHex = colors.last(),
+                    targetGrade = target,
                     cfu = 6,
                     updatedAt = now
                 )
@@ -383,7 +386,6 @@ class ValutaMiViewModel(
         }
 
         repository.prefs.setOnboardingCompleted(true)
-        showMessage("Carriera creata! Buono studio con ValutaMi.")
     }
 
     fun saveCareer(career: CareerEntity, setActive: Boolean = false) = viewModelScope.launch {
@@ -748,6 +750,8 @@ class ValutaMiViewModel(
     fun setBiometricLock(enabled: Boolean) = viewModelScope.launch {
         repository.prefs.setBiometricLockEnabled(enabled)
     }
+
+    fun setTutorialCompleted() = viewModelScope.launch { repository.prefs.setTutorialCompleted(true) }
 
     fun setProtectSensitiveActions(enabled: Boolean) = viewModelScope.launch {
         repository.prefs.setProtectSensitiveActions(enabled)

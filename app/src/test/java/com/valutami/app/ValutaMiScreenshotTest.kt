@@ -259,7 +259,7 @@ class ValutaMiScreenshotTest {
                 designStyle = DesignStyle.ELLIE_EDITORIAL
             ) {
                 com.valutami.app.ui.onboarding.OnboardingScreen(
-                    onCompleteSetup = { _, _, _, _, _ -> },
+                    onCompleteSetup = { _, _, _ -> },
                     onLoadDemoData = {}
                 )
             }
@@ -278,7 +278,7 @@ class ValutaMiScreenshotTest {
                 designStyle = DesignStyle.ELLIE_EDITORIAL
             ) {
                 com.valutami.app.ui.onboarding.OnboardingScreen(
-                    onCompleteSetup = { _, _, _, _, _ -> },
+                    onCompleteSetup = { _, _, _ -> },
                     onLoadDemoData = {}
                 )
             }

@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.onboarding.tourTarget
+import com.valutami.app.ui.onboarding.TourTarget
 import com.valutami.app.ui.components.HelpDot
 import com.valutami.app.ui.components.HelpText
 import com.valutami.app.domain.help.HelpTopic
@@ -272,6 +274,7 @@ fun HomeDashboardScreen(
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier
+                                .tourTarget(TourTarget.SETTINGS)
                                 .size(44.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -480,7 +483,7 @@ fun HomeDashboardScreen(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
                                     HelpText(
-                                        "LA TUA MEDIA", HelpTopic.AVERAGE,
+                                        "LA TUA MEDIA", HelpTopic.AVERAGE, modifier = Modifier.tourTarget(TourTarget.HELP),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
@@ -492,7 +495,7 @@ fun HomeDashboardScreen(
                                         color = heroPrimaryText
                                     )
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Surface(
+                                        if (schoolSummary.gradedSubjectsCount > 0) Surface(
                                             color = heroPillBg,
                                             shape = RoundedCornerShape(999.dp),
                                             modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
@@ -633,7 +636,7 @@ fun HomeDashboardScreen(
                             Button(
                                 onClick = { showAddGradeDialog = true },
                                 enabled = uiState.subjects.isNotEmpty(),
-                                modifier = Modifier.weight(1.15f),
+                                modifier = Modifier.tourTarget(TourTarget.ADD_GRADE).weight(1.15f),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                 colors = if (isEditorial) {
                                     ButtonDefaults.buttonColors(
@@ -763,7 +766,7 @@ fun HomeDashboardScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    if (openTodoCount == 0) "Tutto completato!" else if (openTodoCount == 1) "1 cosa in sospeso" else "$openTodoCount cose in sospeso",
+                                    if (openTodoCount == 0) (if (doneTodos.isEmpty()) "Ancora niente" else "Tutto fatto!") else if (openTodoCount == 1) "1 cosa in sospeso" else "$openTodoCount cose in sospeso",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

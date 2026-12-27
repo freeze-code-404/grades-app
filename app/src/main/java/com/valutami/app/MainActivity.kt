@@ -184,8 +184,8 @@ class MainActivity : FragmentActivity() {
                     )
                     !uiState.preferences.onboardingCompleted && uiState.careers.isEmpty() -> {
                         OnboardingScreen(
-                            onCompleteSetup = { name, type, yearLabel, periodNames, subjectTemplates ->
-                                vm.createCareerFromOnboarding(name, type, yearLabel, periodNames, subjectTemplates)
+                            onCompleteSetup = { draft, periods, subjects ->
+                                vm.createCareerFromOnboarding(draft.name, draft.type, draft.year, periods, subjects, draft.tier, draft.target)
                             },
                             onLoadDemoData = { vm.loadDemoData() },
                             onRestoreBackup = { vm.restoreBackup(it) }

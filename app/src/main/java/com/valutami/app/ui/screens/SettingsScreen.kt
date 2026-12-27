@@ -161,7 +161,8 @@ fun SettingsScreen(
     activity: FragmentActivity?,
     uiState: ValutaMiUiState,
     vm: ValutaMiViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onStartTour: () -> Unit = {}
 ) {
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     var guideQuery by rememberSaveable { mutableStateOf("") }
@@ -385,6 +386,9 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (section == SettingsSection.GUIDE) item(key = "tour") {
+                    Button(onClick = onStartTour, modifier = Modifier.fillMaxWidth()) { Text("Rifai il giro dell'app") }
+                }
                 if (section == SettingsSection.GUIDE) guideItems(guideQuery, { guideQuery = it }, guideTopic, { guideTopic = it })
                 if (section == null) item(key = "menu") {
                     SettingsMenu(uiState, autoBackup) { chosen ->

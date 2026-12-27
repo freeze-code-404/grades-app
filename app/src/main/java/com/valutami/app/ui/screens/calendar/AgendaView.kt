@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens.calendar
 
+import com.valutami.app.ui.onboarding.tourTarget
+import com.valutami.app.ui.onboarding.TourTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -130,7 +132,7 @@ fun AgendaView(
         contentPadding = PaddingValues(bottom = 96.dp)
     ) {
         item(key = "week") { WeekStrip(events, subjects, today, selectedDay, onSelectDay) }
-        item(key = "quick") { QuickAddBar(subjects.values.toList(), today, selectedDay, onQuickAdd, onQuickAddDetails) }
+        item(key = "quick") { Box(Modifier.tourTarget(TourTarget.QUICK_ADD)) { QuickAddBar(subjects.values.toList(), today, selectedDay, onQuickAdd, onQuickAddDetails) } }
 
         if (selectedDay != null) {
             item(key = "day-title") {
