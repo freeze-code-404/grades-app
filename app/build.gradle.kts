@@ -27,12 +27,12 @@ if (hasGoogleServices && googleWebClientId.isEmpty()) {
 
 android {
     namespace = "com.valutami.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.valutami.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 6
         versionName = "2.6.0"
 

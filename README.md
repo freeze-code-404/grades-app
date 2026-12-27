@@ -43,7 +43,7 @@ Per problemi o idee: [valutami.assistenza@gmail.com](mailto:valutami.assistenza@
 
 Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, Glance, ML Kit e, facoltativo, Firebase.
 
-Servono JDK 17 o successivo e l'SDK Android 35.
+Servono JDK 17 o successivo e l'SDK Android 36.
 
 ```bash
 ./gradlew assembleDebug

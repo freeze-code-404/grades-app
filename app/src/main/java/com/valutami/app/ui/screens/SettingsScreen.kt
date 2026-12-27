@@ -1715,6 +1715,9 @@ fun SettingsScreen(
                                 Text("Cancella tutto")
                             }
                         }
+                        TextButton(onClick = {
+                            if (!SupportContact.openPrivacyPolicy(context)) vm.showMessage("Non trovo un browser su questo telefono.")
+                        }) { Text("Informativa sulla privacy") }
                         Text(
                             "ValutaMi ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelSmall,
@@ -2111,10 +2114,10 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showBackgroundLocationDisclosure = false },
             icon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Posizione in background") },
+            title = { Text("La posizione, anche ad app chiusa") },
             text = {
                 Text(
-                    "ValutaMi usa la posizione in background circa ogni 15 minuti (tramite WorkManager) esclusivamente per verificare se sei arrivato a scuola e attivare/ripristinare Non Disturbare anche ad app chiusa.\n\nLe coordinate restano solo in locale sul dispositivo e non vengono mai inviate a server esterni o backup cloud.\n\nNella schermata successiva puoi scegliere \"Consenti sempre\" (o attivarlo in seguito da Impostazioni app → Posizione)."
+                    "ValutaMi legge la tua posizione circa ogni 15 minuti, anche quando l'app è chiusa o non la stai usando. Serve solo a capire se sei arrivato a scuola, per attivare e poi togliere Non disturbare.\n\nLa posizione resta su questo telefono: non viene inviata a nessuno e non entra nelle copie.\n\nNella prossima schermata scegli \"Consenti sempre\". Puoi cambiare idea quando vuoi."
                 )
             },
             confirmButton = {

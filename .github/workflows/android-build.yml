@@ -77,13 +77,13 @@ jobs:
             exit 1
           fi
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK and Play Store Bundle
         env:
           VALUTAMI_STORE_PASSWORD: ${{ secrets.VALUTAMI_STORE_PASSWORD }}
           VALUTAMI_KEY_ALIAS: ${{ secrets.VALUTAMI_KEY_ALIAS }}
           VALUTAMI_KEY_PASSWORD: ${{ secrets.VALUTAMI_KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --stacktrace
+          ./gradlew assembleRelease bundleRelease --stacktrace
           VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="ValutaMi-${GITHUB_REF_NAME}-release.apk"; else NAME="ValutaMi-${VERSION}-prova-${GITHUB_RUN_NUMBER}.apk"; fi
           echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
@@ -94,6 +94,14 @@ jobs:
         with:
           name: ValutaMi-release-apk
           path: app/build/outputs/apk/release/${{ env.APK_NAME }}
+          retention-days: 90
+
+      # For the Play Store only, uploaded by hand from the Play Console: it cannot be installed directly.
+      - name: Upload Play Store Bundle Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ValutaMi-play-store-aab
+          path: app/build/outputs/bundle/release/app-release.aab
           retention-days: 90
 
   # Only a version tag gets here, and only this job may write to the repository.
