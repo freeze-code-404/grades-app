@@ -140,7 +140,11 @@ before publishing.
 - Reported by the owner as working on real phones: Google sign-in, sync, Drive backup. Support address selected in Firebase.
 - `PhoneCalendarSync`: optional, off by default, permission asked only when turned on. One way (ValutaMi to phone), in a separate local read-only calendar; other calendars are never read or changed. The setting stays on this phone.
 
+- Play Store: target API 36 (required for new apps since 31/8/2026), AGP 8.9.3. CI also builds an AAB, uploaded by hand. Listing, images and form answers are in `store/`.
+- Android 16 emulator (`system-images;android-36;aosp_atd;x86_64`): `AppFlowTest` 10/10. It draws only after `setprop debug.hwui.drawing_enabled 1`; run `cmd package compile -m speed` first or the slow start counts as a freeze.
+
 ### Left before publishing (owner)
+- Follow `store/PUBBLICARE.md`: a Play account needs an adult (18+), age groups must be chosen, GitHub Pages must be on or the privacy link in the app does not open.
 - `docs/PRIVACY.md` is a draft: fill in the square brackets, have an adult or expert check it, then link it from the app.
 - Licence of the code. Tag `v2.6.0` only when the owner says so.
 
