@@ -136,9 +136,13 @@ before publishing.
 - A new career is saved whole (`createCareer`), so closing the app half way cannot leave it without subjects.
 - Support address: valutami.assistenza@gmail.com (`SupportContact`). The owner must also select it in Firebase, Google sign-in.
 
-### Left before publishing
-- Privacy policy and consent for minors before opening sync to the public. Licence of the code not chosen.
-- Checks on a real phone with Android 10+: Google sign-in, sync between two phones, Drive backup after 24 hours.
+- Checked on the emulator: blank card in the recent apps with the lock on, widget previews in the picker, consent before the Google sign-in.
+- Reported by the owner as working on real phones: Google sign-in, sync, Drive backup. Support address selected in Firebase.
+- Calendar permissions removed: `SystemCalendarBridge` only opens the phone's calendar with the event filled in.
+
+### Left before publishing (owner)
+- `docs/PRIVACY.md` is a draft: fill in the square brackets, have an adult or expert check it, then link it from the app.
+- Licence of the code. Tag `v2.6.0` only when the owner says so.
 
 ## UI rules
 - Editors use `EditorSheet`; dates and times are picked, never typed. Nothing personal (grade, subject) is preselected.
