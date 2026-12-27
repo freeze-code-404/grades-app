@@ -32,7 +32,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | 4 | Improved GPS school geofence + DND (active check + restore previous filter) | P2 | ORIGINAL_REQUEST #4 |
 | 5 | Activity history (`cronologia`) + double-confirm delete + biometric gate | P1 | ORIGINAL_REQUEST #5 |
 | 6 | Owner verification (biometric/device credential) for sensitive actions & reset (API 26–35 safe) | P1 | ORIGINAL_REQUEST #6 |
-| 7 | AI planner & assistant (BYO Keystore API key, read app context, confirmed actions) | P4 | ORIGINAL_REQUEST #7 |
+| 7 | AI planner & assistant (read app context, confirmed actions; AI service NOT decided, see "Fase 4" notes) | P4 | ORIGINAL_REQUEST #7 |
 | 8 | Enhanced deterministic non-AI study/work planner | P4 | ORIGINAL_REQUEST #8 |
 | 9 | Student-friendly Guide / Help screen (10–18 yo Italian students) | P5 | ORIGINAL_REQUEST #9 |
 | 10 | Interactive, skippable, re-runnable first-use tutorial | P5 | ORIGINAL_REQUEST #10 |
@@ -58,11 +58,31 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
 | P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
 
+## Fase 4 — Note sull'assistente AI (#7)
+
+**La scelta del servizio AI è rimandata: non decidere ora.**
+
+### Già concordato
+- L'AI propone e salva solo dopo conferma dell'utente.
+- Nessuna eliminazione o reset da parte dell'AI.
+- Ogni azione dell'AI va in cronologia.
+- App completa anche senza AI, con piani di studio offline e gratuiti.
+- Consenso e privacy da chiarire prima della pubblicazione (molti utenti minorenni).
+
+### Opzioni aperte
+- **A) Chiave API personale dell'utente**: nessun costo per lo sviluppatore, ma scomoda per i più piccoli.
+- **B) Server dello sviluppatore con modello a consumo**: circa 0,20 $ al mese per studente attivo (stima, prezzi da verificare), con limiti per utente e tetto di spesa.
+- **C) Ollama**: gratis sul PC dello sviluppatore per sviluppo e prove; per il pubblico serve un server, costoso se con scheda grafica.
+- **Esclusa**: la chiave API dello sviluppatore dentro l'app, perché si può estrarre.
+
+### Proposta da valutare
+- Indirizzo del servizio AI configurabile, per poter passare da un'opzione all'altra.
+
 ## Interface Contracts
 - **Room v5 (`ValutaMiDatabase`)**: Idempotent `MIGRATION_1_2`..`MIGRATION_4_5` (`hasColumn`, `IF NOT EXISTS`). `ValutaMiBackupPayload.schemaVersion = 5`, includes `activityHistory: List<ActivityHistoryEntity> = emptyList()`. Backward compatible with v1–v4 JSON via `ignoreUnknownKeys = true` + default values.
 - **`CareerType.isSchool1To10`**: Canonical check for 1–10 grading scale (`SCUOLA` + `SCUOLA_MEDIA`). Never compare `== CareerType.SCUOLA` for scale/UI branching unless specifically distinguishing High School MIM credits (`SchoolYearTier.SCUOLA_MEDIA -> null`).
 - **`BiometricLockManager.authenticateSensitiveAction(activity, title, subtitle, onSuccess, onError)`**: API 26–29 uses `BIOMETRIC_WEAK or DEVICE_CREDENTIAL` or `setDeviceCredentialAllowed(true)` (avoiding `BIOMETRIC_STRONG | DEVICE_CREDENTIAL` crash on API < 30). API 30+ uses `BIOMETRIC_STRONG or BIOMETRIC_WEAK or DEVICE_CREDENTIAL`.
-- **`SecureKeyStore` (`valutami_secure_keystore.xml`)**: Excluded in `backup_rules.xml` & `data_extraction_rules.xml`. Never write API keys to DataStore or logs.
+- **`SecureKeyStore` (`valutami_secure_keystore.xml`)** (only if option A of the "Fase 4" notes is chosen): Excluded in `backup_rules.xml` & `data_extraction_rules.xml`. Never write API keys to DataStore or logs.
 - **Notification Deep Links**: Intent extras `valutami_nav_tab`, `valutami_open_event_id`, `valutami_open_grade_conv_event_id`, `valutami_open_focus` handled in `MainActivity` / `ValutaMiMainScreen`.
 - **Per-phase Gate**: `./gradlew testDebugUnitTest lintDebug assembleDebug` pass + real Android emulator launch & PNG screenshots in `/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e5880dde-9d65-48be-85a0-cb0c62804350` + Reviewer `APPROVE` + Auditor `CLEAN` + clean git commit (excluding `.agents/`) + Italian report to Sentinel.
 
