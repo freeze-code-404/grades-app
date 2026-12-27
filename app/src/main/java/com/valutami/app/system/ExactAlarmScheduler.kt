@@ -36,6 +36,7 @@ enum class AlarmKind(val prefix: String) {
 object ExactAlarmScheduler {
     private const val PREFS_NAME = "valutami_scheduled_alarms"
     private const val KEY_ENTRIES = "entries"
+    private const val SNOOZE_ENTRY_PARTS = 6
 
     const val MAX_OFFSETS_PER_EVENT = 6
     private const val MAX_OFFSET_MINUTES = 43_200 // 30 days
@@ -309,64 +310,55 @@ object ExactAlarmScheduler {
         }
     }
 
+    private fun trigger(
+        context: Context,
+        kind: AlarmKind,
+        entityId: String,
+        slot: Int,
+        triggerAt: Long?,
+        now: Long,
+        extras: Intent.() -> Unit = {}
+    ): String? {
+        if (triggerAt == null || triggerAt <= now + 1_000L) return null
+        val req = buildRequestCode(kind, entityId, slot)
+        val intent = Intent(context, ValutaMiAlarmReceiver::class.java).apply {
+            action = actionForKind(kind)
+            putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, entityId)
+            extras()
+        }
+        val scheduled = scheduleTrigger(context, req, triggerAt, intent, isUrgentAlarm = kind == AlarmKind.URGENT_CALL)
+        return if (scheduled) "$entityId|$req|${kind.prefix}" else null
+    }
+
+    private fun eventReminders(context: Context, event: AgendaEventEntity, now: Long): List<String> =
+        if (event.isCompleted) emptyList() else parseReminderOffsetsMinutes(event.reminderOffsetsCsv).mapNotNull { offset ->
+            trigger(context, AlarmKind.EVENT_REMINDER, event.id, offset, computeEventAlarmMillis(event, offset), now) {
+                putExtra(ValutaMiAlarmReceiver.EXTRA_OFFSET_MINUTES, offset)
+            }
+        }
+
+    private fun urgentAlert(context: Context, event: AgendaEventEntity, prefs: UserPreferences, now: Long): String? =
+        if (!prefs.urgentCallAlertsEnabled) null
+        else trigger(context, AlarmKind.URGENT_CALL, event.id, 0, computeUrgentAlarmMillis(event), now)
+
+    /** Asked even when the test is already ticked as done: that is exactly when there is a grade to tell. */
+    private fun postEventPrompt(context: Context, event: AgendaEventEntity, prefs: UserPreferences, now: Long): String? =
+        if (!prefs.postEventPromptEnabled) null
+        else trigger(context, AlarmKind.POST_EVENT, event.id, 0, computePostEventPromptMillis(event), now) {
+            putExtra(ValutaMiAlarmReceiver.EXTRA_ATTEMPT, 0)
+        }
+
     fun rescheduleEvent(context: Context, event: AgendaEventEntity, prefs: UserPreferences) {
         val appContext = context.applicationContext
         cancelEntity(appContext, event.id)
-        if (!prefs.notificationsEnabled || event.isCompleted) return
-
+        if (!prefs.notificationsEnabled) return
+        if (event.dateEpochDay > LocalDate.now().toEpochDay() + WINDOW_DAYS_AHEAD) return
         val now = System.currentTimeMillis()
-        val maxEpoch = LocalDate.now().plusDays(WINDOW_DAYS_AHEAD).toEpochDay()
-        if (event.dateEpochDay > maxEpoch) return
-
-        val added = mutableListOf<String>()
-
-        val offsets = parseReminderOffsetsMinutes(event.reminderOffsetsCsv)
-        offsets.forEachIndexed { idx, offsetMin ->
-            val triggerAt = computeEventAlarmMillis(event, offsetMin) ?: return@forEachIndexed
-            if (triggerAt > now + 1_000L) {
-                val req = buildRequestCode(AlarmKind.EVENT_REMINDER, event.id, offsetMin)
-                val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                    action = ValutaMiAlarmReceiver.ACTION_FIRE_EVENT_REMINDER
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, event.id)
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_OFFSET_MINUTES, offsetMin)
-                }
-                if (scheduleTrigger(appContext, req, triggerAt, intent, isUrgentAlarm = false)) {
-                    added.add("${event.id}|$req|${AlarmKind.EVENT_REMINDER.prefix}")
-                }
-            }
-            if (idx >= MAX_OFFSETS_PER_EVENT - 1) return@forEachIndexed
-        }
-
-        if (prefs.urgentCallAlertsEnabled) {
-            val urgentAt = computeUrgentAlarmMillis(event)
-            if (urgentAt != null && urgentAt > now + 1_000L) {
-                val req = buildRequestCode(AlarmKind.URGENT_CALL, event.id, 0)
-                val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                    action = ValutaMiAlarmReceiver.ACTION_FIRE_URGENT_CALL
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, event.id)
-                }
-                if (scheduleTrigger(appContext, req, urgentAt, intent, isUrgentAlarm = true)) {
-                    added.add("${event.id}|$req|${AlarmKind.URGENT_CALL.prefix}")
-                }
-            }
-        }
-
-        if (prefs.postEventPromptEnabled) {
-            val postAt = computePostEventPromptMillis(event)
-            if (postAt != null && postAt > now + 1_000L) {
-                val req = buildRequestCode(AlarmKind.POST_EVENT, event.id, 0)
-                val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                    action = ValutaMiAlarmReceiver.ACTION_FIRE_POST_EVENT
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, event.id)
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_ATTEMPT, 0)
-                }
-                if (scheduleTrigger(appContext, req, postAt, intent, isUrgentAlarm = false)) {
-                    added.add("${event.id}|$req|${AlarmKind.POST_EVENT.prefix}")
-                }
-            }
-        }
-
-        addEntries(appContext, added)
+        addEntries(
+            appContext,
+            eventReminders(appContext, event, now) +
+                listOfNotNull(urgentAlert(appContext, event, prefs, now), postEventPrompt(appContext, event, prefs, now))
+        )
     }
 
     fun rescheduleTodo(context: Context, todo: StudentTodoEntity, prefs: UserPreferences) {
@@ -391,94 +383,37 @@ object ExactAlarmScheduler {
     suspend fun rescheduleAll(context: Context, dao: ValutaMiDao, prefs: UserPreferences) {
         rescheduleMutex.withLock {
             val appContext = context.applicationContext
+            val snoozes = readEntries(appContext).filter { it.split("|").size == SNOOZE_ENTRY_PARTS }
             cancelAll(appContext)
             if (!prefs.notificationsEnabled) return@withLock
 
             val now = System.currentTimeMillis()
             val todayEpoch = LocalDate.now().toEpochDay()
-            val maxEpoch = todayEpoch + WINDOW_DAYS_AHEAD
-            val entries = mutableSetOf<String>()
-
             val events = dao.getAllActiveAgendaEvents()
-                .filter { !it.isCompleted && it.dateEpochDay in (todayEpoch - 1)..maxEpoch }
+                .filter { it.dateEpochDay in (todayEpoch - 1)..(todayEpoch + WINDOW_DAYS_AHEAD) }
                 .sortedWith(compareBy({ it.dateEpochDay }, { it.startMinuteOfDay ?: 0 }))
-
-            var eventCount = 0
-            var urgentCount = 0
-            var postCount = 0
-
-            for (ev in events) {
-                if (eventCount < MAX_EVENT_REMINDERS) {
-                    for (offsetMin in parseReminderOffsetsMinutes(ev.reminderOffsetsCsv)) {
-                        if (eventCount >= MAX_EVENT_REMINDERS) break
-                        val triggerAt = computeEventAlarmMillis(ev, offsetMin) ?: continue
-                        if (triggerAt <= now + 1_000L) continue
-                        val req = buildRequestCode(AlarmKind.EVENT_REMINDER, ev.id, offsetMin)
-                        val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                            action = ValutaMiAlarmReceiver.ACTION_FIRE_EVENT_REMINDER
-                            putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, ev.id)
-                            putExtra(ValutaMiAlarmReceiver.EXTRA_OFFSET_MINUTES, offsetMin)
-                        }
-                        if (scheduleTrigger(appContext, req, triggerAt, intent, isUrgentAlarm = false)) {
-                            entries.add("${ev.id}|$req|${AlarmKind.EVENT_REMINDER.prefix}")
-                            eventCount++
-                        }
-                    }
-                }
-
-                if (prefs.urgentCallAlertsEnabled && urgentCount < MAX_URGENT_ALERTS) {
-                    val urgentAt = computeUrgentAlarmMillis(ev)
-                    if (urgentAt != null && urgentAt > now + 1_000L) {
-                        val req = buildRequestCode(AlarmKind.URGENT_CALL, ev.id, 0)
-                        val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                            action = ValutaMiAlarmReceiver.ACTION_FIRE_URGENT_CALL
-                            putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, ev.id)
-                        }
-                        if (scheduleTrigger(appContext, req, urgentAt, intent, isUrgentAlarm = true)) {
-                            entries.add("${ev.id}|$req|${AlarmKind.URGENT_CALL.prefix}")
-                            urgentCount++
-                        }
-                    }
-                }
-
-                if (prefs.postEventPromptEnabled && postCount < MAX_POST_EVENT_PROMPTS) {
-                    val postAt = computePostEventPromptMillis(ev)
-                    if (postAt != null && postAt > now + 1_000L) {
-                        val req = buildRequestCode(AlarmKind.POST_EVENT, ev.id, 0)
-                        val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                            action = ValutaMiAlarmReceiver.ACTION_FIRE_POST_EVENT
-                            putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, ev.id)
-                            putExtra(ValutaMiAlarmReceiver.EXTRA_ATTEMPT, 0)
-                        }
-                        if (scheduleTrigger(appContext, req, postAt, intent, isUrgentAlarm = false)) {
-                            entries.add("${ev.id}|$req|${AlarmKind.POST_EVENT.prefix}")
-                            postCount++
-                        }
-                    }
-                }
-            }
-
             val todos = dao.getAllActiveTodos()
                 .filter { !it.isCompleted && !it.isBrainDump && it.dueDateEpochDay != null && it.reminderMinutesBefore != null }
                 .sortedWith(compareBy({ it.dueDateEpochDay }, { it.scheduledStartMinute ?: 0 }))
 
-            var todoCount = 0
-            for (td in todos) {
-                if (todoCount >= MAX_TODO_REMINDERS) break
-                val triggerAt = computeTodoAlarmMillis(td) ?: continue
-                if (triggerAt <= now + 1_000L) continue
-                val req = buildRequestCode(AlarmKind.TODO_REMINDER, td.id, td.reminderMinutesBefore ?: 0)
-                val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-                    action = ValutaMiAlarmReceiver.ACTION_FIRE_TODO_REMINDER
-                    putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, td.id)
-                }
-                if (scheduleTrigger(appContext, req, triggerAt, intent, isUrgentAlarm = false)) {
-                    entries.add("${td.id}|$req|${AlarmKind.TODO_REMINDER.prefix}")
-                    todoCount++
+            // Sequences stop at the caps, so nothing is scheduled without being tracked.
+            val entries = events.asSequence().flatMap { eventReminders(appContext, it, now) }.take(MAX_EVENT_REMINDERS).toList() +
+                events.asSequence().mapNotNull { urgentAlert(appContext, it, prefs, now) }.take(MAX_URGENT_ALERTS).toList() +
+                events.asSequence().mapNotNull { postEventPrompt(appContext, it, prefs, now) }.take(MAX_POST_EVENT_PROMPTS).toList() +
+                todos.asSequence().mapNotNull { todo ->
+                    trigger(appContext, AlarmKind.TODO_REMINDER, todo.id, todo.reminderMinutesBefore ?: 0, computeTodoAlarmMillis(todo), now)
+                }.take(MAX_TODO_REMINDERS).toList()
+            addEntries(appContext, entries)
+
+            // Opening the app or rebooting must not swallow a reminder the student has postponed.
+            val liveIds = events.mapTo(mutableSetOf()) { it.id }.apply { addAll(todos.map { it.id }) }
+            snoozes.forEach { entry ->
+                val p = entry.split("|")
+                val triggerAt = p[3].toLongOrNull() ?: return@forEach
+                if (triggerAt > now && p[0] in liveIds) {
+                    armSnooze(appContext, AlarmKind.fromPrefix(p[2]), p[0], p[1].toInt(), triggerAt, p[4].toIntOrNull() ?: 1, p[5].toIntOrNull())
                 }
             }
-
-            addEntries(appContext, entries)
         }
     }
 
@@ -496,9 +431,12 @@ object ExactAlarmScheduler {
         val triggerAt = System.currentTimeMillis() + safeMinutes * 60_000L
         val slot = 900 + attempt.coerceIn(0, 99)
         val req = buildRequestCode(AlarmKind.SNOOZE, "$entityId-$notificationId", slot)
-        val targetAction = actionForKind(kind)
-        val intent = Intent(appContext, ValutaMiAlarmReceiver::class.java).apply {
-            action = targetAction
+        armSnooze(appContext, kind, entityId, req, triggerAt, attempt, offsetMinutes)
+    }
+
+    private fun armSnooze(context: Context, kind: AlarmKind, entityId: String, req: Int, triggerAt: Long, attempt: Int, offsetMinutes: Int?) {
+        val intent = Intent(context, ValutaMiAlarmReceiver::class.java).apply {
+            action = actionForKind(kind)
             putExtra(ValutaMiAlarmReceiver.EXTRA_ENTITY_ID, entityId)
             putExtra(ValutaMiAlarmReceiver.EXTRA_ATTEMPT, attempt)
             putExtra(ValutaMiAlarmReceiver.EXTRA_IS_SNOOZE, true)
@@ -506,8 +444,8 @@ object ExactAlarmScheduler {
                 putExtra(ValutaMiAlarmReceiver.EXTRA_OFFSET_MINUTES, offsetMinutes)
             }
         }
-        if (scheduleTrigger(appContext, req, triggerAt, intent, isUrgentAlarm = (kind == AlarmKind.URGENT_CALL))) {
-            addEntries(appContext, listOf("$entityId|$req|${kind.prefix}"))
+        if (scheduleTrigger(context, req, triggerAt, intent, isUrgentAlarm = (kind == AlarmKind.URGENT_CALL))) {
+            addEntries(context, listOf("$entityId|$req|${kind.prefix}|$triggerAt|$attempt|${offsetMinutes ?: ""}"))
         }
     }
 
@@ -519,7 +457,7 @@ object ExactAlarmScheduler {
             val remaining = mutableSetOf<String>()
             entries.forEach { entry ->
                 val parts = entry.split("|")
-                if (parts.size == 3 && parts[0] == entityId) {
+                if (parts.size >= 3 && parts[0] == entityId) {
                     parts[1].toIntOrNull()?.let { req ->
                         toCancel.add(req to parts[2])
                     }
@@ -541,7 +479,7 @@ object ExactAlarmScheduler {
             val entries = readEntries(appContext)
             entries.forEach { entry ->
                 val parts = entry.split("|")
-                if (parts.size == 3) {
+                if (parts.size >= 3) {
                     parts[1].toIntOrNull()?.let { req ->
                         toCancel.add(req to parts[2])
                     }

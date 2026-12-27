@@ -93,13 +93,17 @@ object SchoolGeofencePolicy {
         savedPreviousDndFilter: Int,
         forceSimulateArrival: Boolean = false,
         forceExit: Boolean = false,
-        disableAutoSilentOnly: Boolean = false
+        disableAutoSilentOnly: Boolean = false,
+        isSchoolTime: Boolean = true
     ): GeofenceTransitionDecision {
         val hasSavedFilter = savedPreviousDndFilter in DndFilterValues.VALID_FILTERS
+        // If the student changed Do Not Disturb by hand meanwhile, their choice wins over ours.
+        val stillOurs = currentInterruptionFilter == DndFilterValues.PRIORITY ||
+            currentInterruptionFilter !in DndFilterValues.VALID_FILTERS
 
         if (forceExit) {
             val applyRestore = hasSavedFilter && hasDndPermission
-            val target = if (applyRestore) savedPreviousDndFilter else null
+            val target = if (applyRestore && stillOurs) savedPreviousDndFilter else null
             val nextSaved = if (hasSavedFilter && !hasDndPermission) {
                 savedPreviousDndFilter
             } else {
@@ -111,14 +115,14 @@ object SchoolGeofencePolicy {
                 newDndFilterToApply = target,
                 nextSavedPreviousDndFilter = nextSaved,
                 dndActivatedNow = false,
-                dndRestoredNow = applyRestore,
+                dndRestoredNow = target != null,
                 statusKind = if (wasAtSchool) GeofenceStatusKind.EXITED else GeofenceStatusKind.STILL_OUTSIDE
             )
         }
 
         if (disableAutoSilentOnly) {
             val applyRestore = hasSavedFilter && hasDndPermission
-            val target = if (applyRestore) savedPreviousDndFilter else null
+            val target = if (applyRestore && stillOurs) savedPreviousDndFilter else null
             val nextSaved = if (hasSavedFilter && !hasDndPermission) {
                 savedPreviousDndFilter
             } else {
@@ -130,7 +134,7 @@ object SchoolGeofencePolicy {
                 newDndFilterToApply = target,
                 nextSavedPreviousDndFilter = nextSaved,
                 dndActivatedNow = false,
-                dndRestoredNow = applyRestore,
+                dndRestoredNow = target != null,
                 statusKind = if (wasAtSchool) GeofenceStatusKind.STILL_INSIDE else GeofenceStatusKind.STILL_OUTSIDE
             )
         }
@@ -153,7 +157,8 @@ object SchoolGeofencePolicy {
         } else {
             safeRadius.toDouble()
         }
-        val isInside = forceSimulateArrival || (distanceMeters != null && distanceMeters <= threshold)
+        // Living next to school must not silence evenings and Sundays.
+        val isInside = forceSimulateArrival || (isSchoolTime && distanceMeters != null && distanceMeters <= threshold)
 
         if (isInside) {
             val enteredNow = !wasAtSchool
@@ -187,7 +192,7 @@ object SchoolGeofencePolicy {
         // Outside threshold
         return if (wasAtSchool || hasSavedFilter) {
             val applyRestore = hasSavedFilter && hasDndPermission
-            val target = if (applyRestore) savedPreviousDndFilter else null
+            val target = if (applyRestore && stillOurs) savedPreviousDndFilter else null
             val nextSaved = if (hasSavedFilter && !hasDndPermission) {
                 savedPreviousDndFilter
             } else {
@@ -199,7 +204,7 @@ object SchoolGeofencePolicy {
                 newDndFilterToApply = target,
                 nextSavedPreviousDndFilter = nextSaved,
                 dndActivatedNow = false,
-                dndRestoredNow = applyRestore,
+                dndRestoredNow = target != null,
                 statusKind = if (wasAtSchool) GeofenceStatusKind.EXITED else GeofenceStatusKind.STILL_OUTSIDE
             )
         } else {

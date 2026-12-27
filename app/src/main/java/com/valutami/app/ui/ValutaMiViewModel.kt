@@ -57,6 +57,7 @@ import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.valutami.app.domain.timetable.TimetableLogic
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -132,7 +133,10 @@ class ValutaMiViewModel(
             FocusTimerStateHolder.completionEvents.collect { event ->
                 when {
                     event.isManualComplete && !event.isBreakPhase -> {
-                        showMessage("Sessione Focus registrata (+${event.minutesRecorded.coerceAtLeast(1)} min)!")
+                        showMessage(
+                            if (event.minutesRecorded > 0) "Sessione Focus registrata (+${event.minutesRecorded} min)!"
+                            else "Meno di un minuto: sessione non registrata."
+                        )
                     }
                     event.isBreakPhase -> {
                         showMessage("Pausa terminata! Pronto per il prossimo blocco.")
@@ -248,7 +252,12 @@ class ValutaMiViewModel(
         initialValue = ValutaMiUiState()
     )
 
-    fun showMessage(msg: String) {
+    /** Undo for the message on screen, or null when it has none. */
+    var pendingUndo: (() -> Unit)? = null
+        private set
+
+    fun showMessage(msg: String, undo: (() -> Unit)? = null) {
+        pendingUndo = undo
         _toastMessage.value = msg
     }
 
@@ -547,9 +556,20 @@ class ValutaMiViewModel(
     }
 
     fun deleteTimetableSlot(slotId: String) = viewModelScope.launch {
+        val removed = uiState.value.timetableSlots.firstOrNull { it.id == slotId }
         repository.deleteTimetableSlot(slotId)
-        showMessage("Lezione rimossa dall'orario.")
+        showMessage("Lezione rimossa dall'orario.", removed?.let { slot -> { viewModelScope.launch { repository.saveTimetableSlot(slot) } } })
     }
+
+    fun importTimetable(careerId: String, newSubjects: List<SubjectEntity>, slots: List<TimetableSlotEntity>, replaceExisting: Boolean) =
+        viewModelScope.launch {
+            val replaced = repository.importTimetable(careerId, newSubjects, slots, replaceExisting)
+            showMessage(if (slots.size == 1) "1 lezione importata." else "${slots.size} lezioni importate.") {
+                viewModelScope.launch {
+                    repository.undoTimetableImport(careerId, newSubjects.map { it.id }, slots.map { it.id }, replaced)
+                }
+            }
+        }
 
     fun saveAgendaEvent(event: AgendaEventEntity, isEdit: Boolean = false) = viewModelScope.launch {
         repository.saveAgendaEvent(event)
@@ -558,11 +578,20 @@ class ValutaMiViewModel(
 
     fun toggleEventCompleted(event: AgendaEventEntity) = viewModelScope.launch {
         repository.saveAgendaEvent(event.copy(isCompleted = !event.isCompleted))
+        if (!event.isCompleted) {
+            showMessage("Fatto: ${event.title}") { viewModelScope.launch { repository.saveAgendaEvent(event) } }
+        }
+    }
+
+    fun moveEventTo(event: AgendaEventEntity, epochDay: Long) = viewModelScope.launch {
+        repository.saveAgendaEvent(event.copy(dateEpochDay = epochDay))
+        showMessage("Impegno spostato.") { viewModelScope.launch { repository.saveAgendaEvent(event) } }
     }
 
     fun deleteAgendaEvent(eventId: String) = viewModelScope.launch {
+        val removed = uiState.value.agendaEvents.firstOrNull { it.id == eventId }
         repository.deleteAgendaEvent(eventId)
-        showMessage("Evento eliminato.")
+        showMessage("Evento eliminato.", removed?.let { ev -> { viewModelScope.launch { repository.saveAgendaEvent(ev) } } })
     }
 
     fun saveTodo(todo: StudentTodoEntity, isEdit: Boolean = false) = viewModelScope.launch {
@@ -887,6 +916,7 @@ class ValutaMiViewModel(
                     endMinuteOfDay = 15 * 60 + (idx % 2) * 30 + step.durationMinutes,
                     energyLevel = step.energyLevel,
                     estimatedMinutes = step.durationMinutes,
+                    reminderOffsetsCsv = "15",
                     updatedAt = now
                 )
             )
@@ -1097,11 +1127,9 @@ class ValutaMiViewModel(
     }
 
     private fun buildTodayScheduleSummaryForUi(): String {
-        val todayDow = LocalDate.now().dayOfWeek.value
         val subjectMap = uiState.value.subjects.associateBy { it.id }
-        return uiState.value.timetableSlots
-            .filter { it.dayOfWeek == todayDow }
-            .sortedBy { it.startMinuteOfDay }
+        return TimetableLogic
+            .lessonsOn(LocalDate.now(), uiState.value.timetableSlots, uiState.value.preferences.weekAReferenceMondayEpochDay)
             .take(4)
             .joinToString(" • ") { slot ->
                 val hh = slot.startMinuteOfDay / 60
@@ -1130,6 +1158,9 @@ class ValutaMiViewModel(
             savedPreviousDndFilter = prefs.schoolPreviousDndFilter,
             todayScheduleSummary = scheduleSummary,
             forceSimulateArrival = simulateArrival,
+            isSchoolTime = TimetableLogic.isSchoolTime(
+                java.time.LocalDateTime.now(), uiState.value.timetableSlots, prefs.weekAReferenceMondayEpochDay
+            ),
             persistState = { inside, prevDnd ->
                 repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
             }

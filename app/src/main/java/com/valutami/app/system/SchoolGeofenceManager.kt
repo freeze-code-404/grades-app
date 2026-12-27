@@ -30,7 +30,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import com.valutami.app.domain.timetable.TimetableLogic
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -210,13 +212,11 @@ object SchoolGeofenceManager {
         return captureCurrentLocation(context)
     }
 
-    suspend fun buildTodayScheduleSummary(dao: ValutaMiDao, careerId: String?): String {
+    suspend fun buildTodayScheduleSummary(dao: ValutaMiDao, careerId: String?, weekAReferenceMonday: Long): String {
         if (careerId.isNullOrBlank()) return ""
-        val todayDow = LocalDate.now().dayOfWeek.value
         val subjectMap = dao.getSubjectsForCareer(careerId).associateBy { it.id }
-        return dao.getTimetableForCareer(careerId)
-            .filter { it.dayOfWeek == todayDow }
-            .sortedBy { it.startMinuteOfDay }
+        return TimetableLogic
+            .lessonsOn(LocalDate.now(), dao.getTimetableForCareer(careerId), weekAReferenceMonday)
             .take(4)
             .joinToString(" • ") { slot ->
                 val hh = slot.startMinuteOfDay / 60
@@ -240,6 +240,7 @@ object SchoolGeofenceManager {
         forceExit: Boolean = false,
         disableAutoSilentOnly: Boolean = false,
         locationOverride: Pair<Double, Double>? = null,
+        isSchoolTime: Boolean = true,
         persistState: suspend (isAtSchool: Boolean, previousDndFilter: Int) -> Unit
     ): SchoolGeofenceCheckResult = evaluationMutex.withLock {
         val appContext = context.applicationContext
@@ -272,7 +273,8 @@ object SchoolGeofenceManager {
             savedPreviousDndFilter = savedPreviousDndFilter,
             forceSimulateArrival = forceSimulateArrival,
             forceExit = forceExit,
-            disableAutoSilentOnly = disableAutoSilentOnly
+            disableAutoSilentOnly = disableAutoSilentOnly,
+            isSchoolTime = isSchoolTime
         )
 
         // Zero-Data-Loss DND invariant: persist next state & previous DND filter BEFORE calling setInterruptionFilter.
@@ -352,9 +354,12 @@ object SchoolGeofenceManager {
                 else -> "Modalità scuola attiva."
             }
             decision.statusKind == GeofenceStatusKind.EXITED -> when {
+                !isSchoolTime && dndRestored -> "Lezioni finite. Ripristinato: $restoredLabel."
                 dndRestored -> "Sei uscito da $schoolName (${distance?.toInt() ?: 0}m). Ripristinato: $restoredLabel."
                 else -> "Fuori raggio: ${distance?.toInt() ?: 0}m da $schoolName."
             }
+            !isSchoolTime && distance != null && distance <= radiusMeters ->
+                "Sei vicino a $schoolName, ma adesso non hai lezione: il telefono resta com'è."
             else -> if (distance != null) {
                 "Fuori raggio: ${distance.toInt()}m da $schoolName (soglia ${radiusMeters}m)."
             } else {
@@ -425,7 +430,9 @@ class SchoolGeofenceWorker(
         if (!SchoolGeofenceManager.hasLocationPermission(applicationContext)) return Result.success()
         if (!SchoolGeofenceManager.hasBackgroundLocationPermission(applicationContext)) return Result.success()
 
-        val summary = SchoolGeofenceManager.buildTodayScheduleSummary(app.database.dao(), prefs.activeCareerId)
+        val dao = app.database.dao()
+        val summary = SchoolGeofenceManager.buildTodayScheduleSummary(dao, prefs.activeCareerId, prefs.weekAReferenceMondayEpochDay)
+        val slots = prefs.activeCareerId?.let { dao.getTimetableForCareer(it) }.orEmpty()
         try {
             SchoolGeofenceManager.evaluateAndApply(
                 context = applicationContext,
@@ -437,6 +444,7 @@ class SchoolGeofenceWorker(
                 wasAtSchool = prefs.isAtSchoolActive,
                 savedPreviousDndFilter = prefs.schoolPreviousDndFilter,
                 todayScheduleSummary = summary,
+                isSchoolTime = TimetableLogic.isSchoolTime(LocalDateTime.now(), slots, prefs.weekAReferenceMondayEpochDay),
                 persistState = { isAtSchool, prevDnd ->
                     app.preferencesRepository.updateSchoolGeofenceState(isAtSchool, prevDnd)
                 }

@@ -40,6 +40,9 @@ class ValutaMiBootReceiver : BroadcastReceiver() {
         private val ALLOWED_ACTIONS = buildSet {
             add(Intent.ACTION_BOOT_COMPLETED)
             add(Intent.ACTION_MY_PACKAGE_REPLACED)
+            // Alarms are absolute instants: a trip or a clock change would make them fire at the wrong hour.
+            add(Intent.ACTION_TIMEZONE_CHANGED)
+            add(Intent.ACTION_TIME_CHANGED)
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 add(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
             }

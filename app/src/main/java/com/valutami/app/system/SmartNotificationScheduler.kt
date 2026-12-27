@@ -20,6 +20,7 @@ import com.valutami.app.MainActivity
 import com.valutami.app.R
 import com.valutami.app.ValutaMiApplication
 import com.valutami.app.domain.notifications.PostEventPrompts
+import com.valutami.app.domain.timetable.TimetableLogic
 import kotlinx.coroutines.flow.first
 import java.time.Duration
 import java.time.LocalDate
@@ -334,6 +335,8 @@ class DailyDigestWorker(
         val app = applicationContext as? ValutaMiApplication ?: return Result.success()
         val prefs = app.preferencesRepository.preferences.first()
         if (!prefs.notificationsEnabled) return Result.success()
+        // Keeps the 30-day window moving for students who rarely open the app.
+        runCatching { ExactAlarmScheduler.rescheduleAll(applicationContext, app.database.dao(), prefs) }
 
         val careers = app.database.dao().getActiveCareers()
         val active = careers.firstOrNull { it.id == prefs.activeCareerId } ?: careers.firstOrNull()
@@ -344,14 +347,19 @@ class DailyDigestWorker(
         val timetable = app.database.dao().getTimetableForCareer(active.id)
         val subjects = app.database.dao().getSubjectsForCareer(active.id).associateBy { it.id }
 
-        val tomorrowLessons = timetable.filter { it.dayOfWeek == tomorrow.dayOfWeek.value }
+        val tomorrowLessons = TimetableLogic.lessonsOn(tomorrow, timetable, prefs.weekAReferenceMondayEpochDay)
         val tomorrowEvents = events.filter { it.dateEpochDay == tomorrow.toEpochDay() && !it.isCompleted }
         val advanceDays = prefs.advanceWarningDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }
         val advanceEvents = events.filter { ev ->
-            ev.type.isGradable && !ev.isCompleted && (ev.dateEpochDay - today.toEpochDay()).toInt() in advanceDays
+            val daysLeft = (ev.dateEpochDay - today.toEpochDay()).toInt()
+            // Tomorrow is already in the digest, and the event's own reminders cover their days.
+            ev.type.isGradable && !ev.isCompleted && daysLeft > 1 && daysLeft in advanceDays &&
+                daysLeft * 1440 !in ExactAlarmScheduler.parseReminderOffsetsMinutes(ev.reminderOffsetsCsv)
         }
-        val unconvertedPast = events.filter {
-            it.type.isGradable && it.dateEpochDay < today.toEpochDay() && it.convertedGradeOrExamId == null
+        // Ask again a few times about the latest test, then stop: never nag forever about an old one.
+        val awaitingGrade = events.lastOrNull {
+            it.type.isGradable && it.convertedGradeOrExamId == null &&
+                (today.toEpochDay() - it.dateEpochDay) in FOLLOW_UP_DAYS
         }
 
         if (tomorrowLessons.isNotEmpty() || tomorrowEvents.isNotEmpty()) {
@@ -366,7 +374,7 @@ class DailyDigestWorker(
                 SmartNotificationScheduler.CHANNEL_DIGEST,
                 1001,
                 "Domani • ${active.name}",
-                "${tomorrowLessons.size} ore/lezioni previste$evText",
+                (if (tomorrowLessons.size == 1) "1 lezione" else "${tomorrowLessons.size} lezioni") + evText,
                 navTab = 1
             )
         }
@@ -385,8 +393,8 @@ class DailyDigestWorker(
             )
         }
 
-        if (prefs.postEventPromptEnabled && unconvertedPast.isNotEmpty()) {
-            val ev = unconvertedPast.first()
+        if (prefs.postEventPromptEnabled && awaitingGrade != null) {
+            val ev = awaitingGrade
             val daysPast = (today.toEpochDay() - ev.dateEpochDay).toInt().coerceAtLeast(1)
             val prompt = PostEventPrompts.pickFollowUpPrompt(
                 eventType = ev.type,
@@ -411,5 +419,9 @@ class DailyDigestWorker(
             )
         }
         return Result.success()
+    }
+
+    private companion object {
+        val FOLLOW_UP_DAYS = setOf(1L, 3L, 7L, 14L)
     }
 }

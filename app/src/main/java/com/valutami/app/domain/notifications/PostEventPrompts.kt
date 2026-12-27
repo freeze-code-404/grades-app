@@ -29,8 +29,8 @@ object PostEventPrompts {
     private val verificaTemplates = listOf(
         PromptTemplate(
             title = "Com'è andata la verifica?",
-            bodyWithSubject = "Ti sei tolto la prova di {materia}! Segna a caldo come pensi sia andata su {titolo}.",
-            bodyWithoutSubject = "Ti sei tolto {titolo}! Segna a caldo come pensi sia andata."
+            bodyWithSubject = "La prova di {materia} è alle spalle! Segna a caldo come pensi sia andata su {titolo}.",
+            bodyWithoutSubject = "{titolo} è alle spalle! Segna a caldo come pensi sia andata."
         ),
         PromptTemplate(
             title = "Quanto credi di aver preso?",
@@ -49,8 +49,8 @@ object PostEventPrompts {
         ),
         PromptTemplate(
             title = "Test di {materia} archiviato",
-            bodyWithSubject = "Ottimo averla affrontata! Come ti sei sentito durante {titolo}?",
-            bodyWithoutSubject = "Ottimo averla affrontata! Come ti sei sentito durante {titolo}?"
+            bodyWithSubject = "Ottimo averla affrontata! Che sensazioni hai avuto durante {titolo}?",
+            bodyWithoutSubject = "Ottimo averla affrontata! Che sensazioni hai avuto durante {titolo}?"
         ),
         PromptTemplate(
             title = "Tutto liscio o qualche trabocchetto?",
@@ -86,7 +86,7 @@ object PostEventPrompts {
 
     private val verificaMediaExtras = listOf(
         PromptTemplate(
-            title = "Bravissimo ad averla fatta!",
+            title = "Bel lavoro, è fatta!",
             bodyWithSubject = "La verifica di {materia} è andata. Quanto pensi di prendere da 1 a 10?",
             bodyWithoutSubject = "La verifica {titolo} è andata. Quanto pensi di prendere da 1 a 10?"
         ),
@@ -104,14 +104,14 @@ object PostEventPrompts {
             bodyWithoutSubject = "Missione compiuta! Quanto pensi di aver portato a casa con {titolo}?"
         ),
         PromptTemplate(
-            title = "Uscito vivo dalla cattedra?",
+            title = "Interrogazione superata?",
             bodyWithSubject = "L'orale di {materia} è archiviato. Segna il voto o una stima veloce!",
             bodyWithoutSubject = "L'orale ({titolo}) è archiviato. Segna il voto o una stima veloce!"
         ),
         PromptTemplate(
             title = "Quanto pensi di aver portato a casa?",
-            bodyWithSubject = "Ti sei tolto l'interrogazione di {materia}. Registra subito il risultato!",
-            bodyWithoutSubject = "Ti sei tolto l'interrogazione ({titolo}). Registra subito il risultato!"
+            bodyWithSubject = "L'interrogazione di {materia} è alle spalle. Registra subito il risultato!",
+            bodyWithoutSubject = "L'interrogazione ({titolo}) è alle spalle. Registra subito il risultato!"
         ),
         PromptTemplate(
             title = "Bella figura in {materia}?",
@@ -135,8 +135,8 @@ object PostEventPrompts {
         ),
         PromptTemplate(
             title = "Segna subito come ti è sembrata",
-            bodyWithSubject = "Un orale in meno in {materia}! Apri ValutaMi quando sei pronto a registrare.",
-            bodyWithoutSubject = "Un orale in meno! Apri ValutaMi quando sei pronto a registrare {titolo}."
+            bodyWithSubject = "Un orale in meno in {materia}! Quando sai il voto, registralo su ValutaMi.",
+            bodyWithoutSubject = "Un orale in meno! Quando sai il voto di {titolo}, registralo su ValutaMi."
         )
     )
 
@@ -193,7 +193,7 @@ object PostEventPrompts {
             bodyWithoutSubject = "A caldo dopo {titolo}: che voto stimi per aggiornare la media ponderata?"
         ),
         PromptTemplate(
-            title = "Ti sei liberato di {materia}!",
+            title = "Con {materia} hai finito!",
             bodyWithSubject = "Appello concluso ({titolo}). Registra l'esito e aggiorna i tuoi CFU.",
             bodyWithoutSubject = "Appello concluso ({titolo}). Registra l'esito e aggiorna i tuoi CFU."
         ),
@@ -208,7 +208,7 @@ object PostEventPrompts {
             bodyWithoutSubject = "Ottimo lavoro su {titolo}. Com'è stato l'appello di oggi?"
         ),
         PromptTemplate(
-            title = "Promosso secondo te?",
+            title = "Secondo te è andata bene?",
             bodyWithSubject = "Fai una stima rapida per {materia}: puoi cambiarla quando arriva la mail d'esito.",
             bodyWithoutSubject = "Fai una stima rapida per {titolo}: puoi cambiarla quando arriva la mail d'esito."
         ),
@@ -237,8 +237,8 @@ object PostEventPrompts {
         ),
         PromptTemplate(
             title = "Segna una stima o il voto finale",
-            bodyWithSubject = "Come ti sei trovato in {materia}? Annota il risultato del parziale appena disponibile.",
-            bodyWithoutSubject = "Come ti sei trovato su {titolo}? Annota il risultato appena disponibile."
+            bodyWithSubject = "Che impressione hai avuto in {materia}? Annota il risultato del parziale appena disponibile.",
+            bodyWithoutSubject = "Che impressione hai avuto su {titolo}? Annota il risultato appena disponibile."
         ),
         PromptTemplate(
             title = "Metà opera compiuta!",
@@ -265,8 +265,8 @@ object PostEventPrompts {
         ),
         PromptTemplate(
             title = "Check veloce su {titolo}",
-            bodyWithSubject = "Sei riuscito a concludere la consegna di {materia}?",
-            bodyWithoutSubject = "Sei riuscito a concludere la consegna?"
+            bodyWithSubject = "Hai concluso la consegna di {materia}?",
+            bodyWithoutSubject = "Hai concluso la consegna?"
         )
     )
 

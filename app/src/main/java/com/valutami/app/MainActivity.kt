@@ -1,6 +1,7 @@
 package com.valutami.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
@@ -93,6 +94,13 @@ class MainActivity : FragmentActivity() {
             val needsLock = uiState.preferences.biometricLockEnabled &&
                 !isUnlocked &&
                 BiometricLockManager.canAuthenticate(this)
+
+            LaunchedEffect(uiState.preferences.biometricLockEnabled) {
+                // A locked app must not show grades in the recent-apps preview.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    setRecentsScreenshotEnabled(!uiState.preferences.biometricLockEnabled)
+                }
+            }
 
             LaunchedEffect(needsLock) {
                 if (needsLock) {

@@ -11,6 +11,14 @@ object FileShareHelper {
         return File(dir, fileName).apply { writeText(content) }
     }
 
+    /** Exports hold grades and names: once shared, the private copy has no reason to stay. */
+    fun deleteExports(context: Context, olderThanMillis: Long) {
+        val limit = System.currentTimeMillis() - olderThanMillis
+        listOf("exports", "camera").forEach { dir ->
+            File(context.cacheDir, dir).listFiles()?.filter { it.lastModified() <= limit }?.forEach { it.delete() }
+        }
+    }
+
     fun shareFile(context: Context, file: File, mimeType: String, chooserTitle: String) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {

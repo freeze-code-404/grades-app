@@ -334,4 +334,24 @@ class SchoolGeofencePolicyTest {
         assertFalse(negativeDist.nextIsAtSchool)
         assertNull(negativeDist.newDndFilterToApply)
     }
+
+    @Test
+    fun outsideLessonsNeighboursStayAudibleAndManualDndIsRespected() {
+        fun decide(was: Boolean, distance: Double, current: Int, saved: Int, schoolTime: Boolean) =
+            SchoolGeofencePolicy.evaluateTransition(
+                wasAtSchool = was, distanceMeters = distance, radiusMeters = 200, autoSilentEnabled = true, hasDndPermission = true,
+                currentInterruptionFilter = current, savedPreviousDndFilter = saved, isSchoolTime = schoolTime
+            )
+        // Lives next door, Sunday evening.
+        val home = decide(false, 50.0, DndFilterValues.ALL, DndFilterValues.UNSET, false)
+        assertFalse(home.nextIsAtSchool)
+        assertEquals(null, home.newDndFilterToApply)
+        // Lessons are over while still inside: the phone goes back to normal.
+        assertEquals(DndFilterValues.ALL, decide(true, 50.0, DndFilterValues.PRIORITY, DndFilterValues.ALL, false).newDndFilterToApply)
+        // Chose total silence by hand during the day: leaving school must not undo it.
+        val manual = decide(true, 900.0, DndFilterValues.NONE, DndFilterValues.ALL, true)
+        assertEquals(null, manual.newDndFilterToApply)
+        assertEquals(DndFilterValues.UNSET, manual.nextSavedPreviousDndFilter)
+        assertFalse(manual.dndRestoredNow)
+    }
 }

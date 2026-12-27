@@ -28,6 +28,7 @@ import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.local.entities.ValutaMiBackupPayload
 import com.valutami.app.data.sync.CloudSyncWorker
 import com.valutami.app.system.ExactAlarmScheduler
+import com.valutami.app.system.FileShareHelper
 import com.valutami.app.widget.ValutaMiWidgetUpdater
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -39,6 +40,8 @@ class ValutaMiRepository(
     val prefs: UserPreferencesRepository,
     private val database: ValutaMiDatabase? = null
 ) {
+    private var historyWrites = 0
+
     private suspend fun runInTransaction(block: suspend () -> Unit) {
         if (database != null) {
             database.withTransaction { block() }
@@ -79,6 +82,7 @@ class ValutaMiRepository(
                 entityId = entityId
             )
         )
+        if (++historyWrites % 100 == 0) dao.pruneActivityHistory(careerId)
     }
 
     suspend fun clearActivityHistory(careerId: String? = null) {
@@ -107,6 +111,7 @@ class ValutaMiRepository(
             dao.clearAllActivityHistory()
         }
         prefs.clearPersonalAndAccountData()
+        FileShareHelper.deleteExports(context, olderThanMillis = 0L)
         notifyChanged()
     }
 
@@ -365,6 +370,49 @@ class ValutaMiRepository(
         notifyChanged()
     }
 
+    /** Saves an imported timetable at once. Returns the lessons it replaced, so it can be undone. */
+    suspend fun importTimetable(
+        careerId: String,
+        newSubjects: List<SubjectEntity>,
+        slots: List<TimetableSlotEntity>,
+        replaceExisting: Boolean
+    ): List<TimetableSlotEntity> {
+        val now = System.currentTimeMillis()
+        var replaced = emptyList<TimetableSlotEntity>()
+        runInTransaction {
+            if (replaceExisting) {
+                replaced = dao.getTimetableForCareer(careerId)
+                dao.softDeleteTimetableByCareer(careerId, now)
+            }
+            newSubjects.forEach { dao.upsertSubject(it.copy(updatedAt = now, isDeleted = false, needsSync = true)) }
+            dao.upsertTimetableSlots(slots.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
+        }
+        logHistory(
+            careerId = careerId,
+            category = "ORARIO",
+            actionTitle = "Orario importato (${slots.size} lezioni)",
+            details = if (replaceExisting) "Orario precedente sostituito" else "Aggiunto a quello esistente"
+        )
+        notifyChanged()
+        return replaced
+    }
+
+    suspend fun undoTimetableImport(
+        careerId: String,
+        importedSubjectIds: List<String>,
+        importedSlotIds: List<String>,
+        replaced: List<TimetableSlotEntity>
+    ) {
+        val now = System.currentTimeMillis()
+        runInTransaction {
+            importedSlotIds.forEach { dao.softDeleteTimetableSlot(it, now) }
+            importedSubjectIds.forEach { dao.softDeleteSubject(it, now) }
+            dao.upsertTimetableSlots(replaced.map { it.copy(updatedAt = now, isDeleted = false, needsSync = true) })
+        }
+        logHistory(careerId = careerId, category = "ORARIO", actionTitle = "Importazione orario annullata")
+        notifyChanged()
+    }
+
     suspend fun deleteTimetableSlot(slotId: String) {
         val existing = dao.getTimetableSlotById(slotId)
         dao.softDeleteTimetableSlot(slotId, System.currentTimeMillis())
@@ -388,7 +436,11 @@ class ValutaMiRepository(
         logHistory(
             careerId = saved.careerId,
             category = "AGENDA",
-            actionTitle = if (existed) "Evento aggiornato: ${saved.title}" else "Evento aggiunto: ${saved.title}",
+            actionTitle = when {
+                !existed -> "Evento aggiunto: ${saved.title}"
+                saved.isCompleted -> "Evento completato: ${saved.title}"
+                else -> "Evento aggiornato: ${saved.title}"
+            },
             details = saved.type.labelIt,
             entityId = saved.id
         )
@@ -660,9 +712,11 @@ class ValutaMiRepository(
         existingSubjects: List<SubjectEntity>
     ): Int {
         val result = CsvImportExportManager.buildImportEntities(previews, career, defaultPeriodId, existingSubjects)
-        if (result.addedSubjects.isNotEmpty()) dao.upsertSubjects(result.addedSubjects)
-        if (result.schoolGrades.isNotEmpty()) dao.upsertSchoolGrades(result.schoolGrades)
-        if (result.universityExams.isNotEmpty()) dao.upsertUniversityExams(result.universityExams)
+        runInTransaction {
+            if (result.addedSubjects.isNotEmpty()) dao.upsertSubjects(result.addedSubjects)
+            if (result.schoolGrades.isNotEmpty()) dao.upsertSchoolGrades(result.schoolGrades)
+            if (result.universityExams.isNotEmpty()) dao.upsertUniversityExams(result.universityExams)
+        }
         val count = result.schoolGrades.size + result.universityExams.size
         logHistory(
             careerId = career.id,

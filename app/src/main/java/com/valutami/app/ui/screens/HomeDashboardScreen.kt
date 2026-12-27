@@ -88,7 +88,7 @@ import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.StudentTodoEntity
-import com.valutami.app.data.local.entities.WeekPattern
+import com.valutami.app.domain.timetable.TimetableLogic
 import com.valutami.app.domain.calculator.AttendanceCalculator
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
@@ -133,11 +133,7 @@ fun HomeDashboardScreen(
     val haptic = LocalHapticFeedback.current
     val today = remember { LocalDate.now() }
     val nowMinutes = remember { LocalTime.now().let { it.hour * 60 + it.minute } }
-    val weeksSinceA = ChronoUnit.WEEKS.between(
-        LocalDate.ofEpochDay(uiState.preferences.weekAReferenceMondayEpochDay),
-        today
-    )
-    val isWeekA = Math.floorMod(weeksSinceA, 2L) == 0L
+    val isWeekA = TimetableLogic.isWeekA(today, uiState.preferences.weekAReferenceMondayEpochDay)
     val subjectMap = remember(uiState.subjects) { uiState.subjects.associateBy { it.id } }
 
     var showAddGradeDialog by remember { mutableStateOf(false) }
@@ -173,12 +169,7 @@ fun HomeDashboardScreen(
     }
 
     val todayLessons = remember(uiState.timetableSlots, isWeekA, today) {
-        uiState.timetableSlots.filter {
-            it.dayOfWeek == today.dayOfWeek.value &&
-                (it.weekPattern == WeekPattern.EVERY_WEEK ||
-                    (isWeekA && it.weekPattern == WeekPattern.WEEK_A) ||
-                    (!isWeekA && it.weekPattern == WeekPattern.WEEK_B))
-        }.sortedBy { it.startMinuteOfDay }
+        TimetableLogic.lessonsOn(today, uiState.timetableSlots, uiState.preferences.weekAReferenceMondayEpochDay)
     }
 
     val upcomingEvents = remember(uiState.agendaEvents, today) {

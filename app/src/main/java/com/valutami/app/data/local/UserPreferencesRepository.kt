@@ -73,19 +73,12 @@ data class UserPreferences(
     val hapticsEnabled: Boolean = true,
     val hapticIntensity: Int = 1,
     val timerVibrationEnabled: Boolean = true,
-    val widgetThemeStyle: String = "AUTO", // AUTO, EDITORIAL, BENTO
-    val widgetCompactMode: Boolean = false,
-    val googleDriveBackupUri: String? = null,
-    val googleDriveAccountHint: String = "",
-    val autoGoogleDriveBackup: Boolean = false,
-    val lastGoogleDriveBackupMillis: Long = 0L,
-    val aiEnabled: Boolean = false,
-    val aiProvider: String = "GEMINI", // GEMINI or OPENAI_COMPAT
-    val aiModel: String = "gemini-2.5-flash",
-    val aiBaseUrl: String = "",
     val lastCloudSyncMillis: Long = 0L,
     val lastPulledRemoteUpdatedAt: Long = 0L
-)
+) {
+    /** At school with auto-silence on, alerts may vibrate but must never ring in class. */
+    val mustStaySilentAtSchool: Boolean get() = isAtSchoolActive && autoSilentAtSchool
+}
 
 class UserPreferencesRepository(private val context: Context) {
     private object Keys {
@@ -128,16 +121,6 @@ class UserPreferencesRepository(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val HAPTIC_INTENSITY = intPreferencesKey("haptic_intensity")
         val TIMER_VIBRATION_ENABLED = booleanPreferencesKey("timer_vibration_enabled")
-        val WIDGET_THEME_STYLE = stringPreferencesKey("widget_theme_style")
-        val WIDGET_COMPACT_MODE = booleanPreferencesKey("widget_compact_mode")
-        val GDRIVE_BACKUP_URI = stringPreferencesKey("google_drive_backup_uri")
-        val GDRIVE_ACCOUNT_HINT = stringPreferencesKey("google_drive_account_hint")
-        val AUTO_GDRIVE_BACKUP = booleanPreferencesKey("auto_google_drive_backup")
-        val LAST_GDRIVE_BACKUP = longPreferencesKey("last_google_drive_backup_millis")
-        val AI_ENABLED = booleanPreferencesKey("ai_enabled")
-        val AI_PROVIDER = stringPreferencesKey("ai_provider")
-        val AI_MODEL = stringPreferencesKey("ai_model")
-        val AI_BASE_URL = stringPreferencesKey("ai_base_url")
         val LAST_CLOUD_SYNC = longPreferencesKey("last_cloud_sync")
         val LAST_PULLED_AT = longPreferencesKey("last_pulled_at")
     }
@@ -298,16 +281,6 @@ class UserPreferencesRepository(private val context: Context) {
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             hapticIntensity = (prefs[Keys.HAPTIC_INTENSITY] ?: 1).coerceIn(0, 2),
             timerVibrationEnabled = prefs[Keys.TIMER_VIBRATION_ENABLED] ?: true,
-            widgetThemeStyle = prefs[Keys.WIDGET_THEME_STYLE] ?: "AUTO",
-            widgetCompactMode = prefs[Keys.WIDGET_COMPACT_MODE] ?: false,
-            googleDriveBackupUri = prefs[Keys.GDRIVE_BACKUP_URI],
-            googleDriveAccountHint = prefs[Keys.GDRIVE_ACCOUNT_HINT] ?: "",
-            autoGoogleDriveBackup = prefs[Keys.AUTO_GDRIVE_BACKUP] ?: false,
-            lastGoogleDriveBackupMillis = prefs[Keys.LAST_GDRIVE_BACKUP] ?: 0L,
-            aiEnabled = prefs[Keys.AI_ENABLED] ?: false,
-            aiProvider = prefs[Keys.AI_PROVIDER] ?: "GEMINI",
-            aiModel = prefs[Keys.AI_MODEL] ?: "gemini-2.5-flash",
-            aiBaseUrl = prefs[Keys.AI_BASE_URL] ?: "",
             lastCloudSyncMillis = prefs[Keys.LAST_CLOUD_SYNC] ?: 0L,
             lastPulledRemoteUpdatedAt = prefs[Keys.LAST_PULLED_AT] ?: 0L
         )
@@ -511,51 +484,8 @@ class UserPreferencesRepository(private val context: Context) {
         context.valutaMiDataStore.edit { it.remove(Keys.SCHOOL_PREV_DND) }
     }
 
-    suspend fun setWidgetThemeStyle(style: String) {
-        context.valutaMiDataStore.edit { it[Keys.WIDGET_THEME_STYLE] = style }
-    }
-
-    suspend fun setWidgetCompactMode(compact: Boolean) {
-        context.valutaMiDataStore.edit { it[Keys.WIDGET_COMPACT_MODE] = compact }
-    }
-
-    suspend fun setGoogleDriveBackupUri(uri: String?) {
-        context.valutaMiDataStore.edit {
-            if (uri.isNullOrBlank()) it.remove(Keys.GDRIVE_BACKUP_URI)
-            else it[Keys.GDRIVE_BACKUP_URI] = uri
-        }
-    }
-
-    suspend fun setGoogleDriveAccountHint(hint: String) {
-        context.valutaMiDataStore.edit { it[Keys.GDRIVE_ACCOUNT_HINT] = hint }
-    }
-
-    suspend fun setAutoGoogleDriveBackup(enabled: Boolean) {
-        context.valutaMiDataStore.edit { it[Keys.AUTO_GDRIVE_BACKUP] = enabled }
-    }
-
-    suspend fun setLastGoogleDriveBackupMillis(millis: Long) {
-        context.valutaMiDataStore.edit { it[Keys.LAST_GDRIVE_BACKUP] = millis }
-    }
-
-    suspend fun setAiEnabled(enabled: Boolean) {
-        context.valutaMiDataStore.edit { it[Keys.AI_ENABLED] = enabled }
-    }
-
-    suspend fun setAiProvider(provider: String) {
-        context.valutaMiDataStore.edit { it[Keys.AI_PROVIDER] = provider }
-    }
-
-    suspend fun setAiModel(model: String) {
-        context.valutaMiDataStore.edit { it[Keys.AI_MODEL] = model }
-    }
-
-    suspend fun setAiBaseUrl(baseUrl: String) {
-        context.valutaMiDataStore.edit { it[Keys.AI_BASE_URL] = baseUrl }
-    }
-
     /**
-     * Cancella preferenze personali, coordinate GPS locali, URI, configurazione AI e stato sync
+     * Cancella preferenze personali, coordinate GPS locali, URI e stato sync
      * preservando le preferenze visive del tema.
      */
     suspend fun clearPersonalAndAccountData() {
@@ -574,15 +504,8 @@ class UserPreferencesRepository(private val context: Context) {
             it.remove(Keys.AUTO_SILENT_AT_SCHOOL)
             it.remove(Keys.IS_AT_SCHOOL_ACTIVE)
             it.remove(Keys.SCHOOL_PREV_DND)
-            it.remove(Keys.GDRIVE_BACKUP_URI)
-            it.remove(Keys.GDRIVE_ACCOUNT_HINT)
-            it.remove(Keys.AUTO_GDRIVE_BACKUP)
-            it.remove(Keys.LAST_GDRIVE_BACKUP)
             it.remove(Keys.CUSTOM_TIMER_RINGTONE_URI)
             it.remove(Keys.CUSTOM_TIMER_RINGTONE_NAME)
-            it.remove(Keys.AI_ENABLED)
-            it.remove(Keys.AI_MODEL)
-            it.remove(Keys.AI_BASE_URL)
             it.remove(Keys.LAST_CLOUD_SYNC)
             it.remove(Keys.LAST_PULLED_AT)
         }

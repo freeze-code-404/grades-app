@@ -256,8 +256,8 @@ class FocusTimerService : Service() {
                     val app = application as? ValutaMiApplication
                     val recordedMinutes = withContext(Dispatchers.IO) {
                         if (app != null && !cur.isBreakPhase && sessionEpoch.get() == epoch) {
-                            val effectiveElapsed = if (elapsed >= 60) elapsed else cur.totalSeconds.coerceAtLeast(60)
-                            persistFocusMinutes(app, cur, effectiveElapsed, careerIdSnapshot, epoch)
+                            // Only time really studied counts, as when the session is stopped for a break.
+                            if (elapsed >= 60) persistFocusMinutes(app, cur, elapsed, careerIdSnapshot, epoch) else 0
                         } else {
                             0
                         }
@@ -356,7 +356,8 @@ class FocusTimerService : Service() {
                 val updated = cur.copy(remainingSeconds = remaining, elapsedSeconds = elapsed)
                 FocusTimerStateHolder.update(updated)
                 val label = if (updated.isBreakPhase) "Pausa" else subjectLabel
-                FocusTimerNotificationManager.showRunning(
+                // Android ticks the countdown by itself; we only move the progress bar now and then.
+                if (remaining % NOTIFICATION_REFRESH_SECONDS == 0) FocusTimerNotificationManager.showRunning(
                     context = this@FocusTimerService,
                     title = updated.title,
                     subjectLabel = label,
@@ -406,7 +407,7 @@ class FocusTimerService : Service() {
         }
         if (sessionEpoch.get() != expectedEpoch) return
 
-        if (prefs.timerSoundEnabled) {
+        if (prefs.timerSoundEnabled && !prefs.mustStaySilentAtSchool) {
             RingtonePlayer.play(
                 context = this,
                 preset = prefs.timerRingtonePreset,
@@ -547,6 +548,8 @@ class FocusTimerService : Service() {
         const val ACTION_EARLY_BREAK = "com.valutami.app.focus.EARLY_BREAK"
         const val ACTION_COMPLETE = "com.valutami.app.focus.COMPLETE"
         const val ACTION_STOP = "com.valutami.app.focus.STOP"
+
+        private const val NOTIFICATION_REFRESH_SECONDS = 15
 
         const val EXTRA_TITLE = "focus_title"
         const val EXTRA_SUBJECT_ID = "focus_subject_id"

@@ -470,6 +470,8 @@ class NotificationsAndFocusTest {
             Thread.sleep(60L)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             assertEquals(1, emitted.size)
+            // Completed at once: no study time may be invented.
+            assertEquals(0, emitted.single().minutesRecorded)
         } finally {
             collectJob.cancel()
             controller.destroy()
@@ -501,6 +503,43 @@ class NotificationsAndFocusTest {
         send(FocusTimerService.ACTION_STOP)
         assertFalse(lock().isHeld)
         controller.destroy()
+    }
+
+    private fun fakeDao(events: List<AgendaEventEntity>) = java.lang.reflect.Proxy.newProxyInstance(
+        com.valutami.app.data.local.ValutaMiDao::class.java.classLoader,
+        arrayOf(com.valutami.app.data.local.ValutaMiDao::class.java)
+    ) { _, method, _ -> if (method.name == "getAllActiveAgendaEvents") events else emptyList<Any>() } as com.valutami.app.data.local.ValutaMiDao
+
+    private fun scheduledActions() =
+        shadowOf(context.getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager).scheduledAlarms
+            .map { shadowOf(it.operation).savedIntent.action to it.triggerAtTime }
+
+    @Test
+    fun postponedReminderSurvivesReopeningTheApp() = kotlinx.coroutines.runBlocking {
+        val event = AgendaEventEntity(id = "ev", careerId = "c", title = "t", type = AgendaEventType.COMPITO,
+            dateEpochDay = java.time.LocalDate.now().toEpochDay(), startMinuteOfDay = 0, reminderOffsetsCsv = "")
+        ExactAlarmScheduler.cancelAll(context)
+        ExactAlarmScheduler.scheduleSnooze(context, AlarmKind.EVENT_REMINDER, "ev", 30, 1, 77, 60)
+        val before = scheduledActions().single()
+
+        ExactAlarmScheduler.rescheduleAll(context, fakeDao(listOf(event)), UserPreferences())
+        assertEquals(before, scheduledActions().single())
+        // The event was deleted meanwhile: nothing to remind.
+        ExactAlarmScheduler.rescheduleAll(context, fakeDao(emptyList()), UserPreferences())
+        assertEquals(0, scheduledActions().size)
+    }
+
+    @Test
+    fun tickedTestStillAsksHowItWentButNoLongerReminds() {
+        ExactAlarmScheduler.cancelAll(context)
+        val event = AgendaEventEntity(id = "ev", careerId = "c", title = "t", type = AgendaEventType.VERIFICA, urgentCallAlert = true,
+            dateEpochDay = java.time.LocalDate.now().plusDays(3).toEpochDay(), startMinuteOfDay = 600, reminderOffsetsCsv = "60")
+        ExactAlarmScheduler.rescheduleEvent(context, event, UserPreferences())
+        assertEquals(3, scheduledActions().size)
+        ExactAlarmScheduler.rescheduleEvent(context, event.copy(isCompleted = true), UserPreferences())
+        assertEquals(listOf(ValutaMiAlarmReceiver.ACTION_FIRE_POST_EVENT), scheduledActions().map { it.first })
+        ExactAlarmScheduler.rescheduleEvent(context, event.copy(isCompleted = true, convertedGradeOrExamId = "g"), UserPreferences())
+        assertEquals(0, scheduledActions().size)
     }
 
     @Test

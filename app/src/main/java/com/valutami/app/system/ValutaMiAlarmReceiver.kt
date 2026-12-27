@@ -379,7 +379,7 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
 
         /** Urgent alerts are decoupled from the Focus Timer mute (prefs.timerSoundEnabled). */
         internal fun ring(context: Context, prefs: UserPreferences) {
-            RingtonePlayer.play(
+            if (!prefs.mustStaySilentAtSchool) RingtonePlayer.play(
                 context = context,
                 preset = prefs.timerRingtonePreset,
                 customUriString = prefs.customTimerRingtoneUri,

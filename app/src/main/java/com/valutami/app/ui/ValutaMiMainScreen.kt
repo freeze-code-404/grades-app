@@ -30,7 +30,9 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -154,7 +156,13 @@ fun ValutaMiMainScreen(
 
     LaunchedEffect(toastMessage) {
         toastMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val undo = vm.pendingUndo
+            val result = snackbarHostState.showSnackbar(
+                message = msg,
+                actionLabel = if (undo != null) "Annulla" else null,
+                duration = if (undo != null) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) undo?.invoke()
             vm.consumeMessage()
         }
     }

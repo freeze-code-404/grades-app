@@ -7,6 +7,7 @@ import com.valutami.app.data.local.ValutaMiDatabase
 import com.valutami.app.data.sync.FirebaseSyncManager
 import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.ExactAlarmScheduler
+import com.valutami.app.system.FileShareHelper
 import com.valutami.app.system.SchoolGeofenceScheduler
 import com.valutami.app.system.SmartNotificationScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -27,6 +28,7 @@ class ValutaMiApplication : Application() {
         super.onCreate()
         SmartNotificationScheduler.ensureChannels(this)
         applicationScope.launch {
+            FileShareHelper.deleteExports(this@ValutaMiApplication, olderThanMillis = 24 * 60 * 60 * 1000L)
             val prefs = preferencesRepository.preferences.first()
             SmartNotificationScheduler.scheduleDailyDigest(
                 this@ValutaMiApplication,

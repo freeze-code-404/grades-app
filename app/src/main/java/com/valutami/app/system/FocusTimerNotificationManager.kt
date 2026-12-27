@@ -48,7 +48,7 @@ object FocusTimerNotificationManager {
             isBreakPhase -> "Pausa"
             else -> "In corso"
         }
-        val subtitle = "$statusPrefix • $timeText • $subjectLabel"
+        val subtitle = if (isPaused) "$statusPrefix • $timeText • $subjectLabel" else "$statusPrefix • $subjectLabel"
 
         val openPi = SmartNotificationScheduler.buildMainActivityPendingIntent(
             context = context,
@@ -92,6 +92,10 @@ object FocusTimerNotificationManager {
             .setContentTitle(if (isBreakPhase) "Pausa: $title" else "Focus: $title")
             .setContentText(subtitle)
             .setProgress(safeTotal, elapsed, false)
+            .setShowWhen(!isPaused)
+            .setWhen(System.currentTimeMillis() + remainingSeconds * 1000L)
+            .setUsesChronometer(!isPaused)
+            .setChronometerCountDown(!isPaused)
             .setOngoing(!isPaused)
             .setOnlyAlertOnce(true)
             .setSilent(true)

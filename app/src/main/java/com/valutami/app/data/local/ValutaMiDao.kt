@@ -374,6 +374,10 @@ interface ValutaMiDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertActivityHistoryList(items: List<ActivityHistoryEntity>)
 
+    /** The app shows the latest 500 entries: older ones would only grow the database and every backup. */
+    @Query("DELETE FROM activity_history WHERE careerId = :careerId AND id NOT IN (SELECT id FROM activity_history WHERE careerId = :careerId ORDER BY timestampMillis DESC LIMIT 1000)")
+    suspend fun pruneActivityHistory(careerId: String)
+
     @Query("DELETE FROM activity_history WHERE careerId = :careerId")
     suspend fun clearActivityHistoryForCareer(careerId: String)
 
