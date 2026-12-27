@@ -103,6 +103,20 @@ class StudyPlannerTest {
     }
 
     @Test
+    fun daysTakenByAnotherPlanAreToldAndTheEveSurvives() {
+        val other = listOf(
+            event("pieno", monday.plusDays(2), AgendaEventType.STUDIO, 15 * 60, 16 * 60 + 25, minutes = 85),
+            event("quasi pieno", monday.plusDays(3), AgendaEventType.STUDIO, 15 * 60, 15 * 60 + 45, minutes = 45)
+        )
+        val plan = StudyPlanGenerator.generate(StudyPlanRequest("Storia", monday.plusDays(4)), StudyCalendar(now, events = other))
+        assertTrue(plan.notes.any { "già pieni" in it })
+        val eve = plan.steps.last()
+        assertEquals(StudyPhase.EVE, eve.phase)
+        assertEquals(monday.plusDays(3).toEpochDay(), eve.dateEpochDay)
+        assertEquals(15, eve.durationMinutes)
+    }
+
+    @Test
     fun edgeDates() {
         assertTrue(StudyPlanGenerator.generate(StudyPlanRequest("X", monday), StudyCalendar(now)).steps.isEmpty())
         val late = StudyPlanGenerator.generate(StudyPlanRequest("X", monday.plusDays(1)), StudyCalendar(monday.atTime(22, 30)))

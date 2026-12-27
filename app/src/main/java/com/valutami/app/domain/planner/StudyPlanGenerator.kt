@@ -144,15 +144,20 @@ object StudyPlanGenerator {
 
         val room = LinkedHashMap<LocalDate, Int>()
         var lightened = false
+        var alreadyFull = false
         for (day in wanted.ifEmpty { calendarDays }) {
             var minutes = cap - calendar.studyMinutesAlreadyPlanned(day)
             if (calendar.hasTestOn(day.plusDays(1), examEventId) && day.plusDays(1) != request.examDate) {
                 minutes = minOf(minutes, cap / 2)
                 lightened = true
             }
-            if (minutes >= MIN_SESSION && calendar.findSlot(day, MIN_SESSION, request.preferredStartMinute) != null) room[day] = minutes
+            when {
+                minutes < MIN_SESSION -> alreadyFull = true
+                calendar.findSlot(day, MIN_SESSION, request.preferredStartMinute) != null -> room[day] = minutes
+            }
         }
         if (lightened) notes += "Il giorno prima delle altre prove ti ho lasciato più leggero."
+        if (alreadyFull && room.isNotEmpty()) notes += "Alcuni giorni sono già pieni per altri piani: li ho saltati."
         if (room.isEmpty()) {
             return StudyPlan(
                 listOf(StudyPlanStep(calendarDays.last().toEpochDay(), null, minOf(20, cap), "Ripasso leggero: $exam", StudyPhase.EVE)),
@@ -223,7 +228,7 @@ object StudyPlanGenerator {
         if (missing.isNotEmpty()) {
             notes += "Non sono entrati: ${missing.joinToString(", ")}. Aumenta i minuti al giorno o togli qualche argomento."
         }
-        place(eve, eveMinutes, "Ripasso leggero: $exam", StudyPhase.EVE)
+        place(eve, minOf(eveMinutes, room.getValue(eve)), "Ripasso leggero: $exam", StudyPhase.EVE)
         return StudyPlan(steps.sortedWith(compareBy({ it.dateEpochDay }, { it.startMinuteOfDay })), notes)
     }
 
