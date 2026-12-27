@@ -29,7 +29,7 @@ Impronta e volto sono gestiti da Android: ValutaMi riceve solo la risposta "sì"
 
 ## Cosa può andare online, solo se lo scegli
 
-**Più telefoni insieme (accesso con Google).** I dati scolastici vengono copiati su Firebase, un servizio di Google, in uno spazio che solo il tuo account può leggere dall'app. Google gestisce anche il tuo indirizzo email, il nome e la foto dell'account e, per la sicurezza dell'accesso, l'indirizzo IP e il tipo di dispositivo. L'accesso è gestito negli Stati Uniti; la copia dei dati è conservata in [regione scelta in Firestore]. I dati viaggiano e sono conservati cifrati. Chi gestisce il progetto può tecnicamente accedere alla copia, ma lo fa solo se serve per risolvere un problema che ci hai segnalato.
+**Più telefoni insieme (accesso con Google).** I dati scolastici vengono copiati su Firebase, un servizio di Google, in uno spazio che solo il tuo account può leggere dall'app. Google gestisce anche il tuo indirizzo email, il nome e la foto dell'account e, per la sicurezza dell'accesso, l'indirizzo IP e il tipo di dispositivo. L'accesso è gestito negli Stati Uniti; la copia dei dati è conservata in centri dati di Google nell'Unione europea (regione `eur3`). I dati viaggiano e sono conservati cifrati. Chi gestisce il progetto può tecnicamente accedere alla copia, ma lo fa solo se serve per risolvere un problema che ci hai segnalato.
 
 **Copia automatica.** Un file con i tuoi dati viene salvato dove decidi tu, per esempio su Google Drive.
 
@@ -65,7 +65,7 @@ In Italia puoi dare da solo il consenso per i servizi online da **14 anni**. Se 
 
 - **Sul telefono:** finché non li elimini o disinstalli l'app.
 - **Online:** finché non elimini la copia. Google può impiegare fino a 180 giorni per togliere i dati dell'account dai suoi backup, e conserva gli indirizzi IP per qualche settimana.
-- **Email di assistenza:** [durata, per esempio 12 mesi].
+- **Email di assistenza:** 12 mesi dall'ultimo messaggio, poi le eliminiamo.
 
 ## I tuoi diritti
 

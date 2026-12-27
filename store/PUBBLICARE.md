@@ -6,7 +6,7 @@ Regole controllate sulle pagine di Google il 27/12/2026. Prima di iniziare ricon
 
 1. **Account.** Serve avere [almeno 18 anni](https://support.google.com/googleplay/android-developer/answer/6112435). Se sei minorenne, l'account lo apre e lo gestisce un genitore, che diventa responsabile dell'app. Costa 25 $ una volta sola e chiede un documento.
 2. **Fasce d'età.** Scelte: dai 13 anni in su. Chi apre l'account deve essere d'accordo, perché è chi risponde della dichiarazione.
-3. **Informativa.** Completa le parentesi quadre in `docs/PRIVACY.md`, falla controllare e togli il riquadro "Bozza".
+3. **Informativa.** Aggiungi titolare e data in `docs/PRIVACY.md`, falla controllare e togli il riquadro "Bozza".
 
 ## I passi
 
