@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -63,6 +63,10 @@ jobs:
           if [ -n "$KEYSTORE_B64" ]; then
             printf '%s' "$KEYSTORE_B64" | base64 -d > "${{ runner.temp }}/valutami-release.jks"
             echo "VALUTAMI_KEYSTORE_PATH=${{ runner.temp }}/valutami-release.jks" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            # A version signed with another key could not update the app already installed.
+            echo "::error::Manca VALUTAMI_KEYSTORE_B64: non pubblico una versione con la firma sbagliata."
+            exit 1
           fi
 
       - name: Build Signed Release APK
@@ -72,10 +76,10 @@ jobs:
           VALUTAMI_KEY_PASSWORD: ${{ secrets.VALUTAMI_KEY_PASSWORD }}
         run: |
           ./gradlew assembleRelease --stacktrace
-          APK_VER="${GITHUB_REF_NAME:-v2.1.0}"
-          if [[ "$APK_VER" != v* ]]; then APK_VER="v2.1.0"; fi
-          echo "APK_NAME=ValutaMi-${APK_VER}-release.apk" >> "$GITHUB_ENV"
-          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/ValutaMi-${APK_VER}-release.apk"
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="ValutaMi-${GITHUB_REF_NAME}-release.apk"; else NAME="ValutaMi-${VERSION}-prova-${GITHUB_RUN_NUMBER}.apk"; fi
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/$NAME"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
@@ -84,21 +88,27 @@ jobs:
           path: app/build/outputs/apk/release/${{ env.APK_NAME }}
           retention-days: 90
 
+  # Only a version tag gets here, and only this job may write to the repository.
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ValutaMi-release-apk
+
       - name: Publish GitHub Release APK
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: ValutaMi ${{ github.ref_name }}
           generate_release_notes: true
+          fail_on_unmatched_files: true
           body: |
-            ### ValutaMi ${{ github.ref_name }} — Polish Estetico & Verifica Visiva Roborazzi
-            - **Zero perdita dati**: migrazione Room DB sicura e idempotente (`v1 → v2 → v3 → v4`) senza cancellazione dei dati esistenti.
-            - **Stessa firma crittografica** degli APK Release precedenti (`SHA-256 11e283e2...`).
-            - **Design B (Ellie Editorial) vs Design C (Appscuola Bento)**: hero finalmente distinti (carta editoriale con evidenziatore Canvas giallo burro vs Bento blu reale con sparkline live smeraldo) e contrasto `AnimatedCircularGauge` corretto.
-            - **Selettore icone ValutaMi Pro**: anteprime reali dei 4 drawable vettoriali adattivi.
-            - **Migliorie UX studenti**: sotto-attività espandibili inline su `Oggi`, lezioni multi-ora continue nell'orario, controllo GPS automatico `ON_RESUME` e tasto `Verifica GPS ora`.
-            - **Qualità verificata**: screenshot testing automatico Jetpack Compose con Roborazzi + Robolectric.
-
-            **Scarica direttamente il file `${{ env.APK_NAME }}` qui sotto.**
-          files: |
-            app/build/outputs/apk/release/${{ env.APK_NAME }}
+            ### ValutaMi ${{ github.ref_name }}
+            Scarica il file `.apk` qui sotto e aprilo sul telefono (Android 8.0 o successivo).
+            Se hai già ValutaMi si aggiorna senza perdere i dati; prima salva comunque una copia dalle Impostazioni.
+          files: "*.apk"

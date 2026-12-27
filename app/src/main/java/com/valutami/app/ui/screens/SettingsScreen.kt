@@ -133,6 +133,7 @@ import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.SupportContact
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
 import com.valutami.app.system.RingtonePlayer
@@ -327,7 +328,7 @@ fun SettingsScreen(
 
     val csvImportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null && career != null) {
-            val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            val raw = FileShareHelper.readPickedText(context, uri)
             if (!raw.isNullOrBlank()) {
                 csvPreviewRows = CsvImportExportManager.previewImport(raw, career)
             } else {
@@ -387,7 +388,13 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (section == SettingsSection.GUIDE) item(key = "tour") {
-                    Button(onClick = onStartTour, modifier = Modifier.fillMaxWidth()) { Text("Rifai il giro dell'app") }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onStartTour, modifier = Modifier.fillMaxWidth()) { Text("Rifai il giro dell'app") }
+                        OutlinedButton(
+                            onClick = { if (!SupportContact.write(context)) vm.showMessage("Scrivici a ${SupportContact.EMAIL}") },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Scrivici per un problema o un'idea") }
+                    }
                 }
                 if (section == SettingsSection.GUIDE) guideItems(guideQuery, { guideQuery = it }, guideTopic, { guideTopic = it })
                 if (section == null) item(key = "menu") {

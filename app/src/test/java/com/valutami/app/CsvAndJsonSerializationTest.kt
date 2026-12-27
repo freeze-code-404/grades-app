@@ -209,4 +209,23 @@ class CsvAndJsonSerializationTest {
             assertTrue("Non-finite weight for ${g.topic}: ${g.weightPercent}", g.weightPercent.isFinite() && g.weightPercent > 0.0)
         }
     }
+
+    @Test
+    fun exportedGradesComeBackTheSameAndNeverAsFormulas() {
+        val career = CareerEntity("c1", "Liceo", CareerType.SCUOLA, "2026/2027")
+        val subject = com.valutami.app.data.local.entities.SubjectEntity("s", "c1", name = "Fisica", shortCode = "FIS", colorHex = "#000000")
+        fun grade(id: String, topic: String, counts: Boolean) = com.valutami.app.data.local.entities.SchoolGradeEntity(
+            id, "c1", "s", "p", 7.25, "7+", countsInAverage = counts, dateEpochDay = 20_000L + id.toInt(), topic = topic
+        )
+        val topics = listOf("=HYPERLINK(\"http://x\";\"premi\")", "@cmd", "-6 gradi", "Moto; \"rettilineo\"")
+        val csv = CsvImportExportManager.exportSchoolGradesToCsv(listOf(subject), emptyList(), topics.mapIndexed { i, topic -> grade("$i", topic, counts = i != 1) })
+        csv.lines().drop(1).filter { it.isNotBlank() }.forEach { line ->
+            CsvImportExportManager.splitCsvLine(line, ';').forEach { cell -> assertTrue(cell, cell.firstOrNull() !in listOf('=', '@')) }
+        }
+        assertTrue("grades stay readable", csv.contains(";7+;"))
+        val back = CsvImportExportManager.previewImport(csv, career)
+        assertEquals(topics, back.map { it.topic })
+        assertEquals(listOf(true, false, true, true), back.map { it.countsInAverage })
+        assertTrue(back.all { it.parsedValue == 7.25 })
+    }
 }

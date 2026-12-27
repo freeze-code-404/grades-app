@@ -129,7 +129,7 @@ before publishing.
 
 ## Backlog for P6
 - Widget picker previews (the launcher shows only the app icon).
-- Support e-mail shown by Google sign-in: replace the personal address with a dedicated one before publishing.
+- Support address: valutami.assistenza@gmail.com (`SupportContact`). The owner must also select it in Firebase, Google sign-in.
 - Text of the GitHub release in `android-build.yml` is still the one of 2.1.0, and so is the fallback name of test APKs.
 - Privacy policy and consent for minors before opening sync to the public. Licence of the code not chosen.
 - Checks on a real phone with Android 10+: Google sign-in, sync between two phones, Drive backup after 24 hours.

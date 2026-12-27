@@ -33,6 +33,7 @@ import com.valutami.app.data.backup.AutoBackup
 import com.valutami.app.data.export.JsonBackupManager
 import com.valutami.app.data.local.AutoBackupState
 import com.valutami.app.data.local.entities.ValutaMiBackupPayload
+import com.valutami.app.system.FileShareHelper
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -50,7 +51,7 @@ fun rememberBackupPicker(onPicked: (ValutaMiBackupPayload) -> Unit, onError: (St
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val result = withContext(Dispatchers.IO) {
-                val raw = runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+                val raw = FileShareHelper.readPickedText(context, uri)
                 raw?.let { JsonBackupManager.deserialize(it) }
             }
             when {

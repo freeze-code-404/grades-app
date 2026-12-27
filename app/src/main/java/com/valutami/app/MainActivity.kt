@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
@@ -97,8 +98,14 @@ class MainActivity : FragmentActivity() {
 
             LaunchedEffect(uiState.preferences.biometricLockEnabled) {
                 // A locked app must not show grades in the recent-apps preview.
+                val locked = uiState.preferences.biometricLockEnabled
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    setRecentsScreenshotEnabled(!uiState.preferences.biometricLockEnabled)
+                    setRecentsScreenshotEnabled(!locked)
+                } else if (locked) {
+                    // Older phones offer only this, which blocks screenshots too.
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
             }
 

@@ -26,6 +26,7 @@ data class CsvImportRowPreview(
     val weightPercent: Double = 100.0,
     val date: LocalDate,
     val topic: String = "",
+    val countsInAverage: Boolean = true,
     val error: String? = null
 ) {
     val isValid: Boolean get() = error == null
@@ -127,7 +128,9 @@ object CsvImportExportManager {
         val colData = if (hasHeader) firstCells.indexOfFirst { it.contains("data") || it.contains("date") } else 2
         val colArgomento = if (hasHeader) firstCells.indexOfFirst { it.contains("argom") || it.contains("note") || it.contains("topic") } else -1
 
-        return dataLines.mapIndexed { idx, rawLine ->
+        val colFaMedia = if (hasHeader) firstCells.indexOfFirst { it == "famedia" || it.contains("fa media") } else -1
+
+        val rows = dataLines.mapIndexed { idx, rawLine ->
             val cells = splitCsvLine(rawLine, delimiter)
             val lineNumber = startLineNum + idx
             val subjectName = cells.getOrNull(colMateria)?.trim().orEmpty()
@@ -227,6 +230,10 @@ object CsvImportExportManager {
                 }
             }
         }
+        return rows.mapIndexed { idx, row ->
+            val counts = colFaMedia < 0 || splitCsvLine(dataLines[idx], delimiter).getOrNull(colFaMedia)?.trim()?.uppercase() != "NO"
+            row.copy(topic = unescapeFormula(row.topic), countsInAverage = counts)
+        }
     }
 
     fun buildImportEntities(
@@ -259,7 +266,7 @@ object CsvImportExportManager {
                     colorHex = palette[(subjectByName.size + newSubjects.size) % palette.size],
                     targetGrade = if (career.type.isSchool1To10) 7.0 else 27.0,
                     cfu = row.cfu,
-                    countsInAverage = !row.isIdoneita,
+                    countsInAverage = !row.isIdoneita && row.countsInAverage,
                     updatedAt = now
                 )
                 newSubjects += created
@@ -281,7 +288,7 @@ object CsvImportExportManager {
                     ),
                     category = row.category,
                     weightPercent = row.weightPercent.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(1.0, 500.0) ?: 100.0,
-                    countsInAverage = true,
+                    countsInAverage = row.countsInAverage,
                     dateEpochDay = row.date.toEpochDay(),
                     topic = row.topic,
                     updatedAt = now
@@ -297,7 +304,7 @@ object CsvImportExportManager {
                     isLode = row.isLode,
                     isIdoneita = row.isIdoneita,
                     cfu = row.cfu,
-                    countsInAverage = !row.isIdoneita,
+                    countsInAverage = !row.isIdoneita && row.countsInAverage,
                     dateEpochDay = row.date.toEpochDay(),
                     notes = row.topic,
                     updatedAt = now
@@ -336,13 +343,23 @@ object CsvImportExportManager {
         return result
     }
 
+    /**
+     * Text starting like a formula gets an apostrophe, so a spreadsheet shows it instead of running
+     * it: notes may come from someone else's file. Grades such as "7+" or "-6" are left alone.
+     */
     private fun escapeCsv(value: String): String {
-        return if (value.contains(';') || value.contains(',') || value.contains('"') || value.contains('\n')) {
-            "\"${value.replace("\"", "\"\"")}\""
-        } else {
-            value
-        }
+        val line = value.replace(Regex("[\\r\\n]+"), " ")
+        val safe = if (looksLikeFormula(line)) "'$line" else line
+        return if (safe.any { it == ';' || it == ',' || it == '"' }) "\"${safe.replace("\"", "\"\"")}\"" else safe
     }
+
+    private fun looksLikeFormula(text: String): Boolean = when (text.firstOrNull()) {
+        '=', '@', '\t' -> true
+        '+', '-' -> text.length > 1 && !text[1].isDigit()
+        else -> false
+    }
+
+    private fun unescapeFormula(text: String): String = if (text.startsWith("'") && looksLikeFormula(text.drop(1))) text.drop(1) else text
 
     private fun parseDate(raw: String): LocalDate? {
         if (raw.isBlank()) return null

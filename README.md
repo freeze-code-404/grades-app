@@ -35,6 +35,10 @@ L'ultima versione pubblicata è la 2.2.0. Questo README descrive la **2.6.0, anc
 - La sincronizzazione tra telefoni è facoltativa, richiede l'accesso con Google ed è ancora in prova.
 - Il file di backup non è cifrato: va tenuto in un posto privato.
 
+## Contatti
+
+Per problemi o idee: [valutami.assistenza@gmail.com](mailto:valutami.assistenza@gmail.com)
+
 ## Per chi sviluppa
 
 Kotlin, Jetpack Compose (Material 3), Room, DataStore, WorkManager, Glance, ML Kit e, facoltativo, Firebase.
