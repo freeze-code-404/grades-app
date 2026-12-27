@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.valutami.app.ui.components.StudyPlanChoice
 import com.valutami.app.data.ValutaMiRepository
+import com.valutami.app.system.PhoneCalendarSync
 import com.valutami.app.data.export.CsvImportRowPreview
 import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AcademicPeriodEntity
@@ -1373,6 +1374,22 @@ class ValutaMiViewModel(
     }
 
     suspend fun buildBackupJson(): String = repository.buildBackupJson()
+
+    val phoneCalendarEnabled: StateFlow<Boolean> = repository.prefs.phoneCalendarEnabled
+
+    fun setPhoneCalendar(context: Context, enabled: Boolean) = viewModelScope.launch {
+        val app = context.applicationContext
+        repository.prefs.setPhoneCalendarEnabled(enabled)
+        val result = if (enabled) repository.updatePhoneCalendar() else PhoneCalendarSync.remove(app)
+        if (enabled && result.isFailure) repository.prefs.setPhoneCalendarEnabled(false)
+        showMessage(
+            when {
+                result.isFailure -> "Non riesco a usare il calendario di questo telefono."
+                enabled -> "Fatto: trovi gli impegni nel calendario ValutaMi."
+                else -> "Calendario ValutaMi tolto dal telefono."
+            }
+        )
+    }
 
     val autoBackup: StateFlow<AutoBackupState> = repository.prefs.autoBackupState()
 

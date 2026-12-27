@@ -138,7 +138,7 @@ before publishing.
 
 - Checked on the emulator: blank card in the recent apps with the lock on, widget previews in the picker, consent before the Google sign-in.
 - Reported by the owner as working on real phones: Google sign-in, sync, Drive backup. Support address selected in Firebase.
-- Calendar permissions removed: `SystemCalendarBridge` only opens the phone's calendar with the event filled in.
+- `PhoneCalendarSync`: optional, off by default, permission asked only when turned on. One way (ValutaMi to phone), in a separate local read-only calendar; other calendars are never read or changed. The setting stays on this phone.
 
 ### Left before publishing (owner)
 - `docs/PRIVACY.md` is a draft: fill in the square brackets, have an adult or expert check it, then link it from the app.

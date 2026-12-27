@@ -13,7 +13,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
@@ -25,6 +27,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.valutami.app.data.export.JsonBackupManager
+import com.valutami.app.system.PhoneCalendarSync
+import android.provider.CalendarContract
 import com.valutami.app.data.local.DemoDataSeeder
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerType
@@ -285,5 +289,63 @@ class AppFlowTest {
         eventually("all deleted") { sessions().isEmpty() }
         waitFor("Nessuna sessione ancora")
         assertTrue("other careers untouched", runBlocking { dao.getAllActiveStudySessions().none { it.careerId == career.id } })
+    }
+
+    @Test
+    fun phoneCalendarIsOptionalAndNeverTouchesOtherCalendars() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        PhoneCalendarSync.PERMISSIONS.forEach { automation.grantRuntimePermission(app.packageName, it) }
+        val calendars = CalendarContract.Calendars.CONTENT_URI
+        fun local(uri: android.net.Uri, account: String) = uri.buildUpon()
+            .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
+            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, account)
+            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL).build()
+        val resolver = app.contentResolver
+        val other = resolver.insert(local(calendars, "altro"), android.content.ContentValues().apply {
+            put(CalendarContract.Calendars.ACCOUNT_NAME, "altro")
+            put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
+            put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "Famiglia")
+            put(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL, CalendarContract.Calendars.CAL_ACCESS_OWNER)
+            put(CalendarContract.Calendars.OWNER_ACCOUNT, "altro")
+        })!!.lastPathSegment!!
+        resolver.insert(CalendarContract.Events.CONTENT_URI, android.content.ContentValues().apply {
+            put(CalendarContract.Events.CALENDAR_ID, other)
+            put(CalendarContract.Events.TITLE, "Dentista")
+            put(CalendarContract.Events.DTSTART, 1_800_000_000_000L)
+            put(CalendarContract.Events.DTEND, 1_800_003_600_000L)
+            put(CalendarContract.Events.EVENT_TIMEZONE, "Europe/Rome")
+        })
+        fun titles(account: String) = buildList {
+            resolver.query(
+                CalendarContract.Events.CONTENT_URI, arrayOf(CalendarContract.Events.TITLE),
+                "${CalendarContract.Events.ACCOUNT_NAME} = ? AND ${CalendarContract.Events.DELETED} = 0", arrayOf(account), null
+            )!!.use { while (it.moveToNext()) add(it.getString(0)) }
+        }.sorted()
+        suspend fun agenda() = dao.getAllActiveAgendaEvents().map { if (it.isCompleted) "✓ ${it.title}" else it.title }.sorted()
+
+        try {
+            openWithDemo()
+            assertEquals("off until asked", emptyList<String>(), titles("ValutaMi"))
+            tapDescription("Impostazioni")
+            tap(hasText("Backup e dati") and hasClickAction())
+            val page = hasScrollToNodeAction() and hasAnyDescendant(hasText("Ripristina una copia"))
+            waitFor(page)
+            val switch = hasText("Mostra lì i miei impegni") and isToggleable()
+            compose.onAllNodes(page).onLast().performScrollToNode(switch)
+            tap(switch)
+            eventually("every event is there") { agenda().isNotEmpty() && titles("ValutaMi") == agenda() }
+
+            val event = runBlocking { dao.getAllActiveAgendaEvents().first { !it.isCompleted } }
+            runBlocking { app.repository.saveAgendaEvent(event.copy(title = "Titolo nuovo")) }
+            eventually("a change arrives by itself") { "Titolo nuovo" in titles("ValutaMi") && titles("ValutaMi") == agenda() }
+            runBlocking { app.repository.deleteAgendaEvent(event.id) }
+            eventually("a deletion too") { "Titolo nuovo" !in titles("ValutaMi") && titles("ValutaMi") == agenda() }
+
+            tap(switch)
+            eventually("turned off, nothing left") { titles("ValutaMi").isEmpty() }
+            assertEquals(listOf("Dentista"), titles("altro"))
+        } finally {
+            resolver.delete(local(calendars, "altro"), "${CalendarContract.Calendars.ACCOUNT_NAME} = 'altro'", null)
+        }
     }
 }

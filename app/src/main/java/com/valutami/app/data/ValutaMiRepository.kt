@@ -30,6 +30,7 @@ import com.valutami.app.data.local.entities.ValutaMiBackupPayload
 import com.valutami.app.data.sync.CloudSyncWorker
 import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.PhoneCalendarSync
 import com.valutami.app.widget.ValutaMiWidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -104,6 +105,7 @@ class ValutaMiRepository(
         AutoBackup.cancel(context)
         AutoBackup.deleteSnapshots(context)
         prefs.clearPersonalAndAccountData()
+        PhoneCalendarSync.remove(context)
         FileShareHelper.deleteExports(context, olderThanMillis = 0L)
         notifyChanged()
     }
@@ -127,6 +129,7 @@ class ValutaMiRepository(
     private fun notifyChanged() {
         ValutaMiWidgetUpdater.enqueueRefresh(context)
         CloudSyncWorker.enqueueOneShot(context)
+        PhoneCalendarSync.enqueue(context, prefs)
     }
 
     suspend fun saveCareer(career: CareerEntity, setActive: Boolean = false) {
@@ -772,6 +775,8 @@ class ValutaMiRepository(
     suspend fun hasData(): Boolean = dao.getActiveCareers().isNotEmpty()
 
     /** Reminders and widgets after records arrived from another device. */
+    suspend fun updatePhoneCalendar(): Result<Unit> = PhoneCalendarSync.run(context, dao, prefs)
+
     suspend fun onRemoteChanges() {
         val careers = dao.getActiveCareers()
         val current = prefs.preferences.first()
@@ -781,6 +786,7 @@ class ValutaMiRepository(
         }
         runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
         ValutaMiWidgetUpdater.enqueueRefresh(context)
+        PhoneCalendarSync.enqueue(context, prefs)
     }
 
     suspend fun buildBackupJson(): String {

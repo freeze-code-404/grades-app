@@ -8,6 +8,7 @@ import com.valutami.app.data.sync.FirebaseSyncManager
 import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.PhoneCalendarSync
 import com.valutami.app.system.SchoolGeofenceScheduler
 import com.valutami.app.system.SmartNotificationScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ class ValutaMiApplication : Application() {
                     SchoolGeofencePolicy.isValidCoordinate(prefs.schoolLat, prefs.schoolLng)
                 )
             }
+            PhoneCalendarSync.enqueue(this@ValutaMiApplication, preferencesRepository)
             syncManager.refreshAuthState(prefs.lastCloudSyncMillis)
         }
     }

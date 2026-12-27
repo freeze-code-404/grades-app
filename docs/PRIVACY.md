@@ -35,7 +35,7 @@ Impronta e volto sono gestiti da Android: ValutaMi riceve solo la risposta "sì"
 
 **Backup di Android.** Se nel telefono è attivo il backup di Google, può includere anche i dati di ValutaMi. Si spegne dalle impostazioni del telefono.
 
-**Calendario del telefono.** Se copi un impegno, ValutaMi apre il calendario già compilato e sei tu a salvarlo: non può leggere i tuoi eventi.
+**Calendario del telefono.** Se accendi "Mostra lì i miei impegni", ValutaMi crea nel telefono un calendario a parte con i tuoi impegni e lo tiene aggiornato. Il permesso di Android permetterebbe di vedere anche gli altri calendari, ma ValutaMi legge e modifica solo il suo. Questo calendario resta sul telefono, ma altre app con lo stesso permesso possono leggerlo. Spegnendo l'opzione viene eliminato.
 
 **Email di assistenza.** Se ci scrivi, riceviamo il tuo indirizzo e quello che scrivi. L'app aggiunge solo la versione di ValutaMi e di Android, e puoi toglierle.
 
@@ -50,6 +50,7 @@ Per leggere l'orario dalle foto usiamo ML Kit. Può inviare a Google dati tecnic
 | Notifiche, sveglie, schermo intero | Promemoria e chiamata prima di una prova |
 | Posizione, anche in background | Solo per "Silenzioso a scuola" |
 | Non disturbare | Silenzioso a scuola e timer di studio |
+| Calendario | Solo se accendi "Mostra lì i miei impegni" |
 | Internet | Accesso con Google e sincronizzazione |
 
 Puoi negarli tutti: il resto dell'app continua a funzionare.

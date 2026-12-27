@@ -1,5 +1,8 @@
 package com.valutami.app.ui.screens
 
+import androidx.compose.runtime.collectAsState
+import com.valutami.app.ui.components.SwitchRow
+import androidx.compose.material.icons.filled.CalendarMonth
 import com.valutami.app.ui.components.HelpText
 import com.valutami.app.domain.help.HelpTopic
 import androidx.activity.compose.BackHandler
@@ -133,6 +136,7 @@ import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
+import com.valutami.app.system.PhoneCalendarSync
 import com.valutami.app.system.SupportContact
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
@@ -308,6 +312,16 @@ fun SettingsScreen(
         } else {
             vm.showMessage("Permesso posizione negato. Il rilevamento automatico non è stato attivato.")
         }
+    }
+
+    val phoneCalendarEnabled by vm.phoneCalendarEnabled.collectAsState()
+    var calendarAllowed by remember { mutableStateOf(PhoneCalendarSync.hasPermission(context)) }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        calendarAllowed = PhoneCalendarSync.hasPermission(context)
+        if (calendarAllowed) vm.setPhoneCalendar(context, true)
+        else vm.showMessage("Senza permesso non posso farlo. Puoi darlo dalle impostazioni del telefono, in App, ValutaMi.")
     }
 
     val backgroundLocationLauncher = rememberLauncherForActivityResult(
@@ -1344,6 +1358,24 @@ fun SettingsScreen(
                                     "Se nel telefono è attivo il backup di Google, ValutaMi è già compreso.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    // Calendario del telefono (facoltativo)
+                    if (section == SettingsSection.DATA) item {
+                        SettingsSectionCard(icon = Icons.Default.CalendarMonth, title = "Calendario del telefono", help = HelpTopic.PHONE_CALENDAR) {
+                            SwitchRow(
+                                title = "Mostra lì i miei impegni",
+                                checked = phoneCalendarEnabled && calendarAllowed,
+                                onChange = { on ->
+                                    if (on && !PhoneCalendarSync.hasPermission(context)) calendarPermissionLauncher.launch(PhoneCalendarSync.PERMISSIONS)
+                                    else {
+                                        calendarAllowed = PhoneCalendarSync.hasPermission(context)
+                                        vm.setPhoneCalendar(context, on)
+                                    }
+                                },
+                                subtitle = "In un calendario a parte, che si aggiorna da solo"
                             )
                         }
                     }

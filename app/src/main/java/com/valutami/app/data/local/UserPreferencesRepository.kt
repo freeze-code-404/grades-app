@@ -143,6 +143,7 @@ class UserPreferencesRepository(private val context: Context) {
         const val SYNC_ACCOUNT = "sync_account"
         const val SYNC_CURSOR = "sync_cursor"
         const val BACKUP_URI = "auto_backup_uri"
+        const val PHONE_CALENDAR = "phone_calendar_enabled"
         const val BACKUP_NAME = "auto_backup_name"
         const val BACKUP_LAST_OK = "auto_backup_last_ok"
         const val BACKUP_ERROR = "auto_backup_error"
@@ -160,6 +161,11 @@ class UserPreferencesRepository(private val context: Context) {
         context.getSharedPreferences(LOCAL_PRIVATE_PREFS_NAME, Context.MODE_PRIVATE)
     private val localPrivatePrefsState = MutableStateFlow(readLocalPrivatePrefs())
     private val autoBackup = MutableStateFlow(readAutoBackup())
+    private val phoneCalendar = MutableStateFlow(localPrefs.getBoolean(LocalKeys.PHONE_CALENDAR, false))
+
+    /** Only for this phone, like the permission it needs. */
+    val phoneCalendarEnabled: StateFlow<Boolean> = phoneCalendar.asStateFlow()
+
     private val migrationMutex = Mutex()
     @Volatile
     private var legacySchoolMigrated = false
@@ -486,6 +492,11 @@ class UserPreferencesRepository(private val context: Context) {
         lastError = localPrefs.getString(LocalKeys.BACKUP_ERROR, null)
     )
 
+    fun setPhoneCalendarEnabled(enabled: Boolean) {
+        localPrefs.edit().putBoolean(LocalKeys.PHONE_CALENDAR, enabled).apply()
+        phoneCalendar.value = enabled
+    }
+
     suspend fun snapshot(): UserPreferences = preferences.first()
 
     suspend fun setTutorialCompleted(completed: Boolean) {
@@ -542,6 +553,7 @@ class UserPreferencesRepository(private val context: Context) {
         localPrefs.edit().clear().commit()
         localPrivatePrefsState.value = readLocalPrivatePrefs()
         autoBackup.value = readAutoBackup()
+        phoneCalendar.value = false
         legacySchoolMigrated = true
         context.valutaMiDataStore.edit {
             it.remove(Keys.ACTIVE_CAREER_ID)
