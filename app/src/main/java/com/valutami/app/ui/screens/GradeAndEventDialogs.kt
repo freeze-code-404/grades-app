@@ -49,6 +49,9 @@ import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.local.entities.WeekPattern
 import com.valutami.app.domain.calculator.GradeModifierParser
+import com.valutami.app.domain.calculator.parseFiniteDouble
+import com.valutami.app.domain.calculator.parsePositiveFiniteDouble
+import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.ui.components.formatMinutes
 import com.valutami.app.ui.components.italianDayName
 import com.valutami.app.ui.theme.SubjectColorPalette
@@ -181,7 +184,7 @@ fun AddSchoolGradeDialog(
                 enabled = parsedValue != null && selectedSubjectId.isNotBlank(),
                 onClick = {
                     val valNum = parsedValue ?: return@Button
-                    val weight = weightInput.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: 100.0
+                    val weight = parsePositiveFiniteDouble(weightInput)?.coerceIn(1.0, 500.0) ?: 100.0
                     val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
                         .getOrDefault(initialDateEpochDay)
                     val label = GradeModifierParser.format(valNum, career.plusModifier, career.minusModifier, career.halfModifier)
@@ -330,6 +333,7 @@ fun AddAgendaEventDialog(
     initialAgendaId: String? = null,
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
     existing: AgendaEventEntity? = null,
+    defaultReminderOffsetsCsv: String = "60,1440",
     onDismiss: () -> Unit,
     onSave: (AgendaEventEntity) -> Unit
 ) {
@@ -348,6 +352,14 @@ fun AddAgendaEventDialog(
     var hasTime by remember { mutableStateOf(existing?.startMinuteOfDay != null) }
     var energyLevel by remember { mutableIntStateOf(existing?.energyLevel ?: 1) }
     var estimatedMinutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 45) }
+    var selectedOffsets by remember(existing?.id, defaultReminderOffsetsCsv) {
+        mutableStateOf(
+            ExactAlarmScheduler.parseReminderOffsetsMinutes(
+                existing?.reminderOffsetsCsv ?: defaultReminderOffsetsCsv
+            ).toSet()
+        )
+    }
+    var urgentCallAlert by remember(existing?.id) { mutableStateOf(existing?.urgentCallAlert ?: false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -412,6 +424,41 @@ fun AddAgendaEventDialog(
                 if (hasTime) {
                     OutlinedTextField(value = timeText, onValueChange = { timeText = it }, label = { Text("Ora inizio (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
+                Text("Promemoria (max ${ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT})", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ExactAlarmScheduler.EVENT_OFFSET_PRESETS.forEach { offset ->
+                        val isSelected = offset in selectedOffsets
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                selectedOffsets = if (isSelected) {
+                                    selectedOffsets - offset
+                                } else if (selectedOffsets.size < ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT) {
+                                    selectedOffsets + offset
+                                } else {
+                                    selectedOffsets
+                                }
+                            },
+                            label = { Text(ExactAlarmScheduler.formatOffsetLabelIt(offset)) }
+                        )
+                    }
+                }
+                Text(
+                    "Senza orario: riferimento ore 08:00 (sveglia urgente ore 07:30).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Avviso urgente (stile chiamata)")
+                        Text(
+                            "Schermo intero con suoneria 15 min prima della prova",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = urgentCallAlert, onCheckedChange = { urgentCallAlert = it })
+                }
                 OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Descrizione / Argomenti") }, modifier = Modifier.fillMaxWidth())
             }
         },
@@ -427,6 +474,7 @@ fun AddAgendaEventDialog(
                         val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
                         h * 60 + m
                     } else null
+                    val offsetsCsv = ExactAlarmScheduler.formatReminderOffsetsCsv(selectedOffsets)
                     onSave(
                         (existing ?: AgendaEventEntity(
                             id = UUID.randomUUID().toString(),
@@ -445,7 +493,9 @@ fun AddAgendaEventDialog(
                             startMinuteOfDay = startMin,
                             endMinuteOfDay = startMin?.let { (it + estimatedMinutes).coerceAtMost(23 * 60 + 59) },
                             energyLevel = energyLevel,
-                            estimatedMinutes = estimatedMinutes
+                            estimatedMinutes = estimatedMinutes,
+                            reminderOffsetsCsv = offsetsCsv,
+                            urgentCallAlert = urgentCallAlert
                         )
                     )
                 }
@@ -657,8 +707,8 @@ fun AddEditPartialExamDialog(
         },
         confirmButton = {
             Button(onClick = {
-                val s = scoreText.replace(",", ".").toDoubleOrNull()?.coerceIn(0.0, 30.0) ?: 24.0
-                val w = weightText.replace(",", ".").toDoubleOrNull()?.coerceIn(1.0, 100.0) ?: 50.0
+                val s = parseFiniteDouble(scoreText)?.coerceIn(0.0, 30.0) ?: 24.0
+                val w = parsePositiveFiniteDouble(weightText)?.coerceIn(1.0, 100.0) ?: 50.0
                 val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
                     .getOrDefault(existing?.dateEpochDay ?: LocalDate.now().toEpochDay())
                 onSave(
@@ -711,6 +761,7 @@ fun AddEditTodoDialog(
         )
     }
     var hasDueDate by remember { mutableStateOf(existing?.dueDateEpochDay != null && !(existing.isBrainDump)) }
+    var reminderMinutesBefore by remember(existing?.id) { mutableStateOf(existing?.reminderMinutesBefore) }
     var dueDateText by remember {
         mutableStateOf(
             LocalDate.ofEpochDay(existing?.dueDateEpochDay ?: LocalDate.now().toEpochDay())
@@ -734,7 +785,7 @@ fun AddEditTodoDialog(
                     Text("Salva in Brain Dump (senza data)")
                     Switch(checked = isBrainDump, onCheckedChange = {
                         isBrainDump = it
-                        if (it) { hasDueDate = false; hasTimebox = false }
+                        if (it) { hasDueDate = false; hasTimebox = false; reminderMinutesBefore = null }
                     })
                 }
                 if (subjects.isNotEmpty()) {
@@ -770,7 +821,10 @@ fun AddEditTodoDialog(
                 if (!isBrainDump) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("Imposta scadenza")
-                        Switch(checked = hasDueDate, onCheckedChange = { hasDueDate = it })
+                        Switch(checked = hasDueDate, onCheckedChange = {
+                            hasDueDate = it
+                            if (!it) reminderMinutesBefore = null
+                        })
                     }
                     if (hasDueDate) {
                         OutlinedTextField(
@@ -779,6 +833,26 @@ fun AddEditTodoDialog(
                             label = { Text("Data (gg/mm/aaaa)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
+                        )
+                        Text("Promemoria automatico", style = MaterialTheme.typography.labelMedium)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExactAlarmScheduler.TODO_OFFSET_PRESETS.forEach { offset ->
+                                FilterChip(
+                                    selected = reminderMinutesBefore == offset,
+                                    onClick = { reminderMinutesBefore = offset },
+                                    label = {
+                                        Text(
+                                            if (offset == null) "Nessuno"
+                                            else ExactAlarmScheduler.formatOffsetLabelIt(offset)
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        Text(
+                            "Senza orario Timebox: riferimento ore 16:00.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -859,7 +933,8 @@ fun AddEditTodoDialog(
                             estimatedMinutes = estimatedMinutes,
                             scheduledStartMinute = startMin,
                             energyLevel = energyLevel,
-                            subtasksText = serializedSubtasks
+                            subtasksText = serializedSubtasks,
+                            reminderMinutesBefore = if (!isBrainDump && hasDueDate) reminderMinutesBefore else null
                         )
                     )
                 }

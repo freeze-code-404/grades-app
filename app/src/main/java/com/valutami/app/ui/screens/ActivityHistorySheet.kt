@@ -429,6 +429,7 @@ private fun historyCategoryLabel(code: String): String = when (code) {
     "STUDIO" -> "Studio"
     "BACKUP" -> "Backup"
     "CARRIERA" -> "Carriera"
+    "PRESENZA" -> "Presenza"
     "SICUREZZA" -> "Sicurezza"
     else -> code
 }

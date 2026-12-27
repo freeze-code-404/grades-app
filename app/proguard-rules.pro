@@ -9,6 +9,7 @@
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget { *; }
 -keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { *; }
 -keep class * extends android.content.BroadcastReceiver { *; }
+-keep class * extends android.app.Service { *; }
 -keep class com.valutami.app.data.sync.** { *; }
 -keep class com.valutami.app.data.ai.** { *; }
 -keep class com.google.mlkit.vision.text.** { *; }

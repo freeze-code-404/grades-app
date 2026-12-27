@@ -38,15 +38,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +73,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -78,12 +89,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.valutami.app.data.local.entities.AgendaEventEntity
 import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.data.local.entities.EnergyLevel
@@ -258,13 +274,85 @@ fun FullScreenFocusOverlay(
     onEarlyBreak: () -> Unit,
     onComplete: () -> Unit,
     onMinimize: () -> Unit,
-    onStop: () -> Unit
+    onStop: () -> Unit,
+    activity: FragmentActivity? = null,
+    focusShieldEnabled: Boolean = false,
+    timerSoundEnabled: Boolean = true,
+    onToggleTimerSound: (() -> Unit)? = null,
+    ringtoneLabel: String = "Campana Zen"
 ) {
     val visuals = LocalValutaMiVisuals.current
     val isB = visuals.designStyle == DesignStyle.ELLIE_EDITORIAL
     val isDark = visuals.isDark
     val haptics = com.valutami.app.system.LocalValutaMiHaptics.current
+    val context = LocalContext.current
     var viewMode by remember { mutableIntStateOf(0) } // 0 = Anello, 1 = Zen, 2 = Checklist
+    var showShieldExitConfirm by remember { mutableStateOf(false) }
+    var showShieldLimitsDialog by remember { mutableStateOf(false) }
+    var isPinningActive by remember { mutableStateOf(false) }
+
+    val overlayVisible = focusState.isActive && focusState.isFullScreen
+
+    fun readLockTaskActive(): Boolean {
+        val act = activity ?: return false
+        val am = act.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+        return am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+    }
+
+    fun safeExitLockTask() {
+        val act = activity ?: return
+        if (readLockTaskActive()) {
+            runCatching { act.stopLockTask() }
+        }
+        isPinningActive = readLockTaskActive()
+    }
+
+    fun toggleScreenPinning() {
+        val act = activity ?: run {
+            showShieldLimitsDialog = true
+            return
+        }
+        if (readLockTaskActive()) {
+            runCatching { act.stopLockTask() }
+            isPinningActive = readLockTaskActive()
+        } else {
+            val started = runCatching { act.startLockTask() }.isSuccess
+            isPinningActive = readLockTaskActive()
+            if (!started) showShieldLimitsDialog = true
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activity, overlayVisible) {
+        isPinningActive = readLockTaskActive()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isPinningActive = readLockTaskActive()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(overlayVisible, activity) {
+        val window = activity?.window
+        if (overlayVisible && window != null) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    BackHandler(enabled = overlayVisible) {
+        if (focusShieldEnabled || isPinningActive) {
+            showShieldExitConfirm = true
+        } else {
+            onMinimize()
+        }
+    }
 
     val progress by animateFloatAsState(
         targetValue = ((focusState.totalSeconds - focusState.remainingSeconds).toFloat() / focusState.totalSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f),
@@ -304,7 +392,7 @@ fun FullScreenFocusOverlay(
     val subtasks = linkedTodo?.let { StudyAnalyticsCalculator.parseSubtasks(it.subtasksText) }.orEmpty()
 
     AnimatedVisibility(
-        visible = focusState.isActive && focusState.isFullScreen,
+        visible = overlayVisible,
         enter = fadeIn(tween(240)) + slideInVertically(tween(260)) { it / 6 },
         exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 6 }
     ) {
@@ -319,8 +407,8 @@ fun FullScreenFocusOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top controls + 3 view mode pills
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                // Top controls + Focus Shield + 3 view mode pills
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -342,13 +430,71 @@ fun FullScreenFocusOverlay(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
-                        IconButton(onClick = {
-                            haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
-                            onMinimize()
-                        }) {
-                            Icon(Icons.Default.ExpandMore, contentDescription = "Riduci", tint = fgMain, modifier = Modifier.size(28.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            if (onToggleTimerSound != null) {
+                                IconButton(onClick = {
+                                    haptics?.trigger(com.valutami.app.system.HapticStyle.TICK)
+                                    onToggleTimerSound()
+                                }) {
+                                    Icon(
+                                        imageVector = if (timerSoundEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
+                                        contentDescription = if (timerSoundEnabled) "Silenzia suoneria ($ringtoneLabel)" else "Attiva suoneria",
+                                        tint = fgMain
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { showShieldLimitsDialog = true }) {
+                                Icon(Icons.Default.Info, contentDescription = "Limiti Android e Blocco app", tint = fgMuted, modifier = Modifier.size(22.dp))
+                            }
+                            IconButton(onClick = {
+                                haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                                if (focusShieldEnabled || isPinningActive) {
+                                    showShieldExitConfirm = true
+                                } else {
+                                    onMinimize()
+                                }
+                            }) {
+                                Icon(Icons.Default.ExpandMore, contentDescription = "Riduci", tint = fgMain, modifier = Modifier.size(28.dp))
+                            }
                         }
                     }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (isPinningActive) Color(0xFF059669) else if (isB && !isDark) Color(0xFFEAE5D9) else Color.White.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable {
+                                    haptics?.trigger(com.valutami.app.system.HapticStyle.CLICK)
+                                    toggleScreenPinning()
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.Shield,
+                                    contentDescription = null,
+                                    tint = if (isPinningActive) Color.White else fgMain,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isPinningActive) "Shield attivo (sblocca)" else "Blocca schermo app",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isPinningActive) Color.White else fgMain
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
@@ -646,6 +792,7 @@ fun FullScreenFocusOverlay(
                         Button(
                             onClick = {
                                 haptics?.trigger(com.valutami.app.system.HapticStyle.SUCCESS)
+                                safeExitLockTask()
                                 onComplete()
                             },
                             colors = ButtonDefaults.buttonColors(
@@ -663,6 +810,7 @@ fun FullScreenFocusOverlay(
                     OutlinedButton(
                         onClick = {
                             haptics?.trigger(com.valutami.app.system.HapticStyle.WARNING)
+                            safeExitLockTask()
                             onStop()
                         },
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (isB && !isDark) Color(0xFFDC2626).copy(alpha = 0.4f) else Color.White.copy(alpha = 0.4f)),
@@ -677,6 +825,74 @@ fun FullScreenFocusOverlay(
                 }
             }
         }
+    }
+
+    if (showShieldExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showShieldExitConfirm = false },
+            title = { Text("Uscire dalla modalità Focus?") },
+            text = { Text("Focus Shield è attivo per aiutarti a restare concentrato. Vuoi davvero ridurre la schermata immersiva? Il timer continuerà in background.") },
+            confirmButton = {
+                Button(onClick = {
+                    showShieldExitConfirm = false
+                    safeExitLockTask()
+                    onMinimize()
+                }) { Text("Riduci comunque") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showShieldExitConfirm = false }) { Text("Resta concentrato") }
+            }
+        )
+    }
+
+    if (showShieldLimitsDialog) {
+        AlertDialog(
+            onDismissRequest = { showShieldLimitsDialog = false },
+            title = { Text("Limiti Android & Blocco app") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Per motivi di sicurezza Android non permette alle normali app di chiudere o bloccare automaticamente altre app.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Focus Shield combina:\n• Schermo sempre acceso durante la sessione\n• Conferma di uscita anti-distrazione\n• Blocco Schermo OS (Screen Pinning)\n• Scorciatoie a Non Disturbare e Benessere Digitale",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showShieldLimitsDialog = false
+                    val wellbeing = Intent("com.google.android.apps.wellbeing.SETTINGS").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    if (runCatching { context.startActivity(wellbeing) }.isFailure) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                            )
+                        }
+                    }
+                }) { Text("Benessere Digitale") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = {
+                        showShieldLimitsDialog = false
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            )
+                        }
+                    }) { Text("Non Disturbare") }
+                    TextButton(onClick = { showShieldLimitsDialog = false }) { Text("Chiudi") }
+                }
+            }
+        )
     }
 }
 

@@ -1240,6 +1240,7 @@ fun HomeDashboardScreen(
             subjects = uiState.subjects,
             agendas = uiState.agendas,
             existing = editingEvent,
+            defaultReminderOffsetsCsv = uiState.preferences.defaultEventRemindersCsv,
             onDismiss = { showAddEventDialog = false; editingEvent = null },
             onSave = { ev ->
                 vm.saveAgendaEvent(ev, isEdit = editingEvent != null)

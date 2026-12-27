@@ -5,6 +5,9 @@ import com.valutami.app.data.ValutaMiRepository
 import com.valutami.app.data.local.UserPreferencesRepository
 import com.valutami.app.data.local.ValutaMiDatabase
 import com.valutami.app.data.sync.FirebaseSyncManager
+import com.valutami.app.domain.geofence.SchoolGeofencePolicy
+import com.valutami.app.system.ExactAlarmScheduler
+import com.valutami.app.system.SchoolGeofenceScheduler
 import com.valutami.app.system.SmartNotificationScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,16 @@ class ValutaMiApplication : Application() {
                 prefs.notificationsEnabled,
                 prefs.eveningDigestMinutes
             )
+            runCatching {
+                ExactAlarmScheduler.rescheduleAll(this@ValutaMiApplication, database.dao(), prefs)
+            }
+            runCatching {
+                SchoolGeofenceScheduler.sync(
+                    this@ValutaMiApplication,
+                    prefs.schoolGeofenceEnabled,
+                    SchoolGeofencePolicy.isValidCoordinate(prefs.schoolLat, prefs.schoolLng)
+                )
+            }
             syncManager.refreshAuthState(prefs.lastCloudSyncMillis)
         }
     }

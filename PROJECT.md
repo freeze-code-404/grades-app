@@ -51,8 +51,8 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 ## Milestones / Phases
 | Phase | Name | Requirements | Dependencies | Status | Commit |
 |-------|------|-------------|--------------|--------|--------|
-| P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | IN_PROGRESS | pending |
-| P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | PLANNED | pending |
+| P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | DONE | `b701866` |
+| P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | IN_PROGRESS | pending |
 | P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | PLANNED | pending |
 | P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | PLANNED | pending |
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |

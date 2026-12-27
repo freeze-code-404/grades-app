@@ -17,6 +17,7 @@ import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.ThemeMode
 import com.valutami.app.data.local.entities.TimerRingtonePreset
+import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -287,7 +288,10 @@ class UserPreferencesRepository(private val context: Context) {
             schoolName = local.schoolName,
             schoolLat = local.schoolLat,
             schoolLng = local.schoolLng,
-            schoolRadiusMeters = prefs[Keys.SCHOOL_RADIUS_METERS] ?: 200,
+            schoolRadiusMeters = (prefs[Keys.SCHOOL_RADIUS_METERS] ?: 200).coerceIn(
+                SchoolGeofencePolicy.MIN_RADIUS_METERS,
+                SchoolGeofencePolicy.MAX_RADIUS_METERS
+            ),
             autoSilentAtSchool = prefs[Keys.AUTO_SILENT_AT_SCHOOL] ?: true,
             isAtSchoolActive = local.isAtSchoolActive,
             schoolPreviousDndFilter = local.schoolPreviousDndFilter,
@@ -395,19 +399,26 @@ class UserPreferencesRepository(private val context: Context) {
     ) {
         migrateLegacySchoolPrefsIfNeeded()
         val sanitizedName = schoolName.ifBlank { "La mia scuola" }
-        val safeLat = lat?.takeIf { it.isFinite() }
-        val safeLng = lng?.takeIf { it.isFinite() }
+        val validPair = SchoolGeofencePolicy.isValidCoordinate(lat, lng)
+        val safeLat = if (validPair) lat else null
+        val safeLng = if (validPair) lng else null
         localPrefs.edit().apply {
             putString(LocalKeys.SCHOOL_NAME, sanitizedName)
-            if (safeLat != null) putLong(LocalKeys.SCHOOL_LAT, java.lang.Double.doubleToRawLongBits(safeLat))
-            else remove(LocalKeys.SCHOOL_LAT)
-            if (safeLng != null) putLong(LocalKeys.SCHOOL_LNG, java.lang.Double.doubleToRawLongBits(safeLng))
-            else remove(LocalKeys.SCHOOL_LNG)
+            if (safeLat != null && safeLng != null) {
+                putLong(LocalKeys.SCHOOL_LAT, java.lang.Double.doubleToRawLongBits(safeLat))
+                putLong(LocalKeys.SCHOOL_LNG, java.lang.Double.doubleToRawLongBits(safeLng))
+            } else {
+                remove(LocalKeys.SCHOOL_LAT)
+                remove(LocalKeys.SCHOOL_LNG)
+            }
         }.apply()
         localPrivatePrefsState.value = readLocalPrivatePrefs()
         context.valutaMiDataStore.edit {
             it[Keys.SCHOOL_GEOFENCE_ENABLED] = enabled
-            it[Keys.SCHOOL_RADIUS_METERS] = radiusMeters.coerceIn(100, 1000)
+            it[Keys.SCHOOL_RADIUS_METERS] = radiusMeters.coerceIn(
+                SchoolGeofencePolicy.MIN_RADIUS_METERS,
+                SchoolGeofencePolicy.MAX_RADIUS_METERS
+            )
             it[Keys.AUTO_SILENT_AT_SCHOOL] = autoSilent
             it.remove(Keys.SCHOOL_NAME)
             it.remove(Keys.SCHOOL_LAT)
@@ -420,6 +431,19 @@ class UserPreferencesRepository(private val context: Context) {
         localPrefs.edit().putBoolean(LocalKeys.IS_AT_SCHOOL_ACTIVE, active).apply()
         localPrivatePrefsState.value = readLocalPrivatePrefs()
         context.valutaMiDataStore.edit { it.remove(Keys.IS_AT_SCHOOL_ACTIVE) }
+    }
+
+    suspend fun updateSchoolGeofenceState(isAtSchool: Boolean, previousDndFilter: Int) {
+        migrateLegacySchoolPrefsIfNeeded()
+        localPrefs.edit()
+            .putBoolean(LocalKeys.IS_AT_SCHOOL_ACTIVE, isAtSchool)
+            .putInt(LocalKeys.SCHOOL_PREV_DND, previousDndFilter)
+            .apply()
+        localPrivatePrefsState.value = readLocalPrivatePrefs()
+        context.valutaMiDataStore.edit {
+            it.remove(Keys.IS_AT_SCHOOL_ACTIVE)
+            it.remove(Keys.SCHOOL_PREV_DND)
+        }
     }
 
     suspend fun setHapticsEnabled(enabled: Boolean) {

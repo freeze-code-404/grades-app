@@ -489,6 +489,73 @@ fun StudyAndProfileScreen(
             }
         }
 
+        // Timer Sound / Ringtone / Focus Shield quick status bar
+        item {
+            val prefs = uiState.preferences
+            val ringtoneLabel = if (
+                prefs.timerRingtonePreset == com.valutami.app.data.local.entities.TimerRingtonePreset.FILE_PERSONALE_PRO &&
+                prefs.customTimerRingtoneName.isNotBlank()
+            ) {
+                prefs.customTimerRingtoneName
+            } else {
+                prefs.timerRingtonePreset.labelIt
+            }
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable {
+                        haptics?.trigger(HapticStyle.CLICK)
+                        onOpenSettings()
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (prefs.timerSoundEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = if (prefs.timerSoundEnabled) "🔊 $ringtoneLabel" else "🔇 Suono OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (prefs.timerSoundEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (prefs.focusAppLockEnabled) visuals.successContainer else MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = if (prefs.focusAppLockEnabled) "🛡 Shield ON" else "Shield OFF",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (prefs.focusAppLockEnabled) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = "Configura",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
         // Today's Study KPI Row
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -104,7 +105,10 @@ import java.util.Locale
 @Composable
 fun UnifiedCalendarScreen(
     uiState: ValutaMiUiState,
-    vm: ValutaMiViewModel
+    vm: ValutaMiViewModel,
+    deepLinkOpenEventId: String? = null,
+    deepLinkGradeConvEventId: String? = null,
+    onConsumeDeepLink: () -> Unit = {}
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
@@ -128,6 +132,45 @@ fun UnifiedCalendarScreen(
     var eventToConvert by remember { mutableStateOf<AgendaEventEntity?>(null) }
     var showWeeklyGrid by remember { mutableStateOf(true) }
     var showStudyPlan by remember { mutableStateOf(false) }
+
+    androidx.compose.runtime.LaunchedEffect(deepLinkOpenEventId, deepLinkGradeConvEventId, uiState.agendaEvents) {
+        if (!deepLinkGradeConvEventId.isNullOrBlank()) {
+            val match = uiState.agendaEvents.firstOrNull { it.id == deepLinkGradeConvEventId }
+            if (match != null) {
+                viewMode = 0
+                if (match.type.isGradable && match.convertedGradeOrExamId == null) {
+                    eventToConvert = match
+                } else {
+                    editingEvent = match
+                }
+                onConsumeDeepLink()
+            } else if (deepLinkGradeConvEventId == "sample_post_event") {
+                val fallback = uiState.agendaEvents.firstOrNull { it.type.isGradable && it.convertedGradeOrExamId == null }
+                if (fallback != null) {
+                    viewMode = 0
+                    eventToConvert = fallback
+                } else {
+                    vm.showMessage("Nessuna prova in sospeso da convertire: crea prima una verifica o un esame in Agenda.")
+                }
+                onConsumeDeepLink()
+            } else if (uiState.isPrefsLoaded && uiState.activeCareer != null) {
+                kotlinx.coroutines.delay(500L)
+                vm.showMessage("Evento non più disponibile.")
+                onConsumeDeepLink()
+            }
+        } else if (!deepLinkOpenEventId.isNullOrBlank()) {
+            val match = uiState.agendaEvents.firstOrNull { it.id == deepLinkOpenEventId }
+            if (match != null) {
+                viewMode = 0
+                editingEvent = match
+                onConsumeDeepLink()
+            } else if (uiState.isPrefsLoaded && uiState.activeCareer != null) {
+                kotlinx.coroutines.delay(500L)
+                vm.showMessage("Evento non più disponibile.")
+                onConsumeDeepLink()
+            }
+        }
+    }
 
     val selectedAgenda = selectedAgendaId?.let { agendaMap[it] }
     val today = remember { LocalDate.now() }
@@ -585,6 +628,7 @@ fun UnifiedCalendarScreen(
             initialAgendaId = selectedAgendaId,
             initialDateEpochDay = selectedDate.toEpochDay(),
             existing = editingEvent,
+            defaultReminderOffsetsCsv = uiState.preferences.defaultEventRemindersCsv,
             onDismiss = { showAddEvent = false; editingEvent = null },
             onSave = { ev ->
                 vm.saveAgendaEvent(ev, isEdit = editingEvent != null)
@@ -725,6 +769,14 @@ private fun AgendaEventCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (event.urgentCallAlert && !event.isCompleted) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Default.NotificationsActive,
+                        contentDescription = "Avviso urgente attivo",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(end = 6.dp).size(18.dp)
                     )
                 }
                 if (!event.isCompleted) {

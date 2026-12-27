@@ -1,6 +1,9 @@
 package com.valutami.app.ui.screens
 
 import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -29,7 +32,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
@@ -38,9 +43,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Vibration
@@ -50,6 +58,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,16 +66,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +94,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.valutami.app.BuildConfig
 import com.valutami.app.R
 import com.valutami.app.data.export.CsvImportExportManager
@@ -95,12 +112,20 @@ import com.valutami.app.data.local.entities.FontPreset
 import com.valutami.app.data.local.entities.GradientPreset
 import com.valutami.app.data.local.entities.SchoolYearTier
 import com.valutami.app.data.local.entities.ThemeMode
+import com.valutami.app.data.local.entities.TimerRingtonePreset
+import com.valutami.app.domain.calculator.parseFiniteDouble
+import com.valutami.app.domain.geofence.DndFilterValues
+import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.BiometricLockManager
+import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.system.FileShareHelper
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
+import com.valutami.app.system.RingtonePlayer
 import com.valutami.app.system.SchoolGeofenceManager
+import com.valutami.app.system.SchoolGeofenceScheduler
 import com.valutami.app.system.SmartNotificationScheduler
+import com.valutami.app.system.ValutaMiAlarmReceiver
 import com.valutami.app.system.ValutaMiHapticsController
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
@@ -110,6 +135,7 @@ import com.valutami.app.ui.theme.gradientPreviewColors
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -125,6 +151,10 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val lastGeofenceStatus by vm.lastGeofenceStatus.collectAsStateWithLifecycle()
+    val isCapturingLocation by vm.isCapturingLocation.collectAsStateWithLifecycle()
+    val isRingtonePlaying by RingtonePlayer.isPlayingFlow.collectAsStateWithLifecycle()
+
     var showNewCareerDialog by remember { mutableStateOf(false) }
     var showEditCareerDialog by remember { mutableStateOf(false) }
     var showFormulasDialog by remember { mutableStateOf(false) }
@@ -132,10 +162,52 @@ fun SettingsScreen(
     var showHistorySheet by remember { mutableStateOf(false) }
     var showScreenLockDialog by remember { mutableStateOf(false) }
     var showDemoLoadConfirm by remember { mutableStateOf(false) }
+    var showManualCoordsDialog by remember { mutableStateOf(false) }
+    var showBackgroundLocationDisclosure by remember { mutableStateOf(false) }
+    var schoolNameEdit by remember(uiState.preferences.schoolName) { mutableStateOf(uiState.preferences.schoolName) }
+    var pendingSchoolNameForLocation by remember { mutableStateOf(uiState.preferences.schoolName) }
+    var previewingPreset by remember { mutableStateOf<TimerRingtonePreset?>(null) }
+    var notifPermissionGranted by remember { mutableStateOf(SmartNotificationScheduler.canPostNotifications(context)) }
+    var bgLocationGranted by remember { mutableStateOf(SchoolGeofenceManager.hasBackgroundLocationPermission(context)) }
+    var hasDndPermState by remember { mutableStateOf(SchoolGeofenceManager.hasDndPermission(context)) }
+    var exactAllowedState by remember { mutableStateOf(ExactAlarmScheduler.canScheduleExact(context)) }
+    var fullScreenAllowedState by remember { mutableStateOf(ExactAlarmScheduler.canUseFullScreenIntent(context)) }
     var deleteCareerStep by remember { mutableIntStateOf(0) }
     var resetAllStep by remember { mutableIntStateOf(0) }
     var pendingRestoreJson by remember { mutableStateOf<String?>(null) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val latestPrefs by rememberUpdatedState(uiState.preferences)
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notifPermissionGranted = SmartNotificationScheduler.canPostNotifications(context)
+                bgLocationGranted = SchoolGeofenceManager.hasBackgroundLocationPermission(context)
+                hasDndPermState = SchoolGeofenceManager.hasDndPermission(context)
+                exactAllowedState = ExactAlarmScheduler.canScheduleExact(context)
+                fullScreenAllowedState = ExactAlarmScheduler.canUseFullScreenIntent(context)
+                val p = latestPrefs
+                runCatching {
+                    SchoolGeofenceScheduler.sync(
+                        context,
+                        p.schoolGeofenceEnabled,
+                        SchoolGeofencePolicy.isValidCoordinate(p.schoolLat, p.schoolLng)
+                    )
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            RingtonePlayer.stop()
+        }
+    }
 
     val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
     fun runProtectedAction(title: String, subtitle: String, action: () -> Unit) {
@@ -159,28 +231,72 @@ fun SettingsScreen(
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notifPermissionGranted = SmartNotificationScheduler.canPostNotifications(context) ||
+            (granted && androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled())
+        if (notifPermissionGranted) {
+            vm.showMessage("Permesso notifiche concesso!")
+        } else {
+            vm.showMessage("Permesso notifiche negato: abilitale dalle Impostazioni Android per ricevere promemoria e avvisi.")
+        }
+    }
+
+    val customAudioPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            val displayName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull().orEmpty().ifBlank { "Audio personalizzato" }
+
+            if (!RingtonePlayer.isAllowedCustomAudio(mimeType, displayName)) {
+                vm.showMessage("Seleziona un file audio valido (.mp3 o .m4a).")
+                return@rememberLauncherForActivityResult
+            }
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            vm.setCustomTimerRingtone(uri.toString(), displayName)
+            vm.setTimerRingtonePreset(TimerRingtonePreset.FILE_PERSONALE_PRO)
+            vm.showMessage("Suoneria personalizzata impostata: $displayName")
+        }
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
         val granted = perms[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             perms[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
-            val coords = SchoolGeofenceManager.captureCurrentLocation(context)
-            if (coords != null) {
-                vm.updateSchoolGeofence(
-                    enabled = true,
-                    schoolName = uiState.preferences.schoolName,
-                    lat = coords.first,
-                    lng = coords.second,
-                    radiusMeters = uiState.preferences.schoolRadiusMeters,
-                    autoSilent = uiState.preferences.autoSilentAtSchool
-                )
-                vm.showMessage("Posizione GPS della scuola salvata!")
-            } else {
-                vm.showMessage("Permesso concesso, ma segnale GPS non ancora pronto. Usa pure la simulazione!")
-            }
+            bgLocationGranted = SchoolGeofenceManager.hasBackgroundLocationPermission(context)
+            vm.captureAndSaveSchoolLocation(context, pendingSchoolNameForLocation)
         } else {
-            vm.showMessage("Permesso posizione negato. Puoi comunque usare 'Simula arrivo'.")
+            vm.showMessage("Permesso posizione negato. Il rilevamento automatico non è stato attivato.")
+        }
+    }
+
+    val backgroundLocationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        bgLocationGranted = granted || SchoolGeofenceManager.hasBackgroundLocationPermission(context)
+        val prefs = uiState.preferences
+        SchoolGeofenceScheduler.sync(
+            context,
+            prefs.schoolGeofenceEnabled,
+            SchoolGeofencePolicy.isValidCoordinate(prefs.schoolLat, prefs.schoolLng)
+        )
+        if (bgLocationGranted) {
+            vm.showMessage("Controllo in background attivato (~15 min).")
+        } else {
+            vm.showMessage("Puoi attivare 'Consenti sempre' nelle Impostazioni app → Posizione per il controllo in background.")
         }
     }
 
@@ -629,18 +745,299 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Suono a fine timer e pausa", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "Facoltativo: disattivalo se studi in biblioteca o in classe.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = uiState.preferences.timerSoundEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    vm.setTimerSoundEnabled(enabled)
+                                    if (!enabled) {
+                                        RingtonePlayer.stop()
+                                        previewingPreset = null
+                                    }
+                                }
+                            )
+                        }
+
+                        Text(
+                            "Suoneria Focus e avvisi urgenti",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val isPro = uiState.preferences.isPremiumUnlocked
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TimerRingtonePreset.entries.forEach { preset ->
+                                val selected = uiState.preferences.timerRingtonePreset == preset
+                                val locked = preset.isPro && !isPro
+                                val isPreviewing = previewingPreset == preset && isRingtonePlaying
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .border(
+                                            width = if (selected) 1.5.dp else 0.5.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.primary else visuals.cardBorderColor,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            haptics?.trigger(HapticStyle.TICK)
+                                            if (locked) {
+                                                showProUnlockDialog = true
+                                            } else if (preset == TimerRingtonePreset.FILE_PERSONALE_PRO &&
+                                                uiState.preferences.customTimerRingtoneUri.isNullOrBlank()
+                                            ) {
+                                                customAudioPickerLauncher.launch(
+                                                    arrayOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/m4a")
+                                                )
+                                            } else {
+                                                vm.setTimerRingtonePreset(preset)
+                                            }
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = preset.labelIt,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                                )
+                                                if (locked) {
+                                                    Icon(Icons.Default.Lock, contentDescription = "Pro", modifier = Modifier.size(13.dp), tint = Color(0xFFD97706))
+                                                }
+                                            }
+                                            Text(
+                                                text = if (preset == TimerRingtonePreset.FILE_PERSONALE_PRO &&
+                                                    uiState.preferences.customTimerRingtoneName.isNotBlank()
+                                                ) {
+                                                    "File: ${uiState.preferences.customTimerRingtoneName}"
+                                                } else {
+                                                    preset.subtitleIt
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        if (!locked && (preset != TimerRingtonePreset.FILE_PERSONALE_PRO || !uiState.preferences.customTimerRingtoneUri.isNullOrBlank())) {
+                                            IconButton(
+                                                onClick = {
+                                                    if (isPreviewing) {
+                                                        RingtonePlayer.stop()
+                                                        previewingPreset = null
+                                                    } else {
+                                                        previewingPreset = preset
+                                                        RingtonePlayer.play(
+                                                            context = context,
+                                                            preset = preset,
+                                                            customUriString = uiState.preferences.customTimerRingtoneUri,
+                                                            isPremiumUnlocked = isPro,
+                                                            loop = false,
+                                                            usageAlarm = true,
+                                                            maxDurationMs = 8_000L,
+                                                            onFallback = { msg -> vm.showMessage(msg) }
+                                                        )
+                                                    }
+                                                },
+                                                modifier = Modifier.size(34.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (isPreviewing) Icons.Default.Stop else Icons.Default.PlayArrow,
+                                                    contentDescription = if (isPreviewing) "Ferma anteprima" else "Anteprima suoneria",
+                                                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = {
+                                if (!isPro) {
+                                    showProUnlockDialog = true
+                                } else {
+                                    customAudioPickerLauncher.launch(
+                                        arrayOf("audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/m4a")
+                                    )
+                                }
+                            }) {
+                                Icon(Icons.Default.AudioFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isPro) "Scegli MP3 / M4A" else "MP3 / M4A (PRO)")
+                            }
+                            if (!uiState.preferences.customTimerRingtoneUri.isNullOrBlank()) {
+                                TextButton(onClick = {
+                                    RingtonePlayer.stop()
+                                    previewingPreset = null
+                                    vm.setCustomTimerRingtone(null, "")
+                                    if (uiState.preferences.timerRingtonePreset == TimerRingtonePreset.FILE_PERSONALE_PRO) {
+                                        vm.setTimerRingtonePreset(TimerRingtonePreset.CAMPANA_ZEN)
+                                    }
+                                    vm.showMessage("File audio rimosso: ripristinata Campana Zen.")
+                                }) {
+                                    Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Rimuovi file")
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Focus Shield (anti-distrazione)", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "Mantiene lo schermo acceso e chiede conferma prima di uscire. Su Android non è consentito bloccare forzatamente altre app senza Screen Pinning.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = uiState.preferences.focusAppLockEnabled,
+                                onCheckedChange = {
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    vm.setFocusAppLockEnabled(it)
+                                }
+                            )
+                        }
                     }
                 }
 
                 // 5. Geofence: Arrivi a scuola?
                 item {
-                    var schoolNameEdit by remember(uiState.preferences.schoolName) { mutableStateOf(uiState.preferences.schoolName) }
-                    val hasUnsavedSchoolName = schoolNameEdit.trim() != uiState.preferences.schoolName.trim()
+                    val prefs = uiState.preferences
+                    var radiusSlider by remember(prefs.schoolRadiusMeters) {
+                        mutableFloatStateOf(
+                            prefs.schoolRadiusMeters.toFloat().coerceIn(
+                                SchoolGeofencePolicy.MIN_RADIUS_METERS.toFloat(),
+                                SchoolGeofencePolicy.MAX_RADIUS_METERS.toFloat()
+                            )
+                        )
+                    }
+                    val hasUnsavedSchoolName = schoolNameEdit.trim() != prefs.schoolName.trim()
+                    val hasLocationPerm = SchoolGeofenceManager.hasLocationPermission(context)
+                    val hasValidCoords = SchoolGeofencePolicy.isValidCoordinate(prefs.schoolLat, prefs.schoolLng)
+                    val hasDndPerm = hasDndPermState
+                    val currentBgGranted = bgLocationGranted
+
                     SettingsSectionCard(
                         icon = Icons.Default.LocationOn,
-                        title = "Arrivi a scuola? (Geofence)",
-                        subtitle = "Silenzia la suoneria (Non Disturbare) e mostra l'orario all'arrivo. La posizione resta solo sul telefono."
+                        title = "Arrivi a scuola? (Geofence & DND)",
+                        subtitle = "Attiva Non Disturbare all'arrivo e ripristina esattamente il filtro precedente quando esci."
                     ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Rilevamento automatico scuola",
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = prefs.schoolGeofenceEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    vm.updateSchoolGeofence(
+                                        context = context,
+                                        enabled = enabled,
+                                        schoolName = schoolNameEdit.trim(),
+                                        lat = prefs.schoolLat,
+                                        lng = prefs.schoolLng,
+                                        radiusMeters = radiusSlider.roundToInt(),
+                                        autoSilent = prefs.autoSilentAtSchool
+                                    )
+                                }
+                            )
+                        }
+
+                        // Status badge
+                        val (badgeBg, badgeFg, badgeText) = when {
+                            !hasLocationPerm -> Triple(
+                                MaterialTheme.colorScheme.errorContainer,
+                                MaterialTheme.colorScheme.onErrorContainer,
+                                "Permesso necessario"
+                            )
+                            !hasValidCoords -> Triple(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Posizione non impostata"
+                            )
+                            prefs.isAtSchoolActive -> {
+                                val distPart = lastGeofenceStatus?.distanceMeters?.let { " • ${it.toInt()}m" }.orEmpty()
+                                Triple(
+                                    visuals.successContainer,
+                                    visuals.successColor,
+                                    "Dentro la scuola$distPart"
+                                )
+                            }
+                            else -> {
+                                val distPart = lastGeofenceStatus?.distanceMeters?.let { " • ${it.toInt()}m" }.orEmpty()
+                                Triple(
+                                    MaterialTheme.colorScheme.secondaryContainer,
+                                    MaterialTheme.colorScheme.onSecondaryContainer,
+                                    "Fuori dalla scuola$distPart"
+                                )
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Surface(shape = RoundedCornerShape(999.dp), color = badgeBg) {
+                                Text(
+                                    text = badgeText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeFg,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                            if (prefs.schoolPreviousDndFilter in DndFilterValues.VALID_FILTERS) {
+                                Surface(shape = RoundedCornerShape(999.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Text(
+                                        text = "Non Disturbare attivo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
                         OutlinedTextField(
                             value = schoolNameEdit,
                             onValueChange = { schoolNameEdit = it },
@@ -651,12 +1048,13 @@ fun SettingsScreen(
                                     IconButton(onClick = {
                                         haptics?.trigger(HapticStyle.SUCCESS)
                                         vm.updateSchoolGeofence(
-                                            uiState.preferences.schoolGeofenceEnabled,
-                                            schoolNameEdit.trim(),
-                                            uiState.preferences.schoolLat,
-                                            uiState.preferences.schoolLng,
-                                            uiState.preferences.schoolRadiusMeters,
-                                            uiState.preferences.autoSilentAtSchool
+                                            context = context,
+                                            enabled = prefs.schoolGeofenceEnabled,
+                                            schoolName = schoolNameEdit.trim(),
+                                            lat = prefs.schoolLat,
+                                            lng = prefs.schoolLng,
+                                            radiusMeters = radiusSlider.roundToInt(),
+                                            autoSilent = prefs.autoSilentAtSchool
                                         )
                                     }) {
                                         Icon(Icons.Default.Check, contentDescription = "Salva nome scuola", tint = MaterialTheme.colorScheme.primary)
@@ -665,77 +1063,192 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Auto-silenzioso all'arrivo", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto-silenzioso all'arrivo (DND)", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    if (hasDndPerm) "Non Disturbare: autorizzato" else "Non Disturbare: permesso necessario",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (hasDndPerm) visuals.successColor else MaterialTheme.colorScheme.error
+                                )
+                            }
                             Switch(
-                                checked = uiState.preferences.autoSilentAtSchool,
-                                onCheckedChange = {
+                                checked = prefs.autoSilentAtSchool,
+                                onCheckedChange = { enabled ->
                                     haptics?.trigger(HapticStyle.CLICK)
                                     vm.updateSchoolGeofence(
-                                        uiState.preferences.schoolGeofenceEnabled,
-                                        schoolNameEdit.trim(),
-                                        uiState.preferences.schoolLat,
-                                        uiState.preferences.schoolLng,
-                                        uiState.preferences.schoolRadiusMeters,
-                                        it
+                                        context = context,
+                                        enabled = prefs.schoolGeofenceEnabled,
+                                        schoolName = schoolNameEdit.trim(),
+                                        lat = prefs.schoolLat,
+                                        lng = prefs.schoolLng,
+                                        radiusMeters = radiusSlider.roundToInt(),
+                                        autoSilent = enabled
                                     )
                                 }
                             )
                         }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf(150, 200, 300, 500).forEach { r ->
-                                FilterChip(
-                                    selected = uiState.preferences.schoolRadiusMeters == r,
-                                    onClick = {
-                                        haptics?.trigger(HapticStyle.TICK)
-                                        vm.updateSchoolGeofence(
-                                            uiState.preferences.schoolGeofenceEnabled,
-                                            schoolNameEdit.trim(),
-                                            uiState.preferences.schoolLat,
-                                            uiState.preferences.schoolLng,
-                                            r,
-                                            uiState.preferences.autoSilentAtSchool
-                                        )
-                                    },
-                                    label = { Text("${r}m") }
-                                )
+
+                        if (!hasDndPerm) {
+                            OutlinedButton(onClick = { SchoolGeofenceManager.openDndPermissionSettings(context) }) {
+                                Text("Permesso Silenzioso", maxLines = 1)
                             }
                         }
+
+                        if (prefs.schoolPreviousDndFilter in DndFilterValues.VALID_FILTERS) {
+                            Text(
+                                "Ripristino automatico a: ${SchoolGeofencePolicy.filterLabelIt(prefs.schoolPreviousDndFilter)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        val currentRadius = radiusSlider.roundToInt().coerceIn(
+                            SchoolGeofencePolicy.MIN_RADIUS_METERS,
+                            SchoolGeofencePolicy.MAX_RADIUS_METERS
+                        )
+                        val exitThreshold = currentRadius + SchoolGeofencePolicy.computeExitHysteresisMeters(currentRadius).toInt()
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Raggio di rilevamento: ${currentRadius}m",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = radiusSlider,
+                                onValueChange = { radiusSlider = it },
+                                onValueChangeFinished = {
+                                    val snapped = ((radiusSlider.roundToInt() / 50) * 50).coerceIn(
+                                        SchoolGeofencePolicy.MIN_RADIUS_METERS,
+                                        SchoolGeofencePolicy.MAX_RADIUS_METERS
+                                    )
+                                    radiusSlider = snapped.toFloat()
+                                    vm.updateSchoolGeofence(
+                                        context = context,
+                                        enabled = prefs.schoolGeofenceEnabled,
+                                        schoolName = schoolNameEdit.trim(),
+                                        lat = prefs.schoolLat,
+                                        lng = prefs.schoolLng,
+                                        radiusMeters = snapped,
+                                        autoSilent = prefs.autoSilentAtSchool
+                                    )
+                                },
+                                valueRange = SchoolGeofencePolicy.MIN_RADIUS_METERS.toFloat()..SchoolGeofencePolicy.MAX_RADIUS_METERS.toFloat(),
+                                steps = 8
+                            )
+                            Text(
+                                "Soglia di uscita: ${exitThreshold}m (isteresi anti-oscillazione)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = !isCapturingLocation,
+                                onClick = {
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    pendingSchoolNameForLocation = schoolNameEdit.trim()
+                                    if (SchoolGeofenceManager.hasLocationPermission(context)) {
+                                        vm.captureAndSaveSchoolLocation(context, pendingSchoolNameForLocation)
+                                    } else {
+                                        locationPermissionLauncher.launch(
+                                            arrayOf(
+                                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                                Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
+                                        )
+                                    }
+                                }
+                            ) {
+                                if (isCapturingLocation) {
+                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Rilevo GPS…", maxLines = 1)
+                                } else {
+                                    Text("Usa posizione attuale", maxLines = 1)
+                                }
+                            }
                             OutlinedButton(onClick = {
                                 haptics?.trigger(HapticStyle.CLICK)
-                                vm.updateSchoolGeofence(
-                                    true, schoolNameEdit.trim(), uiState.preferences.schoolLat, uiState.preferences.schoolLng,
-                                    uiState.preferences.schoolRadiusMeters, uiState.preferences.autoSilentAtSchool
-                                )
-                                locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                            }) { Text("Salva GPS", maxLines = 1) }
-                            if (uiState.preferences.schoolLat != null && uiState.preferences.schoolLng != null) {
+                                showManualCoordsDialog = true
+                            }) {
+                                Text("Modifica coordinate", maxLines = 1)
+                            }
+                            if (hasValidCoords) {
                                 OutlinedButton(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
                                     vm.evaluateOrSimulateSchoolArrival(context, simulateArrival = false)
-                                }) { Text("Verifica GPS ora", maxLines = 1) }
-                            }
-                            if (!SchoolGeofenceManager.hasDndPermission(context)) {
-                                OutlinedButton(onClick = { SchoolGeofenceManager.openDndPermissionSettings(context) }) {
-                                    Text("Permesso Silenzioso", maxLines = 1)
+                                }) {
+                                    Text("Verifica GPS ora", maxLines = 1)
                                 }
                             }
                             Button(onClick = {
                                 haptics?.trigger(HapticStyle.CLICK)
-                                if (uiState.preferences.isAtSchoolActive) vm.leaveSchoolMode(context)
+                                if (prefs.isAtSchoolActive) vm.leaveSchoolMode(context)
                                 else vm.evaluateOrSimulateSchoolArrival(context, simulateArrival = true)
                             }) {
-                                Text(if (uiState.preferences.isAtSchoolActive) "Esci da scuola" else "Simula arrivo", maxLines = 1)
+                                Text(if (prefs.isAtSchoolActive) "Esci da scuola" else "Simula arrivo", maxLines = 1)
                             }
                         }
-                        if (uiState.preferences.schoolLat != null && uiState.preferences.schoolLng != null) {
+
+                        if (hasValidCoords) {
                             Text(
-                                "Coordinate salvate: ${String.format(Locale.ITALY, "%.4f, %.4f", uiState.preferences.schoolLat, uiState.preferences.schoolLng)} • Raggio ${uiState.preferences.schoolRadiusMeters}m",
+                                "Coordinate salvate: ${String.format(Locale.ITALY, "%.4f, %.4f", prefs.schoolLat, prefs.schoolLng)} • Raggio ${prefs.schoolRadiusMeters}m",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = visuals.successColor
                             )
                         }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (currentBgGranted) "Controllo in background: attivo (~15 min)"
+                                    else "Controllo: solo all'apertura dell'app",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (currentBgGranted) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (!currentBgGranted) {
+                                    TextButton(onClick = {
+                                        if (!SchoolGeofenceManager.hasLocationPermission(context)) {
+                                            pendingSchoolNameForLocation = schoolNameEdit.trim()
+                                            locationPermissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                                )
+                                            )
+                                        } else {
+                                            showBackgroundLocationDisclosure = true
+                                        }
+                                    }) {
+                                        Text("Attiva in background")
+                                    }
+                                }
+                            }
+                        }
+
+                        Text(
+                            "Privacy: nome e coordinate restano esclusivamente in locale (valutami_local_private_prefs) e non vengono mai inviati nei backup cloud.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Nota Android/Emulatore: il controllo automatico in background dipende da 'Consenti sempre' (Android 10+) e dal risparmio energetico (WorkManager ~15 min). In interni o sull'emulatore il GPS può essere fermo o assente: usa 'Verifica GPS ora' o 'Simula arrivo'.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -855,27 +1368,203 @@ fun SettingsScreen(
                     }
                 }
 
-                // 9. Notifiche, Privacy, Cronologia & Sicurezza
+                // 9. Notifiche & Promemoria (Locali / Offline)
                 item {
+                    val prefs = uiState.preferences
+                    val currentNotifGranted = notifPermissionGranted
+                    val exactAllowed = exactAllowedState
+                    val fullScreenAllowed = fullScreenAllowedState
+                    val selectedDefaultOffsets = remember(prefs.defaultEventRemindersCsv) {
+                        ExactAlarmScheduler.parseReminderOffsetsMinutes(prefs.defaultEventRemindersCsv).toSet()
+                    }
                     SettingsSectionCard(
-                        icon = Icons.Default.Notifications,
-                        title = "Notifiche, Privacy e Sicurezza",
-                        subtitle = "Tutti i dati scolastici sono salvati in locale in sicurezza."
+                        icon = Icons.Default.NotificationsActive,
+                        title = "Notifiche e Promemoria",
+                        subtitle = "Notifiche locali (offline): funzionano senza server esterni né account cloud."
                     ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text("Notifiche intelligenti e riepilogo serale", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
-                                checked = uiState.preferences.notificationsEnabled,
+                                checked = prefs.notificationsEnabled,
                                 onCheckedChange = { enabled ->
                                     haptics?.trigger(HapticStyle.CLICK)
                                     vm.updateNotificationSettings(
-                                        enabled, uiState.preferences.advanceWarningDaysCsv,
-                                        uiState.preferences.eveningDigestMinutes, uiState.preferences.postEventPromptEnabled
+                                        enabled = enabled,
+                                        daysCsv = prefs.advanceWarningDaysCsv,
+                                        eveningMin = prefs.eveningDigestMinutes,
+                                        postPrompt = prefs.postEventPromptEnabled,
+                                        context = context
                                     )
-                                    SmartNotificationScheduler.scheduleDailyDigest(context, enabled, uiState.preferences.eveningDigestMinutes)
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !currentNotifGranted) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                 }
                             )
                         }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !currentNotifGranted) {
+                            OutlinedButton(onClick = {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }) {
+                                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Consenti notifiche Android")
+                            }
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                OutlinedButton(onClick = { ExactAlarmScheduler.openExactAlarmSettings(context) }) {
+                                    Text(if (exactAllowed) "Sveglie esatte: OK" else "Abilita sveglie esatte", maxLines = 1)
+                                }
+                            }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                OutlinedButton(onClick = { ExactAlarmScheduler.openFullScreenIntentSettings(context) }) {
+                                    Text(if (fullScreenAllowed) "Schermo intero: OK" else "Abilita schermo intero", maxLines = 1)
+                                }
+                            }
+                        }
+
+                        Text(
+                            "Promemoria predefiniti per nuovi eventi",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExactAlarmScheduler.EVENT_OFFSET_PRESETS.forEach { offset ->
+                                val isSelected = offset in selectedDefaultOffsets
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        haptics?.trigger(HapticStyle.TICK)
+                                        val next = if (isSelected) {
+                                            selectedDefaultOffsets - offset
+                                        } else if (selectedDefaultOffsets.size < ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT) {
+                                            selectedDefaultOffsets + offset
+                                        } else {
+                                            selectedDefaultOffsets
+                                        }
+                                        vm.setDefaultEventRemindersCsv(context, ExactAlarmScheduler.formatReminderOffsetsCsv(next))
+                                    },
+                                    label = { Text(ExactAlarmScheduler.formatOffsetLabelIt(offset)) }
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Avvisi urgenti (stile chiamata)", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "Sveglia con suoneria e schermo intero (se consentito) per le prove segnate come urgenti.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.urgentCallAlertsEnabled,
+                                onCheckedChange = {
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    vm.setUrgentCallAlertsEnabled(context, it)
+                                }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Promemoria \"Com'è andata?\" post-prova", color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    "Messaggi vari e incoraggianti dopo verifiche, interrogazioni ed esami con azioni rapide.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.postEventPromptEnabled,
+                                onCheckedChange = { enabled ->
+                                    haptics?.trigger(HapticStyle.CLICK)
+                                    vm.updateNotificationSettings(
+                                        enabled = prefs.notificationsEnabled,
+                                        daysCsv = prefs.advanceWarningDaysCsv,
+                                        eveningMin = prefs.eveningDigestMinutes,
+                                        postPrompt = enabled,
+                                        context = context
+                                    )
+                                }
+                            )
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                if (!SmartNotificationScheduler.hasNotificationPermission(context) &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (!SmartNotificationScheduler.canPostNotifications(context)) {
+                                    vm.showMessage("Notifiche disabilitate nelle Impostazioni Android.")
+                                } else {
+                                    val candidate = uiState.agendaEvents.firstOrNull {
+                                        it.type.isGradable && it.convertedGradeOrExamId == null
+                                    }
+                                    val subName = candidate?.subjectId?.let { sid ->
+                                        uiState.subjects.firstOrNull { it.id == sid }?.name
+                                    } ?: "Matematica"
+                                    ValutaMiAlarmReceiver.showSamplePostEventNotification(
+                                        context = context,
+                                        sampleTitle = candidate?.title ?: "Verifica Matematica",
+                                        careerType = career?.type ?: CareerType.SCUOLA,
+                                        subjectName = subName,
+                                        eventId = candidate?.id
+                                    )
+                                    vm.showMessage("Notifica 'Com'è andata?' di prova inviata!")
+                                }
+                            }) {
+                                Text("Testa Com'è andata?", maxLines = 1)
+                            }
+                            OutlinedButton(onClick = {
+                                if (!SmartNotificationScheduler.hasNotificationPermission(context) &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else if (!SmartNotificationScheduler.canPostNotifications(context)) {
+                                    vm.showMessage("Notifiche disabilitate nelle Impostazioni Android.")
+                                } else {
+                                    ValutaMiAlarmReceiver.showSampleUrgentNotification(
+                                        context = context,
+                                        sampleTitle = "Verifica di Matematica",
+                                        subjectName = "Matematica",
+                                        playSound = true,
+                                        ringtonePreset = prefs.timerRingtonePreset,
+                                        customUriString = prefs.customTimerRingtoneUri,
+                                        isPremiumUnlocked = prefs.isPremiumUnlocked
+                                    )
+                                    vm.showMessage("Avviso urgente di prova inviato! Tocca Silenzia per fermare l'audio.")
+                                }
+                            }) {
+                                Text("Testa avviso urgente", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
+                // 10. Privacy, Cronologia & Sicurezza
+                item {
+                    SettingsSectionCard(
+                        icon = Icons.Default.Security,
+                        title = "Privacy, Cronologia e Sicurezza",
+                        subtitle = "Tutti i dati scolastici sono salvati in locale in sicurezza."
+                    ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Blocco privacy biometrico (impronta/volto)", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
@@ -972,11 +1661,15 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (isPro) "Hai già sbloccato ValutaMi Pro (Accesso Beta)! Puoi cambiare icona dell'app liberamente."
-                        else "Sblocca le icone esclusive dell'app (Editorial Paper, Vivid Bento, Midnight Neon) e le future personalizzazioni premium.",
+                        if (isPro) "Hai già sbloccato ValutaMi Pro (Accesso Beta locale gratuito — nessun addebito reale)! Puoi usare icone esclusive e suonerie MP3/M4A personalizzate."
+                        else "Accesso Beta locale gratuito — nessun addebito reale. Sblocca icone esclusive e suonerie MP3/M4A personalizzate per il Timer Focus.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Text("• Icona Editorial Paper (Stile B)\n• Icona Vivid Bento (Stile C)\n• Icona Midnight Neon (OLED)\n• Supporto continuo allo sviluppo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "• Suonerie personalizzate da file .mp3 / .m4a\n• Icona Editorial Paper (Stile B)\n• Icona Vivid Bento (Stile C)\n• Icona Midnight Neon (OLED)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             },
             confirmButton = {
@@ -1058,7 +1751,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 Button(enabled = name.isNotBlank(), onClick = {
-                    val rawTarget = targetAvg.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it.isFinite() }
+                    val rawTarget = parseFiniteDouble(targetAvg)
                     if (rawTarget == null) {
                         targetAvgError = if (career.type.isSchool1To10) {
                             "Inserisci un numero valido tra 1 e 10."
@@ -1179,7 +1872,7 @@ fun SettingsScreen(
                             title = "Reset completo ValutaMi",
                             subtitle = "Conferma di essere il proprietario del dispositivo"
                         ) {
-                            vm.resetAllLocalData()
+                            vm.resetAllLocalData(context)
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
@@ -1302,6 +1995,110 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showManualCoordsDialog) {
+        val prefs = uiState.preferences
+        var latText by remember(prefs.schoolLat) {
+            mutableStateOf(prefs.schoolLat?.let { String.format(Locale.US, "%.6f", it) }.orEmpty())
+        }
+        var lngText by remember(prefs.schoolLng) {
+            mutableStateOf(prefs.schoolLng?.let { String.format(Locale.US, "%.6f", it) }.orEmpty())
+        }
+        var latError by remember { mutableStateOf<String?>(null) }
+        var lngError by remember { mutableStateOf<String?>(null) }
+        AlertDialog(
+            onDismissRequest = { showManualCoordsDialog = false },
+            title = { Text("Coordinate scuola") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Inserisci entrambe le coordinate geografiche (accetta virgola o punto decimali). Restano solo sul telefono.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = latText,
+                        onValueChange = {
+                            latText = it
+                            latError = null
+                        },
+                        label = { Text("Latitudine (-90..90)") },
+                        placeholder = { Text("es. 45,464200") },
+                        singleLine = true,
+                        isError = latError != null,
+                        supportingText = latError?.let { msg -> { Text(msg) } },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = lngText,
+                        onValueChange = {
+                            lngText = it
+                            lngError = null
+                        },
+                        label = { Text("Longitudine (-180..180)") },
+                        placeholder = { Text("es. 9,190000") },
+                        singleLine = true,
+                        isError = lngError != null,
+                        supportingText = lngError?.let { msg -> { Text(msg) } },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val lat = parseFiniteDouble(latText)?.takeIf { it in -90.0..90.0 }
+                    val lng = parseFiniteDouble(lngText)?.takeIf { it in -180.0..180.0 }
+                    latError = if (lat == null) "Inserisci una latitudine finita tra -90 e 90." else null
+                    lngError = if (lng == null) "Inserisci una longitudine finita tra -180 e 180." else null
+                    if (lat != null && lng != null) {
+                        vm.updateSchoolGeofence(
+                            context = context,
+                            enabled = true,
+                            schoolName = schoolNameEdit.trim().ifBlank { prefs.schoolName },
+                            lat = lat,
+                            lng = lng,
+                            radiusMeters = prefs.schoolRadiusMeters,
+                            autoSilent = prefs.autoSilentAtSchool
+                        )
+                        showManualCoordsDialog = false
+                        vm.showMessage("Coordinate della scuola salvate!")
+                    }
+                }) { Text("Salva coordinate") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showManualCoordsDialog = false }) { Text("Annulla") }
+            }
+        )
+    }
+
+    if (showBackgroundLocationDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showBackgroundLocationDisclosure = false },
+            icon = { Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Posizione in background") },
+            text = {
+                Text(
+                    "ValutaMi usa la posizione in background circa ogni 15 minuti (tramite WorkManager) esclusivamente per verificare se sei arrivato a scuola e attivare/ripristinare Non Disturbare anche ad app chiusa.\n\nLe coordinate restano solo in locale sul dispositivo e non vengono mai inviate a server esterni o backup cloud.\n\nNella schermata successiva puoi scegliere \"Consenti sempre\" (o attivarlo in seguito da Impostazioni app → Posizione)."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showBackgroundLocationDisclosure = false
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        // Android 11+ opens app permissions screen for "Allow all the time"
+                        SchoolGeofenceManager.openAppLocationSettings(context)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        backgroundLocationLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                    }
+                }) {
+                    Text(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "Apri impostazioni" else "Continua")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBackgroundLocationDisclosure = false }) { Text("Non ora") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1349,9 +2146,6 @@ private fun SettingsFormulasDialog(
     var mult by remember { mutableStateOf(String.format(Locale.US, "%.4f", career.degreeBaseMultiplier)) }
     var offset by remember { mutableStateOf(career.degreeBaseOffset.toString()) }
     var validationError by remember { mutableStateOf<String?>(null) }
-
-    fun parseFiniteDouble(raw: String): Double? =
-        raw.trim().replace(",", ".").toDoubleOrNull()?.takeIf { it.isFinite() }
 
     AlertDialog(
         onDismissRequest = onDismiss,

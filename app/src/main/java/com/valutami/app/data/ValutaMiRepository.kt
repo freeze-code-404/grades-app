@@ -27,8 +27,10 @@ import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.local.entities.ValutaMiBackupPayload
 import com.valutami.app.data.sync.CloudSyncWorker
+import com.valutami.app.system.ExactAlarmScheduler
 import com.valutami.app.widget.ValutaMiWidgetUpdater
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 class ValutaMiRepository(
@@ -88,6 +90,7 @@ class ValutaMiRepository(
     }
 
     suspend fun resetAllLocalData() {
+        runCatching { ExactAlarmScheduler.cancelAll(context) }
         runInTransaction {
             dao.wipeCareers()
             dao.wipeAgendas()
@@ -156,26 +159,63 @@ class ValutaMiRepository(
                 )
             }
         }
+        runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
         notifyChanged()
     }
 
     suspend fun saveAgenda(agenda: AgendaBoardEntity) {
+        val existed = dao.getAgendaById(agenda.id) != null
         dao.upsertAgenda(agenda.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        logHistory(
+            careerId = agenda.careerId,
+            category = "AGENDA",
+            actionTitle = if (existed) "Agenda aggiornata: ${agenda.name}" else "Agenda creata: ${agenda.name}",
+            details = agenda.description,
+            entityId = agenda.id
+        )
         notifyChanged()
     }
 
     suspend fun deleteAgenda(agendaId: String) {
+        val existing = dao.getAgendaById(agendaId)
         dao.softDeleteAgenda(agendaId, System.currentTimeMillis())
+        existing?.let {
+            logHistory(
+                careerId = it.careerId,
+                category = "AGENDA",
+                actionTitle = "Agenda eliminata: ${it.name}",
+                details = it.description,
+                entityId = agendaId
+            )
+        }
         notifyChanged()
     }
 
     suspend fun savePeriod(period: AcademicPeriodEntity) {
+        val existed = dao.getPeriodById(period.id) != null
         dao.upsertPeriod(period.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        logHistory(
+            careerId = period.careerId,
+            category = "CARRIERA",
+            actionTitle = if (existed) "Periodo aggiornato: ${period.name}" else "Periodo aggiunto: ${period.name}",
+            details = "",
+            entityId = period.id
+        )
         notifyChanged()
     }
 
     suspend fun deletePeriod(periodId: String) {
+        val existing = dao.getPeriodById(periodId)
         dao.softDeletePeriod(periodId, System.currentTimeMillis())
+        existing?.let {
+            logHistory(
+                careerId = it.careerId,
+                category = "CARRIERA",
+                actionTitle = "Periodo eliminato: ${it.name}",
+                details = "",
+                entityId = periodId
+            )
+        }
         notifyChanged()
     }
 
@@ -193,20 +233,22 @@ class ValutaMiRepository(
     }
 
     suspend fun deleteSubject(subjectId: String) {
-        val existing = dao.getSubjectById(subjectId)
-        val ts = System.currentTimeMillis()
-        dao.softDeleteSubject(subjectId, ts)
-        dao.softDeleteSchoolGradesBySubject(subjectId, ts)
-        dao.softDeleteUniversityExamsBySubject(subjectId, ts)
-        dao.softDeleteTimetableBySubject(subjectId, ts)
-        existing?.let {
-            logHistory(
-                careerId = it.careerId,
-                category = "MATERIA",
-                actionTitle = "Materia eliminata: ${it.name}",
-                details = "Rimossi voti/esami e slot collegati",
-                entityId = subjectId
-            )
+        runInTransaction {
+            val existing = dao.getSubjectById(subjectId)
+            val ts = System.currentTimeMillis()
+            dao.softDeleteSubject(subjectId, ts)
+            dao.softDeleteSchoolGradesBySubject(subjectId, ts)
+            dao.softDeleteUniversityExamsBySubject(subjectId, ts)
+            dao.softDeleteTimetableBySubject(subjectId, ts)
+            existing?.let {
+                logHistory(
+                    careerId = it.careerId,
+                    category = "MATERIA",
+                    actionTitle = "Materia eliminata: ${it.name}",
+                    details = "Rimossi voti/esami e slot collegati",
+                    entityId = subjectId
+                )
+            }
         }
         notifyChanged()
     }
@@ -262,30 +304,50 @@ class ValutaMiRepository(
     }
 
     suspend fun deleteUniversityExam(examId: String) {
-        val existing = dao.getUniversityExamById(examId)
-        val ts = System.currentTimeMillis()
-        dao.softDeleteUniversityExam(examId, ts)
-        dao.softDeletePartialsByExam(examId, ts)
-        existing?.let {
-            val subName = dao.getSubjectById(it.subjectId)?.name ?: "Esame"
-            logHistory(
-                careerId = it.careerId,
-                category = "ESAME",
-                actionTitle = "Esame eliminato: $subName",
-                details = "${it.cfu} CFU",
-                entityId = examId
-            )
+        runInTransaction {
+            val existing = dao.getUniversityExamById(examId)
+            val ts = System.currentTimeMillis()
+            dao.softDeleteUniversityExam(examId, ts)
+            dao.softDeletePartialsByExam(examId, ts)
+            existing?.let {
+                val subName = dao.getSubjectById(it.subjectId)?.name ?: "Esame"
+                logHistory(
+                    careerId = it.careerId,
+                    category = "ESAME",
+                    actionTitle = "Esame eliminato: $subName",
+                    details = "${it.cfu} CFU",
+                    entityId = examId
+                )
+            }
         }
         notifyChanged()
     }
 
     suspend fun savePartialExam(partial: PartialExamEntity) {
+        val existed = dao.getPartialExamById(partial.id) != null
         dao.upsertPartialExam(partial.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        logHistory(
+            careerId = partial.careerId,
+            category = "ESAME",
+            actionTitle = if (existed) "Parziale aggiornato: ${partial.title}" else "Parziale aggiunto: ${partial.title}",
+            details = "Voto ${partial.score} • Peso ${partial.weightPercent}%",
+            entityId = partial.id
+        )
         notifyChanged()
     }
 
     suspend fun deletePartialExam(partialId: String) {
+        val existing = dao.getPartialExamById(partialId)
         dao.softDeletePartialExam(partialId, System.currentTimeMillis())
+        existing?.let {
+            logHistory(
+                careerId = it.careerId,
+                category = "ESAME",
+                actionTitle = "Parziale eliminato: ${it.title}",
+                details = "Voto ${it.score} • Peso ${it.weightPercent}%",
+                entityId = partialId
+            )
+        }
         notifyChanged()
     }
 
@@ -321,14 +383,16 @@ class ValutaMiRepository(
 
     suspend fun saveAgendaEvent(event: AgendaEventEntity) {
         val existed = dao.getAgendaEventById(event.id) != null
-        dao.upsertAgendaEvent(event.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        val saved = event.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true)
+        dao.upsertAgendaEvent(saved)
         logHistory(
-            careerId = event.careerId,
+            careerId = saved.careerId,
             category = "AGENDA",
-            actionTitle = if (existed) "Evento aggiornato: ${event.title}" else "Evento aggiunto: ${event.title}",
-            details = event.type.labelIt,
-            entityId = event.id
+            actionTitle = if (existed) "Evento aggiornato: ${saved.title}" else "Evento aggiunto: ${saved.title}",
+            details = saved.type.labelIt,
+            entityId = saved.id
         )
+        runCatching { ExactAlarmScheduler.rescheduleEvent(context, saved, prefs.preferences.first()) }
         notifyChanged()
     }
 
@@ -344,16 +408,38 @@ class ValutaMiRepository(
                 entityId = eventId
             )
         }
+        runCatching { ExactAlarmScheduler.cancelEntity(context, eventId) }
         notifyChanged()
     }
 
     suspend fun saveAttendance(record: AttendanceRecordEntity) {
+        val existed = dao.getAttendanceRecordById(record.id) != null
         dao.upsertAttendanceRecord(record.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        val subName = record.subjectId?.let { dao.getSubjectById(it)?.name }
+        val details = listOfNotNull(subName, "${record.hoursOrSlots} h/mod", if (record.isJustified) "Giustificata" else null)
+            .joinToString(" • ")
+        logHistory(
+            careerId = record.careerId,
+            category = "PRESENZA",
+            actionTitle = if (existed) "Presenza aggiornata: ${record.type.labelIt}" else "Registrata: ${record.type.labelIt}",
+            details = details,
+            entityId = record.id
+        )
         notifyChanged()
     }
 
     suspend fun deleteAttendance(recordId: String) {
+        val existing = dao.getAttendanceRecordById(recordId)
         dao.softDeleteAttendanceRecord(recordId, System.currentTimeMillis())
+        existing?.let {
+            logHistory(
+                careerId = it.careerId,
+                category = "PRESENZA",
+                actionTitle = "Rimossa: ${it.type.labelIt}",
+                details = "${it.hoursOrSlots} h/mod",
+                entityId = recordId
+            )
+        }
         notifyChanged()
     }
 
@@ -371,18 +457,20 @@ class ValutaMiRepository(
 
     suspend fun saveTodo(todo: StudentTodoEntity) {
         val existed = dao.getTodoById(todo.id) != null
-        dao.upsertTodo(todo.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
+        val saved = todo.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true)
+        dao.upsertTodo(saved)
         logHistory(
-            careerId = todo.careerId,
+            careerId = saved.careerId,
             category = "AGENDA",
             actionTitle = when {
-                !existed -> "Impegno aggiunto: ${todo.title}"
-                todo.isCompleted -> "Impegno completato: ${todo.title}"
-                else -> "Impegno aggiornato: ${todo.title}"
+                !existed -> "Impegno aggiunto: ${saved.title}"
+                saved.isCompleted -> "Impegno completato: ${saved.title}"
+                else -> "Impegno aggiornato: ${saved.title}"
             },
-            details = "${todo.estimatedMinutes} min stimati",
-            entityId = todo.id
+            details = "${saved.estimatedMinutes} min stimati",
+            entityId = saved.id
         )
+        runCatching { ExactAlarmScheduler.rescheduleTodo(context, saved, prefs.preferences.first()) }
         notifyChanged()
     }
 
@@ -398,6 +486,7 @@ class ValutaMiRepository(
                 entityId = todoId
             )
         }
+        runCatching { ExactAlarmScheduler.cancelEntity(context, todoId) }
         notifyChanged()
     }
 
@@ -412,42 +501,45 @@ class ValutaMiRepository(
         countsInAverage: Boolean,
         notes: String
     ) {
-        val now = System.currentTimeMillis()
-        val gradeId = UUID.randomUUID().toString()
-        dao.upsertSchoolGrade(
-            SchoolGradeEntity(
-                id = gradeId,
+        runInTransaction {
+            val now = System.currentTimeMillis()
+            val gradeId = UUID.randomUUID().toString()
+            dao.upsertSchoolGrade(
+                SchoolGradeEntity(
+                    id = gradeId,
+                    careerId = event.careerId,
+                    subjectId = subjectId,
+                    periodId = periodId,
+                    numericValue = numericValue,
+                    displayLabel = displayLabel,
+                    category = category,
+                    weightPercent = weightPercent,
+                    countsInAverage = countsInAverage,
+                    dateEpochDay = event.dateEpochDay,
+                    topic = event.title,
+                    notes = notes,
+                    sourceEventId = event.id,
+                    updatedAt = now,
+                    needsSync = true
+                )
+            )
+            dao.upsertAgendaEvent(
+                event.copy(
+                    isCompleted = true,
+                    convertedGradeOrExamId = gradeId,
+                    updatedAt = now,
+                    needsSync = true
+                )
+            )
+            logHistory(
                 careerId = event.careerId,
-                subjectId = subjectId,
-                periodId = periodId,
-                numericValue = numericValue,
-                displayLabel = displayLabel,
-                category = category,
-                weightPercent = weightPercent,
-                countsInAverage = countsInAverage,
-                dateEpochDay = event.dateEpochDay,
-                topic = event.title,
-                notes = notes,
-                sourceEventId = event.id,
-                updatedAt = now,
-                needsSync = true
+                category = "VOTO",
+                actionTitle = "Evento convertito in voto: ${event.title} ($displayLabel)",
+                details = category.labelIt,
+                entityId = gradeId
             )
-        )
-        dao.upsertAgendaEvent(
-            event.copy(
-                isCompleted = true,
-                convertedGradeOrExamId = gradeId,
-                updatedAt = now,
-                needsSync = true
-            )
-        )
-        logHistory(
-            careerId = event.careerId,
-            category = "VOTO",
-            actionTitle = "Evento convertito in voto: ${event.title} ($displayLabel)",
-            details = category.labelIt,
-            entityId = gradeId
-        )
+        }
+        runCatching { ExactAlarmScheduler.cancelEntity(context, event.id) }
         notifyChanged()
     }
 
@@ -461,43 +553,46 @@ class ValutaMiRepository(
         countsInAverage: Boolean,
         notes: String
     ) {
-        val now = System.currentTimeMillis()
-        val examId = UUID.randomUUID().toString()
-        dao.upsertUniversityExam(
-            UniversityExamEntity(
-                id = examId,
+        runInTransaction {
+            val now = System.currentTimeMillis()
+            val examId = UUID.randomUUID().toString()
+            dao.upsertUniversityExam(
+                UniversityExamEntity(
+                    id = examId,
+                    careerId = event.careerId,
+                    subjectId = subject.id,
+                    periodId = periodId,
+                    status = com.valutami.app.data.local.entities.ExamStatus.SUPERATO,
+                    grade = if (isIdoneita) null else grade,
+                    isLode = isLode,
+                    isIdoneita = isIdoneita,
+                    cfu = subject.cfu,
+                    countsInAverage = if (isIdoneita) false else countsInAverage,
+                    dateEpochDay = event.dateEpochDay,
+                    notes = notes.ifBlank { event.title },
+                    sourceEventId = event.id,
+                    updatedAt = now,
+                    needsSync = true
+                )
+            )
+            dao.upsertAgendaEvent(
+                event.copy(
+                    isCompleted = true,
+                    convertedGradeOrExamId = examId,
+                    updatedAt = now,
+                    needsSync = true
+                )
+            )
+            val gradeText = if (isIdoneita) "Idoneo" else "${grade ?: "—"}${if (isLode) "L" else ""}"
+            logHistory(
                 careerId = event.careerId,
-                subjectId = subject.id,
-                periodId = periodId,
-                status = com.valutami.app.data.local.entities.ExamStatus.SUPERATO,
-                grade = if (isIdoneita) null else grade,
-                isLode = isLode,
-                isIdoneita = isIdoneita,
-                cfu = subject.cfu,
-                countsInAverage = if (isIdoneita) false else countsInAverage,
-                dateEpochDay = event.dateEpochDay,
-                notes = notes.ifBlank { event.title },
-                sourceEventId = event.id,
-                updatedAt = now,
-                needsSync = true
+                category = "ESAME",
+                actionTitle = "Esame verbalizzato: ${subject.name} ($gradeText)",
+                details = event.title,
+                entityId = examId
             )
-        )
-        dao.upsertAgendaEvent(
-            event.copy(
-                isCompleted = true,
-                convertedGradeOrExamId = examId,
-                updatedAt = now,
-                needsSync = true
-            )
-        )
-        val gradeText = if (isIdoneita) "Idoneo" else "${grade ?: "—"}${if (isLode) "L" else ""}"
-        logHistory(
-            careerId = event.careerId,
-            category = "ESAME",
-            actionTitle = "Esame verbalizzato: ${subject.name} ($gradeText)",
-            details = event.title,
-            entityId = examId
-        )
+        }
+        runCatching { ExactAlarmScheduler.cancelEntity(context, event.id) }
         notifyChanged()
     }
 
@@ -513,6 +608,7 @@ class ValutaMiRepository(
             actionTitle = "Dati demo caricati",
             details = "${payload.careers.size} carriere di esempio"
         )
+        runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
         notifyChanged()
         return firstCareerId
     }
@@ -551,6 +647,7 @@ class ValutaMiRepository(
                     details = "Schema v${payload.schemaVersion} • ${payload.careers.size} carriere, ${payload.activityHistory.size} voci cronologia"
                 )
             }
+            runCatching { ExactAlarmScheduler.rescheduleAll(context, dao, prefs.preferences.first()) }
             notifyChanged()
             payload.careers.size
         }

@@ -1279,7 +1279,9 @@ private fun AddSubjectDialog(
                         teacherEmail = teacherEmail.trim(),
                         defaultRoom = room.trim(),
                         building = building.trim(),
-                        targetGrade = target.replace(",", ".").toDoubleOrNull() ?: if (isUniversity) 27.0 else 7.0,
+                        targetGrade = com.valutami.app.domain.calculator.parseFiniteDouble(target)
+                            ?.coerceIn(if (isUniversity) 18.0 else 1.0, if (isUniversity) 30.0 else 10.0)
+                            ?: if (isUniversity) 27.0 else 7.0,
                         cfu = cfu.toIntOrNull()?.coerceIn(1, 60) ?: 6,
                         countsInAverage = countsInAvg,
                         maxAbsencesCount = maxAbsences.toIntOrNull()?.coerceIn(1, 200) ?: 20,
@@ -1343,7 +1345,9 @@ private fun AddAttendanceDialog(
                         subjectId = subjectId,
                         dateEpochDay = LocalDate.now().toEpochDay(),
                         type = type,
-                        hoursOrSlots = hoursText.replace(",", ".").toDoubleOrNull()?.coerceIn(0.25, 24.0) ?: 1.0,
+                        hoursOrSlots = com.valutami.app.domain.calculator.parsePositiveFiniteDouble(hoursText)
+                            ?.coerceIn(0.25, 24.0)
+                            ?: 1.0,
                         isJustified = justified || type == AttendanceType.PRESENZA_LEZIONE,
                         notes = notes.trim()
                     )

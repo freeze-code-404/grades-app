@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.valutami.app.PendingDeepLink
 import com.valutami.app.data.local.entities.DesignStyle
 import com.valutami.app.system.HapticStyle
 import com.valutami.app.system.LocalValutaMiHaptics
@@ -74,7 +75,9 @@ private data class NavTab(
 fun ValutaMiMainScreen(
     activity: FragmentActivity,
     vm: ValutaMiViewModel,
-    uiState: ValutaMiUiState
+    uiState: ValutaMiUiState,
+    pendingDeepLink: PendingDeepLink? = null,
+    onDeepLinkConsumed: () -> Unit = {}
 ) {
     val tabs = remember {
         listOf(
@@ -87,6 +90,8 @@ fun ValutaMiMainScreen(
     }
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var deepLinkOpenEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var deepLinkGradeConvEventId by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val toastMessage by vm.toastMessage.collectAsStateWithLifecycle()
     val celebrationEvent by vm.celebrationEvent.collectAsStateWithLifecycle()
@@ -112,6 +117,34 @@ fun ValutaMiMainScreen(
     }
     val focusLinkedTodo = remember(focusState.linkedTodoId, uiState.todos) {
         uiState.todos.firstOrNull { it.id == focusState.linkedTodoId }
+    }
+
+    LaunchedEffect(pendingDeepLink) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (!link.careerId.isNullOrBlank()) {
+            vm.selectCareer(link.careerId)
+        }
+        showSettings = false
+        when {
+            link.openFocus -> {
+                selectedTab = 4
+                if (focusState.isActive) {
+                    vm.setFocusFullScreen(true)
+                }
+            }
+            !link.openGradeConvEventId.isNullOrBlank() -> {
+                selectedTab = 1
+                deepLinkGradeConvEventId = link.openGradeConvEventId
+            }
+            !link.openEventId.isNullOrBlank() -> {
+                selectedTab = 1
+                deepLinkOpenEventId = link.openEventId
+            }
+            link.navTab != null -> {
+                selectedTab = link.navTab.coerceIn(0, 4)
+            }
+        }
+        onDeepLinkConsumed()
     }
 
     BackHandler(enabled = showSettings) {
@@ -240,7 +273,13 @@ fun ValutaMiMainScreen(
                             )
                             1 -> UnifiedCalendarScreen(
                                 uiState = uiState,
-                                vm = vm
+                                vm = vm,
+                                deepLinkOpenEventId = deepLinkOpenEventId,
+                                deepLinkGradeConvEventId = deepLinkGradeConvEventId,
+                                onConsumeDeepLink = {
+                                    deepLinkOpenEventId = null
+                                    deepLinkGradeConvEventId = null
+                                }
                             )
                             2 -> CareerSubjectsScreen(
                                 activity = activity,
@@ -248,6 +287,7 @@ fun ValutaMiMainScreen(
                                 vm = vm
                             )
                             3 -> AnalyticsAndSimulatorsScreen(
+                                activity = activity,
                                 uiState = uiState,
                                 vm = vm
                             )
@@ -279,6 +319,19 @@ fun ValutaMiMainScreen(
                 )
             }
 
+            val activeRingtoneLabel = remember(
+                uiState.preferences.timerRingtonePreset,
+                uiState.preferences.customTimerRingtoneName
+            ) {
+                if (uiState.preferences.timerRingtonePreset == com.valutami.app.data.local.entities.TimerRingtonePreset.FILE_PERSONALE_PRO &&
+                    uiState.preferences.customTimerRingtoneName.isNotBlank()
+                ) {
+                    uiState.preferences.customTimerRingtoneName
+                } else {
+                    uiState.preferences.timerRingtonePreset.labelIt
+                }
+            }
+
             FullScreenFocusOverlay(
                 focusState = focusState,
                 subjectName = focusSubjectName,
@@ -288,7 +341,12 @@ fun ValutaMiMainScreen(
                 onEarlyBreak = { vm.startEarlyBreak(context) },
                 onComplete = { vm.completeFocusNow(context) },
                 onMinimize = { vm.setFocusFullScreen(false) },
-                onStop = { vm.stopFocusSession(context) }
+                onStop = { vm.stopFocusSession(context) },
+                activity = activity,
+                focusShieldEnabled = uiState.preferences.focusAppLockEnabled,
+                timerSoundEnabled = uiState.preferences.timerSoundEnabled,
+                onToggleTimerSound = { vm.setTimerSoundEnabled(!uiState.preferences.timerSoundEnabled) },
+                ringtoneLabel = activeRingtoneLabel
             )
 
             CelebrationOverlay(

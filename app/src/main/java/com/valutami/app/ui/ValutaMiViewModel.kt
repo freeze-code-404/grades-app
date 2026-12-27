@@ -30,33 +30,43 @@ import com.valutami.app.data.local.entities.StudentTodoEntity
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.ThemeMode
+import com.valutami.app.data.local.entities.TimerRingtonePreset
 import com.valutami.app.data.local.entities.TimetableSlotEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.data.sync.CloudSyncState
 import com.valutami.app.data.sync.FirebaseSyncManager
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
+import com.valutami.app.domain.geofence.DndFilterValues
+import com.valutami.app.domain.geofence.GeofenceStatusKind
+import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.domain.planner.StudyPlanStep
 import com.valutami.app.system.AppIconSwitcher
-import com.valutami.app.system.FocusTimerNotificationManager
+import com.valutami.app.system.ExactAlarmScheduler
+import com.valutami.app.system.FocusTimerService
+import com.valutami.app.system.FocusTimerStateHolder
 import com.valutami.app.system.HapticStyle
+import com.valutami.app.system.SchoolGeofenceCheckResult
 import com.valutami.app.system.SchoolGeofenceManager
-import com.valutami.app.system.ValutaMiHapticsController
+import com.valutami.app.system.SchoolGeofenceScheduler
+import com.valutami.app.system.SmartNotificationScheduler
 import com.valutami.app.ui.components.CelebrationEvent
 import com.valutami.app.ui.components.CelebrationKind
 import com.valutami.app.ui.theme.SubjectColorPalette
+import android.content.Intent
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 import java.util.UUID
@@ -109,9 +119,36 @@ class ValutaMiViewModel(
     private val _celebrationEvent = MutableStateFlow<CelebrationEvent?>(null)
     val celebrationEvent: StateFlow<CelebrationEvent?> = _celebrationEvent.asStateFlow()
 
-    private val _focusState = MutableStateFlow(LiveFocusState())
-    val focusState: StateFlow<LiveFocusState> = _focusState.asStateFlow()
-    private var focusTickerJob: Job? = null
+    val focusState: StateFlow<LiveFocusState> = FocusTimerStateHolder.state
+
+    private val _lastGeofenceStatus = MutableStateFlow<SchoolGeofenceCheckResult?>(null)
+    val lastGeofenceStatus: StateFlow<SchoolGeofenceCheckResult?> = _lastGeofenceStatus.asStateFlow()
+
+    private val _isCapturingLocation = MutableStateFlow(false)
+    val isCapturingLocation: StateFlow<Boolean> = _isCapturingLocation.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            FocusTimerStateHolder.completionEvents.collect { event ->
+                when {
+                    event.isManualComplete && !event.isBreakPhase -> {
+                        showMessage("Sessione Focus registrata (+${event.minutesRecorded.coerceAtLeast(1)} min)!")
+                    }
+                    event.isBreakPhase -> {
+                        showMessage("Pausa terminata! Pronto per il prossimo blocco.")
+                    }
+                    else -> {
+                        triggerCelebration(
+                            title = "Sessione Focus completata!",
+                            subtitle = "Hai completato ${event.title}. Ora goditi una pausa!",
+                            badgeText = "+${event.minutesRecorded.coerceAtLeast(1)}m",
+                            kind = CelebrationKind.GOAL_REACHED
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     private val activeCareerFlow = combine(
         repository.observeCareers(),
@@ -664,8 +701,20 @@ class ValutaMiViewModel(
         repository.clearActivityHistory(careerId)
     }
 
-    fun resetAllLocalData() = viewModelScope.launch {
+    fun resetAllLocalData(context: Context? = null) = viewModelScope.launch {
+        if (context != null) {
+            val appContext = context.applicationContext
+            val prefs = repository.prefs.preferences.first()
+            SchoolGeofenceManager.restorePreviousRingerIfNeeded(
+                appContext,
+                prefs.isAtSchoolActive,
+                prefs.schoolPreviousDndFilter
+            )
+            runCatching { SchoolGeofenceScheduler.sync(appContext, false, false) }
+            FocusTimerService.cancelAndResetAwait(appContext)
+        }
         repository.resetAllLocalData()
+        _lastGeofenceStatus.value = null
         showMessage("Tutti i dati locali sono stati azzerati.")
     }
 
@@ -673,10 +722,77 @@ class ValutaMiViewModel(
         repository.prefs.setWeekAReferenceMonday(epochDay)
     }
 
-    fun updateNotificationSettings(enabled: Boolean, daysCsv: String, eveningMin: Int, postPrompt: Boolean) =
-        viewModelScope.launch {
-            repository.prefs.updateNotificationSettings(enabled, daysCsv, eveningMin, postPrompt)
+    fun updateNotificationSettings(
+        enabled: Boolean,
+        daysCsv: String,
+        eveningMin: Int,
+        postPrompt: Boolean,
+        context: Context? = null
+    ) = viewModelScope.launch {
+        repository.prefs.updateNotificationSettings(enabled, daysCsv, eveningMin, postPrompt)
+        if (context != null) {
+            val appContext = context.applicationContext
+            SmartNotificationScheduler.scheduleDailyDigest(appContext, enabled, eveningMin)
+            val app = appContext as? com.valutami.app.ValutaMiApplication
+            if (app != null) {
+                runCatching {
+                    ExactAlarmScheduler.rescheduleAll(
+                        appContext,
+                        app.database.dao(),
+                        repository.prefs.preferences.first()
+                    )
+                }
+            }
         }
+    }
+
+    fun setDefaultEventRemindersCsv(context: Context, csv: String) = viewModelScope.launch {
+        val normalized = ExactAlarmScheduler.formatReminderOffsetsCsv(
+            ExactAlarmScheduler.parseReminderOffsetsMinutes(csv)
+        )
+        repository.prefs.setDefaultEventRemindersCsv(normalized)
+        val app = context.applicationContext as? com.valutami.app.ValutaMiApplication
+        if (app != null) {
+            runCatching {
+                ExactAlarmScheduler.rescheduleAll(
+                    app,
+                    app.database.dao(),
+                    repository.prefs.preferences.first()
+                )
+            }
+        }
+    }
+
+    fun setUrgentCallAlertsEnabled(context: Context, enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setUrgentCallAlertsEnabled(enabled)
+        val app = context.applicationContext as? com.valutami.app.ValutaMiApplication
+        if (app != null) {
+            runCatching {
+                ExactAlarmScheduler.rescheduleAll(
+                    app,
+                    app.database.dao(),
+                    repository.prefs.preferences.first()
+                )
+            }
+        }
+    }
+
+    fun setTimerSoundEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setTimerSoundEnabled(enabled)
+    }
+
+    fun setTimerRingtonePreset(preset: TimerRingtonePreset) = viewModelScope.launch {
+        repository.prefs.setTimerRingtonePreset(preset)
+    }
+
+    fun setCustomTimerRingtone(uri: String?, name: String) = viewModelScope.launch {
+        repository.prefs.setCustomTimerRingtoneUri(uri)
+        repository.prefs.setCustomTimerRingtoneName(name)
+    }
+
+    fun setFocusAppLockEnabled(enabled: Boolean) = viewModelScope.launch {
+        repository.prefs.setFocusAppLockEnabled(enabled)
+    }
 
     fun setPomodoroDurations(focusMin: Int, breakMin: Int) = viewModelScope.launch {
         repository.prefs.setPomodoroDurations(focusMin, breakMin)
@@ -867,6 +983,7 @@ class ValutaMiViewModel(
     }
 
     fun updateSchoolGeofence(
+        context: Context,
         enabled: Boolean,
         schoolName: String,
         lat: Double?,
@@ -874,14 +991,115 @@ class ValutaMiViewModel(
         radiusMeters: Int,
         autoSilent: Boolean
     ) = viewModelScope.launch {
+        val appContext = context.applicationContext
+        val prev = repository.prefs.preferences.first()
         repository.prefs.updateSchoolGeofenceConfig(enabled, schoolName, lat, lng, radiusMeters, autoSilent)
+        val hasValidCoords = SchoolGeofencePolicy.isValidCoordinate(lat, lng)
+
+        when {
+            !enabled && (prev.isAtSchoolActive || prev.schoolPreviousDndFilter in DndFilterValues.VALID_FILTERS) -> {
+                val res = SchoolGeofenceManager.evaluateAndApply(
+                    context = appContext,
+                    schoolName = schoolName.ifBlank { prev.schoolName },
+                    schoolLat = lat,
+                    schoolLng = lng,
+                    radiusMeters = radiusMeters,
+                    autoSilent = autoSilent,
+                    wasAtSchool = prev.isAtSchoolActive,
+                    savedPreviousDndFilter = prev.schoolPreviousDndFilter,
+                    todayScheduleSummary = "",
+                    forceExit = true,
+                    persistState = { inside, prevDnd ->
+                        repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
+                    }
+                )
+                _lastGeofenceStatus.value = res
+                showMessage(res.message)
+            }
+            prev.autoSilentAtSchool && !autoSilent && prev.schoolPreviousDndFilter in DndFilterValues.VALID_FILTERS -> {
+                val res = SchoolGeofenceManager.evaluateAndApply(
+                    context = appContext,
+                    schoolName = schoolName.ifBlank { prev.schoolName },
+                    schoolLat = lat,
+                    schoolLng = lng,
+                    radiusMeters = radiusMeters,
+                    autoSilent = false,
+                    wasAtSchool = prev.isAtSchoolActive,
+                    savedPreviousDndFilter = prev.schoolPreviousDndFilter,
+                    todayScheduleSummary = "",
+                    disableAutoSilentOnly = true,
+                    persistState = { inside, prevDnd ->
+                        repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
+                    }
+                )
+                _lastGeofenceStatus.value = res
+                showMessage(res.message)
+            }
+            enabled && !prev.autoSilentAtSchool && autoSilent && prev.isAtSchoolActive -> {
+                val summary = buildTodayScheduleSummaryForUi()
+                val res = SchoolGeofenceManager.evaluateAndApply(
+                    context = appContext,
+                    schoolName = schoolName.ifBlank { prev.schoolName },
+                    schoolLat = lat,
+                    schoolLng = lng,
+                    radiusMeters = radiusMeters,
+                    autoSilent = true,
+                    wasAtSchool = true,
+                    savedPreviousDndFilter = prev.schoolPreviousDndFilter,
+                    todayScheduleSummary = summary,
+                    forceSimulateArrival = true,
+                    persistState = { inside, prevDnd ->
+                        repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
+                    }
+                )
+                _lastGeofenceStatus.value = res
+                if (res.dndApplied) showMessage(res.message)
+            }
+        }
+
+        runCatching { SchoolGeofenceScheduler.sync(appContext, enabled, hasValidCoords) }
     }
 
-    fun evaluateOrSimulateSchoolArrival(context: Context, simulateArrival: Boolean) = viewModelScope.launch {
-        val prefs = uiState.value.preferences
+    fun captureAndSaveSchoolLocation(context: Context, schoolName: String) = viewModelScope.launch {
+        val appContext = context.applicationContext
+        if (_isCapturingLocation.value) return@launch
+        _isCapturingLocation.value = true
+        try {
+            val coords = withContext(Dispatchers.IO) {
+                SchoolGeofenceManager.requestFreshLocation(appContext)
+            }
+            if (coords != null && SchoolGeofencePolicy.isValidCoordinate(coords.first, coords.second)) {
+                val prefs = repository.prefs.preferences.first()
+                val sanitizedName = schoolName.trim().ifBlank { prefs.schoolName }
+                repository.prefs.updateSchoolGeofenceConfig(
+                    enabled = true,
+                    schoolName = sanitizedName,
+                    lat = coords.first,
+                    lng = coords.second,
+                    radiusMeters = prefs.schoolRadiusMeters,
+                    autoSilent = prefs.autoSilentAtSchool
+                )
+                runCatching { SchoolGeofenceScheduler.sync(appContext, true, true) }
+                showMessage(
+                    String.format(
+                        Locale.ITALY,
+                        "Posizione GPS salvata (%.4f, %.4f)!",
+                        coords.first,
+                        coords.second
+                    )
+                )
+            } else {
+                showMessage("Segnale GPS non disponibile. Verifica il GPS o inserisci le coordinate manualmente.")
+            }
+        } finally {
+            _isCapturingLocation.value = false
+        }
+    }
+
+    private fun buildTodayScheduleSummaryForUi(): String {
         val todayDow = LocalDate.now().dayOfWeek.value
         val subjectMap = uiState.value.subjects.associateBy { it.id }
-        val scheduleSummary = uiState.value.timetableSlots
+        return uiState.value.timetableSlots
             .filter { it.dayOfWeek == todayDow }
             .sortedBy { it.startMinuteOfDay }
             .take(4)
@@ -891,114 +1109,61 @@ class ValutaMiViewModel(
                 val name = subjectMap[slot.subjectId]?.shortCode ?: "Lez"
                 String.format(Locale.ITALY, "%02d:%02d %s", hh, mm, name)
             }
-        val res = SchoolGeofenceManager.checkAndApplySchoolStatus(
-            context = context.applicationContext,
+    }
+
+    fun evaluateOrSimulateSchoolArrival(
+        context: Context,
+        simulateArrival: Boolean,
+        notifyOnlyOnTransition: Boolean = false
+    ) = viewModelScope.launch {
+        val appContext = context.applicationContext
+        val prefs = repository.prefs.preferences.first()
+        val scheduleSummary = buildTodayScheduleSummaryForUi()
+        val res = SchoolGeofenceManager.evaluateAndApply(
+            context = appContext,
             schoolName = prefs.schoolName,
             schoolLat = prefs.schoolLat,
             schoolLng = prefs.schoolLng,
             radiusMeters = prefs.schoolRadiusMeters,
             autoSilent = prefs.autoSilentAtSchool,
+            wasAtSchool = prefs.isAtSchoolActive,
+            savedPreviousDndFilter = prefs.schoolPreviousDndFilter,
             todayScheduleSummary = scheduleSummary,
-            forceSimulateArrival = simulateArrival
+            forceSimulateArrival = simulateArrival,
+            persistState = { inside, prevDnd ->
+                repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
+            }
         )
-        repository.prefs.setAtSchoolActive(res.isAtSchool)
-        showMessage(res.message)
+        _lastGeofenceStatus.value = res
+        val isTransition = res.statusKind == GeofenceStatusKind.ENTERED || res.statusKind == GeofenceStatusKind.EXITED
+        if (!notifyOnlyOnTransition || isTransition) {
+            showMessage(res.message)
+        }
     }
 
     fun leaveSchoolMode(context: Context) = viewModelScope.launch {
-        SchoolGeofenceManager.restoreNormalRinger(context.applicationContext)
-        repository.prefs.setAtSchoolActive(false)
-        showMessage("Uscito dalla modalità scuola. Suoneria normale ripristinata.")
-    }
-
-    // --- Global Live Focus Timer ---
-    private fun startFocusTicker(appContext: Context) {
-        focusTickerJob?.cancel()
-        focusTickerJob = viewModelScope.launch {
-            while (true) {
-                delay(1000L)
-                val cur = _focusState.value
-                if (!cur.isActive || !cur.isRunning) break
-                val nextRemaining = (cur.remainingSeconds - 1).coerceAtLeast(0)
-                val nextElapsed = cur.elapsedSeconds + 1
-                val updated = cur.copy(remainingSeconds = nextRemaining, elapsedSeconds = nextElapsed)
-                _focusState.value = updated
-                val subLabel = uiState.value.subjects.firstOrNull { it.id == updated.subjectId }?.shortCode ?: "Studio"
-                FocusTimerNotificationManager.showRunning(
-                    context = appContext,
-                    title = updated.title,
-                    subjectLabel = if (updated.isBreakPhase) "Pausa" else subLabel,
-                    remainingSeconds = nextRemaining,
-                    totalSeconds = updated.totalSeconds,
-                    isPaused = false
-                )
-                if (nextRemaining == 0) {
-                    handleFocusPhaseFinished(appContext, updated)
-                    break
-                }
+        val appContext = context.applicationContext
+        val prefs = repository.prefs.preferences.first()
+        val res = SchoolGeofenceManager.evaluateAndApply(
+            context = appContext,
+            schoolName = prefs.schoolName,
+            schoolLat = prefs.schoolLat,
+            schoolLng = prefs.schoolLng,
+            radiusMeters = prefs.schoolRadiusMeters,
+            autoSilent = prefs.autoSilentAtSchool,
+            wasAtSchool = prefs.isAtSchoolActive,
+            savedPreviousDndFilter = prefs.schoolPreviousDndFilter,
+            todayScheduleSummary = "",
+            forceExit = true,
+            persistState = { inside, prevDnd ->
+                repository.prefs.updateSchoolGeofenceState(inside, prevDnd)
             }
-        }
-    }
-
-    private suspend fun handleFocusPhaseFinished(appContext: Context, finished: LiveFocusState) {
-        val prefs = uiState.value.preferences
-        if (prefs.hapticsEnabled && prefs.timerVibrationEnabled) {
-            ValutaMiHapticsController.performVibration(
-                appContext,
-                HapticStyle.TIMER_DONE,
-                prefs.hapticIntensity
-            )
-        }
-        if (!finished.isBreakPhase) {
-            recordFocusMinutes(finished)
-            val breakSeconds = uiState.value.preferences.pomodoroBreakMinutes * 60
-            _focusState.value = finished.copy(
-                isRunning = false,
-                isBreakPhase = true,
-                totalSeconds = breakSeconds,
-                remainingSeconds = breakSeconds,
-                elapsedSeconds = 0
-            )
-            triggerCelebration(
-                title = "Sessione Focus completata!",
-                subtitle = "Hai completato ${finished.title}. Ora goditi una pausa!",
-                badgeText = "+${(finished.totalSeconds / 60).coerceAtLeast(1)}m",
-                kind = CelebrationKind.GOAL_REACHED
-            )
-        } else {
-            FocusTimerNotificationManager.cancel(appContext)
-            _focusState.value = LiveFocusState()
-            showMessage("Pausa terminata! Pronto per il prossimo blocco.")
-        }
-    }
-
-    private suspend fun recordFocusMinutes(state: LiveFocusState) {
-        val career = uiState.value.activeCareer ?: return
-        val minutes = (state.elapsedSeconds / 60).coerceAtLeast(1)
-        repository.saveStudySession(
-            StudySessionEntity(
-                id = UUID.randomUUID().toString(),
-                careerId = career.id,
-                subjectId = state.subjectId,
-                linkedEventId = state.linkedEventId,
-                dateEpochDay = LocalDate.now().toEpochDay(),
-                durationMinutes = minutes,
-                pomodoroCyclesCompleted = 1,
-                notes = state.title
-            )
         )
-        state.linkedTodoId?.let { todoId ->
-            uiState.value.todos.firstOrNull { it.id == todoId }?.let { todo ->
-                repository.saveTodo(todo.copy(actualMinutes = todo.actualMinutes + minutes, updatedAt = System.currentTimeMillis()))
-            }
-        }
-        state.linkedEventId?.let { evId ->
-            uiState.value.agendaEvents.firstOrNull { it.id == evId }?.let { ev ->
-                repository.saveAgendaEvent(ev.copy(actualMinutes = ev.actualMinutes + minutes, updatedAt = System.currentTimeMillis()))
-            }
-        }
+        _lastGeofenceStatus.value = res
+        showMessage(res.message)
     }
 
+    // --- Global Live Focus Timer (delegated to FocusTimerService) ---
     fun startFocusSession(
         context: Context,
         title: String,
@@ -1009,83 +1174,59 @@ class ValutaMiViewModel(
         openFullScreen: Boolean = false
     ) {
         val appContext = context.applicationContext
-        val total = (minutes.coerceIn(1, 180)) * 60
-        val next = LiveFocusState(
-            isActive = true,
-            isRunning = true,
-            isBreakPhase = false,
-            isFullScreen = openFullScreen,
-            title = title.ifBlank { "Sessione di studio" },
-            subjectId = subjectId,
-            linkedTodoId = linkedTodoId,
-            linkedEventId = linkedEventId,
-            totalSeconds = total,
-            remainingSeconds = total,
-            elapsedSeconds = 0
-        )
-        _focusState.value = next
         val subLabel = uiState.value.subjects.firstOrNull { it.id == subjectId }?.shortCode ?: "Studio"
-        FocusTimerNotificationManager.showRunning(appContext, next.title, subLabel, total, total, isPaused = false)
-        startFocusTicker(appContext)
+        val intent = Intent(appContext, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_START
+            putExtra(FocusTimerService.EXTRA_TITLE, title.ifBlank { "Sessione di studio" })
+            putExtra(FocusTimerService.EXTRA_SUBJECT_ID, subjectId)
+            putExtra(FocusTimerService.EXTRA_SUBJECT_LABEL, subLabel)
+            putExtra(FocusTimerService.EXTRA_CAREER_ID, uiState.value.activeCareer?.id)
+            putExtra(FocusTimerService.EXTRA_LINKED_TODO_ID, linkedTodoId)
+            putExtra(FocusTimerService.EXTRA_LINKED_EVENT_ID, linkedEventId)
+            putExtra(FocusTimerService.EXTRA_MINUTES, minutes.coerceIn(1, 180))
+            putExtra(FocusTimerService.EXTRA_OPEN_FULL_SCREEN, openFullScreen)
+        }
+        FocusTimerService.sendAction(appContext, intent)
     }
 
     fun toggleFocusPause(context: Context) {
-        val cur = _focusState.value
+        val cur = FocusTimerStateHolder.state.value
         if (!cur.isActive) return
         val appContext = context.applicationContext
-        val nowRunning = !cur.isRunning
-        _focusState.value = cur.copy(isRunning = nowRunning)
-        val subLabel = uiState.value.subjects.firstOrNull { it.id == cur.subjectId }?.shortCode ?: "Studio"
-        FocusTimerNotificationManager.showRunning(
-            appContext, cur.title, if (cur.isBreakPhase) "Pausa" else subLabel, cur.remainingSeconds, cur.totalSeconds, isPaused = !nowRunning
-        )
-        if (nowRunning) startFocusTicker(appContext) else focusTickerJob?.cancel()
+        val intent = Intent(appContext, FocusTimerService::class.java).apply {
+            action = if (cur.isRunning) FocusTimerService.ACTION_PAUSE else FocusTimerService.ACTION_RESUME
+        }
+        FocusTimerService.sendAction(appContext, intent)
     }
 
     fun setFocusFullScreen(open: Boolean) {
-        if (_focusState.value.isActive) {
-            _focusState.value = _focusState.value.copy(isFullScreen = open)
-        }
+        FocusTimerStateHolder.setFullScreen(open)
     }
 
-    fun startEarlyBreak(context: Context) = viewModelScope.launch {
-        val cur = _focusState.value
-        if (!cur.isActive) return@launch
+    fun startEarlyBreak(context: Context) {
+        if (!FocusTimerStateHolder.state.value.isActive) return
         val appContext = context.applicationContext
-        focusTickerJob?.cancel()
-        if (!cur.isBreakPhase && cur.elapsedSeconds >= 60) {
-            recordFocusMinutes(cur)
+        val intent = Intent(appContext, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_EARLY_BREAK
         }
-        val breakSec = uiState.value.preferences.pomodoroBreakMinutes * 60
-        _focusState.value = cur.copy(
-            isBreakPhase = true,
-            isRunning = true,
-            totalSeconds = breakSec,
-            remainingSeconds = breakSec,
-            elapsedSeconds = 0
-        )
-        FocusTimerNotificationManager.showRunning(appContext, cur.title, "Pausa", breakSec, breakSec, isPaused = false)
-        startFocusTicker(appContext)
+        FocusTimerService.sendAction(appContext, intent)
     }
 
-    fun completeFocusNow(context: Context) = viewModelScope.launch {
-        val cur = _focusState.value
-        if (!cur.isActive) return@launch
+    fun completeFocusNow(context: Context) {
+        if (!FocusTimerStateHolder.state.value.isActive) return
         val appContext = context.applicationContext
-        focusTickerJob?.cancel()
-        if (!cur.isBreakPhase) {
-            val savedState = if (cur.elapsedSeconds >= 60) cur else cur.copy(elapsedSeconds = cur.totalSeconds.coerceAtLeast(60))
-            recordFocusMinutes(savedState)
-            showMessage("Sessione Focus registrata (+${(savedState.elapsedSeconds / 60).coerceAtLeast(1)} min)!")
+        val intent = Intent(appContext, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_COMPLETE
         }
-        FocusTimerNotificationManager.cancel(appContext)
-        _focusState.value = LiveFocusState()
+        FocusTimerService.sendAction(appContext, intent)
     }
 
     fun stopFocusSession(context: Context) {
-        focusTickerJob?.cancel()
-        FocusTimerNotificationManager.cancel(context.applicationContext)
-        _focusState.value = LiveFocusState()
+        val appContext = context.applicationContext
+        val intent = Intent(appContext, FocusTimerService::class.java).apply {
+            action = FocusTimerService.ACTION_STOP
+        }
+        FocusTimerService.sendAction(appContext, intent)
     }
 
     fun importCsvRows(

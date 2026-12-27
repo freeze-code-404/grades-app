@@ -9,6 +9,7 @@ import com.valutami.app.data.local.entities.SchoolGradeEntity
 import com.valutami.app.data.local.entities.SubjectEntity
 import com.valutami.app.data.local.entities.UniversityExamEntity
 import com.valutami.app.domain.calculator.GradeModifierParser
+import com.valutami.app.domain.calculator.parsePositiveFiniteDouble
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -156,7 +157,10 @@ object CsvImportExportManager {
                 )
                 val cat = parseCategory(if (colCategoria >= 0) cells.getOrNull(colCategoria) else null)
                 val weight = if (colPeso >= 0) {
-                    cells.getOrNull(colPeso)?.replace(",", ".")?.toDoubleOrNull()?.coerceIn(1.0, 500.0) ?: 100.0
+                    cells.getOrNull(colPeso)
+                        ?.let(::parsePositiveFiniteDouble)
+                        ?.coerceIn(1.0, 500.0)
+                        ?: 100.0
                 } else 100.0
                 CsvImportRowPreview(
                     lineNumber = lineNumber,
@@ -276,7 +280,7 @@ object CsvImportExportManager {
                         career.halfModifier
                     ),
                     category = row.category,
-                    weightPercent = row.weightPercent,
+                    weightPercent = row.weightPercent.takeIf { it.isFinite() && it > 0.0 }?.coerceIn(1.0, 500.0) ?: 100.0,
                     countsInAverage = true,
                     dateEpochDay = row.date.toEpochDay(),
                     topic = row.topic,

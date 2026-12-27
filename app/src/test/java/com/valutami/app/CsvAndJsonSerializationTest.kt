@@ -173,4 +173,40 @@ class CsvAndJsonSerializationTest {
         assertTrue(JsonBackupManager.deserialize("""{"schemaVersion": 5, "activityHistory": []}""").isFailure)
         assertTrue(JsonBackupManager.deserialize("""{"schemaVersion": 5, "careers": []}""").isFailure)
     }
+
+    @Test
+    fun csvImportSanitizesNonFiniteNegativeAndOutOfRangeWeights() {
+        val schoolCareer = CareerEntity("c1", "Liceo", CareerType.SCUOLA, "2026/2027")
+        val csv = """
+            Materia;Voto;Categoria;Peso;Data;Argomento
+            Matematica;7;Scritto;NaN;12/10/2026;Test NaN
+            Fisica;8;Orale;Infinity;13/10/2026;Test Inf
+            Storia;6;Orale;-Infinity;14/10/2026;Test NegInf
+            Latino;7;Scritto;-50;15/10/2026;Test Neg
+            Inglese;9;Scritto;0;16/10/2026;Test Zero
+            Scienze;7;Pratico;;17/10/2026;Test Empty
+            Arte;8;Pratico;600;18/10/2026;Test High
+            Musica;7;Pratico;0.5;19/10/2026;Test Low
+            Informatica;8;Pratico;80,5;20/10/2026;Test Comma
+        """.trimIndent()
+
+        val preview = CsvImportExportManager.previewImport(csv, schoolCareer)
+        assertEquals(9, preview.size)
+        preview.forEach { assertTrue("Row ${it.lineNumber} should be valid", it.isValid) }
+        assertEquals(100.0, preview[0].weightPercent, 0.001)
+        assertEquals(100.0, preview[1].weightPercent, 0.001)
+        assertEquals(100.0, preview[2].weightPercent, 0.001)
+        assertEquals(100.0, preview[3].weightPercent, 0.001)
+        assertEquals(100.0, preview[4].weightPercent, 0.001)
+        assertEquals(100.0, preview[5].weightPercent, 0.001)
+        assertEquals(500.0, preview[6].weightPercent, 0.001)
+        assertEquals(1.0, preview[7].weightPercent, 0.001)
+        assertEquals(80.5, preview[8].weightPercent, 0.001)
+
+        val entities = CsvImportExportManager.buildImportEntities(preview, schoolCareer, "p1", emptyList())
+        assertEquals(9, entities.schoolGrades.size)
+        entities.schoolGrades.forEach { g ->
+            assertTrue("Non-finite weight for ${g.topic}: ${g.weightPercent}", g.weightPercent.isFinite() && g.weightPercent > 0.0)
+        }
+    }
 }

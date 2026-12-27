@@ -1,5 +1,6 @@
 package com.valutami.app
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import androidx.activity.compose.setContent
@@ -13,18 +14,66 @@ import androidx.compose.runtime.setValue
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.BiometricLockManager
+import com.valutami.app.system.SchoolGeofenceManager
+import com.valutami.app.system.ValutaMiDeepLinks
 import com.valutami.app.ui.BiometricLockScreen
 import com.valutami.app.ui.ValutaMiMainScreen
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.onboarding.OnboardingScreen
 import com.valutami.app.ui.theme.ValutaMiTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val BACKGROUND_RELOCK_TIMEOUT_MS = 30_000L
+private const val RESUME_GEOFENCE_THROTTLE_MS = 10_000L
+
+data class PendingDeepLink(
+    val navTab: Int? = null,
+    val openEventId: String? = null,
+    val openGradeConvEventId: String? = null,
+    val openFocus: Boolean = false,
+    val careerId: String? = null
+)
+
+internal fun extractDeepLink(intent: Intent?): PendingDeepLink? {
+    if (intent == null) return null
+    val navTab = if (intent.hasExtra(ValutaMiDeepLinks.EXTRA_NAV_TAB)) {
+        intent.getIntExtra(ValutaMiDeepLinks.EXTRA_NAV_TAB, 0).coerceIn(0, 4)
+    } else {
+        null
+    }
+    val openEventId = intent.getStringExtra(ValutaMiDeepLinks.EXTRA_OPEN_EVENT_ID)?.takeIf { it.isNotBlank() }
+    val openGradeConvEventId = intent.getStringExtra(ValutaMiDeepLinks.EXTRA_OPEN_GRADE_CONV_EVENT_ID)?.takeIf { it.isNotBlank() }
+    val openFocus = intent.getBooleanExtra(ValutaMiDeepLinks.EXTRA_OPEN_FOCUS, false)
+    val careerId = intent.getStringExtra(ValutaMiDeepLinks.EXTRA_CAREER_ID)?.takeIf { it.isNotBlank() }
+
+    if (navTab == null && openEventId == null && openGradeConvEventId == null && !openFocus && careerId == null) {
+        return null
+    }
+    return PendingDeepLink(
+        navTab = navTab,
+        openEventId = openEventId,
+        openGradeConvEventId = openGradeConvEventId,
+        openFocus = openFocus,
+        careerId = careerId
+    )
+}
 
 class MainActivity : FragmentActivity() {
+    private val pendingDeepLinkFlow = MutableStateFlow<PendingDeepLink?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractDeepLink(intent)?.let { pendingDeepLinkFlow.value = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) {
+            pendingDeepLinkFlow.value = extractDeepLink(intent)
+        }
         enableEdgeToEdge()
         setContent {
             val app = application as ValutaMiApplication
@@ -32,9 +81,11 @@ class MainActivity : FragmentActivity() {
                 factory = ValutaMiViewModel.Factory(app.repository, app.syncManager)
             )
             val uiState by vm.uiState.collectAsStateWithLifecycle()
+            val pendingDeepLink by pendingDeepLinkFlow.collectAsStateWithLifecycle()
             var isUnlocked by remember { mutableStateOf(false) }
             var authError by remember { mutableStateOf<String?>(null) }
             var backgroundedAtElapsedMillis by remember { mutableStateOf<Long?>(null) }
+            var lastResumeGeofenceCheckElapsed by remember { mutableStateOf<Long?>(null) }
 
             val needsLock = uiState.preferences.biometricLockEnabled &&
                 !isUnlocked &&
@@ -54,14 +105,9 @@ class MainActivity : FragmentActivity() {
             }
 
             val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-            val latestBiometricLockEnabled by rememberUpdatedState(uiState.preferences.biometricLockEnabled)
+            val latestPrefs by rememberUpdatedState(uiState.preferences)
             val latestIsUnlocked by rememberUpdatedState(isUnlocked)
-            androidx.compose.runtime.DisposableEffect(
-                lifecycleOwner,
-                uiState.preferences.schoolGeofenceEnabled,
-                uiState.preferences.schoolLat,
-                uiState.preferences.schoolLng
-            ) {
+            androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
                 val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
                     when (event) {
                         androidx.lifecycle.Lifecycle.Event.ON_STOP -> {
@@ -74,19 +120,28 @@ class MainActivity : FragmentActivity() {
                             if (bgAt != null) {
                                 val elapsed = SystemClock.elapsedRealtime() - bgAt
                                 backgroundedAtElapsedMillis = null
-                                if (latestBiometricLockEnabled && elapsed > BACKGROUND_RELOCK_TIMEOUT_MS) {
+                                if (latestPrefs.biometricLockEnabled && elapsed > BACKGROUND_RELOCK_TIMEOUT_MS) {
                                     isUnlocked = false
                                     authError = null
                                 }
                             }
                         }
                         androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
-                            if (uiState.preferences.schoolGeofenceEnabled &&
-                                uiState.preferences.schoolLat != null &&
-                                uiState.preferences.schoolLng != null &&
-                                com.valutami.app.system.SchoolGeofenceManager.hasLocationPermission(this@MainActivity)
+                            val prefs = latestPrefs
+                            if (prefs.schoolGeofenceEnabled &&
+                                SchoolGeofencePolicy.isValidCoordinate(prefs.schoolLat, prefs.schoolLng) &&
+                                SchoolGeofenceManager.hasLocationPermission(this@MainActivity)
                             ) {
-                                vm.evaluateOrSimulateSchoolArrival(this@MainActivity, simulateArrival = false)
+                                val now = SystemClock.elapsedRealtime()
+                                val last = lastResumeGeofenceCheckElapsed
+                                if (last == null || now - last >= RESUME_GEOFENCE_THROTTLE_MS) {
+                                    lastResumeGeofenceCheckElapsed = now
+                                    vm.evaluateOrSimulateSchoolArrival(
+                                        context = this@MainActivity,
+                                        simulateArrival = false,
+                                        notifyOnlyOnTransition = true
+                                    )
+                                }
                             }
                         }
                         else -> Unit
@@ -128,7 +183,9 @@ class MainActivity : FragmentActivity() {
                         ValutaMiMainScreen(
                             activity = this@MainActivity,
                             vm = vm,
-                            uiState = uiState
+                            uiState = uiState,
+                            pendingDeepLink = pendingDeepLink,
+                            onDeepLinkConsumed = { pendingDeepLinkFlow.value = null }
                         )
                     }
                 }

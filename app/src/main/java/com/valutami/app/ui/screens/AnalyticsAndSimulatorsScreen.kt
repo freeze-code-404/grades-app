@@ -41,11 +41,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.data.local.entities.GradeCategory
 import com.valutami.app.domain.calculator.SchoolPerformanceCalculator
 import com.valutami.app.domain.calculator.StudyAnalyticsCalculator
 import com.valutami.app.domain.calculator.UniversityPerformanceCalculator
+import com.valutami.app.domain.calculator.parseFiniteDouble
+import com.valutami.app.domain.calculator.parsePositiveFiniteDouble
+import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.ui.ValutaMiUiState
 import com.valutami.app.ui.ValutaMiViewModel
 import com.valutami.app.ui.components.AnimatedMetricValue
@@ -65,7 +69,8 @@ import kotlin.math.roundToInt
 @Composable
 fun AnalyticsAndSimulatorsScreen(
     uiState: ValutaMiUiState,
-    vm: ValutaMiViewModel
+    vm: ValutaMiViewModel,
+    activity: FragmentActivity? = null
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
@@ -402,7 +407,13 @@ fun AnalyticsAndSimulatorsScreen(
             }
 
             item {
-                UniversityDegreeSimulatorCard(uiState = uiState, vm = vm, currentWeighted = uniSummary.weightedAverage, currentCfu = uniSummary.countedCfu)
+                UniversityDegreeSimulatorCard(
+                    activity = activity,
+                    uiState = uiState,
+                    vm = vm,
+                    currentWeighted = uniSummary.weightedAverage,
+                    currentCfu = uniSummary.countedCfu
+                )
             }
         }
     }
@@ -467,8 +478,10 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
                     OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("Peso % prova") }, singleLine = true, modifier = Modifier.weight(1f))
                 }
                 if (stats != null) {
-                    val target = targetText.replace(",", ".").toDoubleOrNull() ?: subject.targetGrade
-                    val weight = weightText.replace(",", ".").toDoubleOrNull() ?: 100.0
+                    val target = parseFiniteDouble(targetText)?.coerceIn(1.0, 10.0)
+                        ?: subject.targetGrade.takeIf { it.isFinite() }?.coerceIn(1.0, 10.0)
+                        ?: 7.0
+                    val weight = parsePositiveFiniteDouble(weightText)?.coerceIn(1.0, 500.0) ?: 100.0
                     val res = SchoolPerformanceCalculator.calculateRequiredGrade(stats.weightedSum, stats.totalWeight, target, weight)
                     Surface(
                         color = if (res.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
@@ -497,7 +510,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = simScoreText, onValueChange = { simScoreText = it }, label = { Text("Voto ipotetico") }, singleLine = true, modifier = Modifier.weight(1f))
                     Button(onClick = {
-                        simScoreText.replace(",", ".").toDoubleOrNull()?.takeIf { it in 1.0..10.0 }?.let {
+                        parseFiniteDouble(simScoreText)?.takeIf { it in 1.0..10.0 }?.let {
                             whatIfList.add(it to 100.0)
                         }
                     }) { Text("+ Simula") }
@@ -520,6 +533,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
 
 @Composable
 private fun UniversityDegreeSimulatorCard(
+    activity: FragmentActivity?,
     uiState: ValutaMiUiState,
     vm: ValutaMiViewModel,
     currentWeighted: Double?,
@@ -527,11 +541,18 @@ private fun UniversityDegreeSimulatorCard(
 ) {
     val career = uiState.activeCareer ?: return
     val visuals = LocalValutaMiVisuals.current
-    var thesisPts by remember(career.id, career.estimatedThesisPoints) { mutableDoubleStateOf(career.estimatedThesisPoints) }
-    var bonusPts by remember(career.id, career.estimatedBonusPoints) { mutableDoubleStateOf(career.estimatedBonusPoints) }
-    var targetGpaText by remember(career.id, career.targetAverage) {
-        mutableStateOf(String.format(Locale.US, "%.1f", career.targetAverage.coerceIn(18.0, 30.0)))
+    var thesisPts by remember(career.id, career.estimatedThesisPoints) {
+        mutableDoubleStateOf(career.estimatedThesisPoints.takeIf { it.isFinite() }?.coerceIn(0.0, 12.0) ?: 0.0)
     }
+    var bonusPts by remember(career.id, career.estimatedBonusPoints) {
+        mutableDoubleStateOf(career.estimatedBonusPoints.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0)
+    }
+    var targetGpaText by remember(career.id, career.targetAverage) {
+        val safeTarget = career.targetAverage.takeIf { it.isFinite() }?.coerceIn(18.0, 30.0) ?: 28.0
+        mutableStateOf(String.format(Locale.US, "%.1f", safeTarget))
+    }
+    var targetGpaError by remember { mutableStateOf<String?>(null) }
+    var showScreenLockDialog by remember { mutableStateOf(false) }
     var whatIfGrade by remember { mutableStateOf("28") }
     var whatIfCfu by remember { mutableStateOf("9") }
     val simulatedExams = remember { mutableStateListOf<Pair<Double, Int>>() }
@@ -544,8 +565,12 @@ private fun UniversityDegreeSimulatorCard(
     val base110 = (currentWeighted ?: 0.0) * career.degreeBaseMultiplier + career.degreeBaseOffset
     val forecast110 = if (currentWeighted != null) (base110 + thesisPts + bonusPts).coerceIn(0.0, 113.0) else null
     val remaining = (career.totalTargetCfu - currentCfu).coerceAtLeast(0)
-    val targetGpa = targetGpaText.replace(",", ".").toDoubleOrNull()?.coerceIn(18.0, 30.0) ?: 28.0
+    val fallbackTargetGpa = career.targetAverage.takeIf { it.isFinite() }?.coerceIn(18.0, 30.0) ?: 28.0
+    val parsedTargetGpa = parseFiniteDouble(targetGpaText)?.takeIf { it in 18.0..30.0 }
+    val targetGpa = parsedTargetGpa ?: fallbackTargetGpa
     val gpaEval = UniversityPerformanceCalculator.evaluateGpaTarget(currentWeighted, currentCfu, remaining, targetGpa)
+    val safeLode = career.lodeValue.takeIf { it.isFinite() && it >= 30.0 } ?: 30.0
+    val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
 
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -579,9 +604,14 @@ private fun UniversityDegreeSimulatorCard(
 
             OutlinedTextField(
                 value = targetGpaText,
-                onValueChange = { targetGpaText = it },
+                onValueChange = {
+                    targetGpaText = it
+                    targetGpaError = null
+                },
                 label = { Text("Obiettivo media ponderata (18–30)") },
                 singleLine = true,
+                isError = targetGpaError != null,
+                supportingText = targetGpaError?.let { msg -> { Text(msg) } },
                 modifier = Modifier.fillMaxWidth()
             )
             Surface(
@@ -601,12 +631,36 @@ private fun UniversityDegreeSimulatorCard(
             Text("Punti bonus (in corso/Erasmus): +${String.format(Locale.ITALY, "%.1f", bonusPts)}")
             Slider(value = bonusPts.toFloat(), onValueChange = { bonusPts = it.toDouble() }, valueRange = 0f..5f)
             OutlinedButton(onClick = {
-                vm.updateCareerFormulas(
-                    career.copy(targetAverage = targetGpa),
-                    career.plusModifier, career.minusModifier, career.halfModifier, career.passingGrade,
-                    career.categoryAverageMode, career.schoolYearTier, career.lodeValue, career.totalTargetCfu,
-                    career.degreeBaseMultiplier, career.degreeBaseOffset, thesisPts, bonusPts
-                )
+                if (parsedTargetGpa == null) {
+                    targetGpaError = "Inserisci una media obiettivo valida tra 18 e 30."
+                    return@OutlinedButton
+                }
+                val safeThesis = thesisPts.takeIf { it.isFinite() }?.coerceIn(0.0, 12.0) ?: 0.0
+                val safeBonus = bonusPts.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0
+                val saveBlock: () -> Unit = {
+                    vm.updateCareerFormulas(
+                        career.copy(targetAverage = parsedTargetGpa),
+                        career.plusModifier, career.minusModifier, career.halfModifier, career.passingGrade,
+                        career.categoryAverageMode, career.schoolYearTier, safeLode, career.totalTargetCfu,
+                        career.degreeBaseMultiplier, career.degreeBaseOffset, safeThesis, safeBonus
+                    )
+                }
+                if (protectOwnerActions) {
+                    if (activity == null) {
+                        vm.showMessage("Verifica del proprietario non disponibile in questa schermata.")
+                        return@OutlinedButton
+                    }
+                    BiometricLockManager.authenticateSensitiveAction(
+                        activity = activity,
+                        title = "Salva parametri laurea",
+                        subtitle = "Verifica di essere il proprietario per aggiornare tesi, bonus e obiettivo",
+                        onSuccess = saveBlock,
+                        onError = { msg -> vm.showMessage("Operazione annullata: $msg") },
+                        onUnavailable = { showScreenLockDialog = true }
+                    )
+                } else {
+                    saveBlock()
+                }
             }) { Text("Salva tesi, bonus e obiettivo") }
 
             Text("Simulatore esami futuri (What-if)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
@@ -614,8 +668,8 @@ private fun UniversityDegreeSimulatorCard(
                 OutlinedTextField(value = whatIfGrade, onValueChange = { whatIfGrade = it }, label = { Text("Voto") }, singleLine = true, modifier = Modifier.weight(1f))
                 OutlinedTextField(value = whatIfCfu, onValueChange = { whatIfCfu = it }, label = { Text("CFU") }, singleLine = true, modifier = Modifier.weight(1f))
                 Button(onClick = {
-                    val g = whatIfGrade.toDoubleOrNull()?.coerceIn(18.0, career.lodeValue) ?: 28.0
-                    val c = whatIfCfu.toIntOrNull()?.coerceIn(1, 30) ?: 6
+                    val g = parseFiniteDouble(whatIfGrade)?.coerceIn(18.0, safeLode) ?: 28.0
+                    val c = whatIfCfu.trim().toIntOrNull()?.coerceIn(1, 30) ?: 6
                     simulatedExams.add(g to c)
                 }) { Text("+") }
             }
@@ -627,5 +681,14 @@ private fun UniversityDegreeSimulatorCard(
                 OutlinedButton(onClick = { simulatedExams.clear() }) { Text("Azzera simulazione") }
             }
         }
+    }
+
+    if (showScreenLockDialog) {
+        ScreenLockRequiredDialog(
+            onDismiss = { showScreenLockDialog = false },
+            onOpenSettingsFailed = {
+                vm.showMessage("Apri manualmente Impostazioni Android → Sicurezza per impostare PIN, password o impronta.")
+            }
+        )
     }
 }
