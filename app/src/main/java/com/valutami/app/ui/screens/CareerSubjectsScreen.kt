@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.HelpText
+import com.valutami.app.domain.help.HelpTopic
 import com.valutami.app.ui.components.plainNumber
 import com.valutami.app.domain.timetable.SubjectColors
 import androidx.compose.animation.AnimatedContent
@@ -464,7 +466,7 @@ fun CareerSubjectsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Column {
-                                            Text("Assenze totali", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fgMain)
+                                            HelpText("Assenze totali", HelpTopic.ABSENCES, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fgMain)
                                             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 com.valutami.app.ui.components.AnimatedRollingText(
                                                     text = schoolSummary.totalAbsenceDays.toString(),
@@ -650,7 +652,7 @@ fun CareerSubjectsScreen(
         val currentOfficial = if (activeTermIndex == 2) sub.officialReportCardTerm2 else sub.officialReportCardTerm1
         AlertDialog(
             onDismissRequest = { pagellaTargetSubject = null },
-            title = { Text("${sub.name} in pagella", fontWeight = FontWeight.Bold) },
+            title = { HelpText("${sub.name} in pagella", HelpTopic.REPORT_CARD, style = MaterialTheme.typography.headlineSmall) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -843,7 +845,7 @@ private fun SubjectDetailView(
                         }
                     }
                 }
-                item { Text(if (subjectGrades.isEmpty()) "I tuoi voti" else "I tuoi voti (${subjectGrades.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
+                item { HelpText(if (subjectGrades.isEmpty()) "I tuoi voti" else "I tuoi voti (${subjectGrades.size})", HelpTopic.WEIGHT, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold) }
                 if (subjectGrades.isEmpty()) {
                     item { EmptyStateCard("Nessun voto", "Tocca + per inserire il primo voto di ${subject.name}.") }
                 } else {
@@ -989,7 +991,7 @@ private fun SubjectDetailView(
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         val doneCnt = syllabusItems.count { it.first }
-                        Text(if (syllabusItems.isEmpty()) "Argomenti da studiare" else "Argomenti studiati: $doneCnt su ${syllabusItems.size}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        HelpText(if (syllabusItems.isEmpty()) "Argomenti da studiare" else "Argomenti studiati: $doneCnt su ${syllabusItems.size}", HelpTopic.SYLLABUS, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         syllabusItems.forEachIndexed { idx, (done, text) ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

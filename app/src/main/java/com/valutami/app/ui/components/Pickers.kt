@@ -1,5 +1,6 @@
 package com.valutami.app.ui.components
 
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.SliderDefaults
@@ -68,14 +69,11 @@ import java.util.Locale
 
 /** Small heading above a group of choices inside a sheet or dialog. */
 @Composable
-fun FieldLabel(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-    )
+fun FieldLabel(text: String, modifier: Modifier = Modifier, help: HelpTopic? = null) {
+    val style = MaterialTheme.typography.labelLarge
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    if (help == null) Text(text, style = style, fontWeight = FontWeight.SemiBold, color = color, modifier = modifier)
+    else HelpText(text, help, modifier, style, FontWeight.SemiBold, color)
 }
 
 /** "Oggi", "Domani", "ven 18 set": how a student would say a date. */

@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.HelpText
+import com.valutami.app.domain.help.HelpTopic
 import com.valutami.app.ui.components.SliderRow
 import com.valutami.app.ui.components.plainNumber
 import com.valutami.app.ui.components.SubjectPicker
@@ -136,12 +138,14 @@ fun AnalyticsAndSimulatorsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
                             label = "Media generale",
+                            help = HelpTopic.AVERAGE,
                             content = { AnimatedMetricValue(schoolSummary.overallAverage, decimals = 2, color = MaterialTheme.colorScheme.primary) },
                             subtitle = "Media semplice: ${formatAvg(schoolSummary.arithmeticOverallAverage)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
                             label = "Obiettivi raggiunti",
+                            help = HelpTopic.TARGETS,
                             content = {
                                 com.valutami.app.ui.components.AnimatedRollingText(
                                     text = "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount}",
@@ -157,6 +161,7 @@ fun AnalyticsAndSimulatorsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
                             label = "Più basso e più alto",
+                            help = HelpTopic.MIDDLE,
                             content = {
                                 Text(
                                     "${schoolSummary.minGrade?.let { String.format(Locale.ITALY, "%.1f", it) } ?: "—"} / ${schoolSummary.maxGrade?.let { String.format(Locale.ITALY, "%.1f", it) } ?: "—"}",
@@ -169,6 +174,7 @@ fun AnalyticsAndSimulatorsScreen(
                         )
                         StatMiniCard(
                             label = "Costanza",
+                            help = HelpTopic.CONSISTENCY,
                             content = {
                                 Text(
                                     when {
@@ -214,7 +220,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Andamento della media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HelpText("Andamento della media", HelpTopic.TREND, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         TrendLineChart(
                             points = schoolSummary.trendPoints,
                             minY = 4.0,
@@ -234,7 +240,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Quante volte hai preso ogni voto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HelpText("Quante volte hai preso ogni voto", HelpTopic.DISTRIBUTION, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         DistributionBarChart(distribution = schoolSummary.gradeDistribution)
                     }
                 }
@@ -260,7 +266,7 @@ fun AnalyticsAndSimulatorsScreen(
                         modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Materie e obiettivi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            HelpText("Materie e obiettivi", HelpTopic.TARGETS, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("La tacca indica il tuo obiettivo. Tocca una barra per i dettagli.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SubjectTargetComparisonChart(items = barItems, maxVal = 10.0)
                         }
@@ -283,8 +289,9 @@ fun AnalyticsAndSimulatorsScreen(
                         .padding(18.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
+                        HelpText(
                             if (career.type == CareerType.SCUOLA_MEDIA) "Voti in pagella" else "Voti in pagella e crediti",
+                            if (career.type == CareerType.SCUOLA_MEDIA) HelpTopic.REPORT_CARD else HelpTopic.CREDITS,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -325,12 +332,14 @@ fun AnalyticsAndSimulatorsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
                             label = "Media ponderata",
+                            help = HelpTopic.UNI_AVERAGE,
                             content = { AnimatedMetricValue(uniSummary.weightedAverage, decimals = 2, color = MaterialTheme.colorScheme.primary) },
                             subtitle = "Media semplice: ${formatAvg(uniSummary.arithmeticAverage)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
                             label = "CFU completati",
+                            help = HelpTopic.CFU,
                             content = { Text("${uniSummary.earnedCfu}/${career.totalTargetCfu}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) },
                             subtitle = "${uniSummary.passedExamsCount} esami superati",
                             modifier = Modifier.weight(1f)
@@ -339,6 +348,7 @@ fun AnalyticsAndSimulatorsScreen(
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
                             label = "Più basso e più alto",
+                            help = HelpTopic.MIDDLE,
                             content = {
                                 Text(
                                     "${uniSummary.minGrade ?: "—"} / ${uniSummary.maxGrade ?: "—"}",
@@ -366,7 +376,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Andamento della media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HelpText("Andamento della media", HelpTopic.TREND, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         TrendLineChart(
                             points = uniSummary.trendPoints,
                             minY = 18.0,
@@ -385,7 +395,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Quante volte hai preso ogni voto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        HelpText("Quante volte hai preso ogni voto", HelpTopic.DISTRIBUTION, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         DistributionBarChart(distribution = uniSummary.gradeDistribution)
                     }
                 }
@@ -415,7 +425,7 @@ fun AnalyticsAndSimulatorsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Quanto hai studiato", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            HelpText("Quanto hai studiato", HelpTopic.STUDY_CHART, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text("Ultimi 7 giorni. Tocca un giorno per i dettagli.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Surface(
@@ -444,6 +454,7 @@ private fun StatMiniCard(
     label: String,
     subtitle: String,
     modifier: Modifier = Modifier,
+    help: HelpTopic? = null,
     content: @Composable () -> Unit
 ) {
     val visuals = LocalValutaMiVisuals.current
@@ -453,7 +464,8 @@ private fun StatMiniCard(
         modifier = modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(18.dp))
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (help == null) Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else HelpText(label, help, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             content()
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -485,7 +497,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
         modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Che voto mi serve?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            HelpText("Che voto mi serve?", HelpTopic.NEEDED_GRADE, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             SubjectPicker(uiState.subjects, selectedSubId, { id -> id?.let { selectedSubId = it } })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 GradeCategory.entries.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.labelIt) }) }
@@ -510,7 +522,7 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
             }
 
             HorizontalDivider(color = visuals.cardBorderColor)
-            Text("E se prendo…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            HelpText("E se prendo…", HelpTopic.WHAT_IF, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             SliderRow("Il prossimo voto", plainNumber(guess.toDouble()), guess, 1f..10f, 17) { guess = it }
             val before = SchoolPerformanceCalculator.averageOf(career, grades)
             val after = SchoolPerformanceCalculator.simulateWhatIf(career, grades, guesses + (guess.toDouble() to category))
@@ -589,7 +601,7 @@ private fun UniversityDegreeSimulatorCard(
                     .padding(14.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("PREVISIONE VOTO DI LAUREA", style = MaterialTheme.typography.labelSmall, color = visuals.heroMutedColor)
+                    HelpText("PREVISIONE VOTO DI LAUREA", HelpTopic.DEGREE, style = MaterialTheme.typography.labelSmall, color = visuals.heroMutedColor)
                     Text(
                         text = forecast110?.let { "${String.format(Locale.ITALY, "%.1f", it)} / 110" } ?: "—",
                         style = MaterialTheme.typography.headlineMedium,

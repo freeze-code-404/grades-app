@@ -1,5 +1,7 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.HelpText
+import com.valutami.app.domain.help.HelpTopic
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.key
@@ -42,6 +44,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AudioFile
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
@@ -161,6 +164,8 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    var guideQuery by rememberSaveable { mutableStateOf("") }
+    var guideTopic by rememberSaveable { mutableStateOf<HelpTopic?>(null) }
     // Declared here, so that it runs before the one that closes the settings.
     BackHandler(enabled = section != null) { section = null }
     val career = uiState.activeCareer
@@ -380,6 +385,7 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (section == SettingsSection.GUIDE) guideItems(guideQuery, { guideQuery = it }, guideTopic, { guideTopic = it })
                 if (section == null) item(key = "menu") {
                     SettingsMenu(uiState, autoBackup) { chosen ->
                         haptics?.trigger(HapticStyle.CLICK)
@@ -406,7 +412,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Stile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HelpText("Stile", HelpTopic.LOOK, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             DesignStyle.entries.forEach { style ->
                                 val selected = uiState.preferences.designStyle == style
@@ -521,7 +527,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text("Carattere", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        HelpText("Carattere", HelpTopic.FONT, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             FontPreset.entries.forEach { fp ->
                                 val selected = uiState.preferences.fontPreset == fp
@@ -559,7 +565,7 @@ fun SettingsScreen(
                             })
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Usa i colori dello sfondo del telefono", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            HelpText("Usa i colori dello sfondo del telefono", HelpTopic.WALLPAPER_COLORS, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(checked = uiState.preferences.dynamicColorEnabled, onCheckedChange = {
                                 haptics?.trigger(HapticStyle.CLICK)
                                 vm.setDynamicColor(it)
@@ -580,7 +586,7 @@ fun SettingsScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = Color(0xFFD97706))
-                                    Text("Icona dell'app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    HelpText("Icona dell'app", HelpTopic.APP_ICON, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
@@ -667,7 +673,7 @@ fun SettingsScreen(
                         subtitle = "Quando tocchi, salvi un voto o finisce il timer"
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Vibra quando tocco", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            HelpText("Vibra quando tocco", HelpTopic.VIBRATION, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = uiState.preferences.hapticsEnabled,
                                 onCheckedChange = { enabled ->
@@ -721,7 +727,7 @@ fun SettingsScreen(
                 if (section == SettingsSection.STUDY) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Timer,
-                        title = "Durata",
+                        title = "Durata", help = HelpTopic.TIMER,
                         subtitle = "Quanto dura una sessione di studio e quanto la pausa"
                     ) {
                         Text("Studio: ${uiState.preferences.pomodoroFocusMinutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -757,7 +763,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Suono a fine timer e pausa", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Suono a fine timer e pausa", HelpTopic.RINGTONES, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Facoltativo: disattivalo se studi in biblioteca o in classe.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -923,7 +929,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Blocca le altre app", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Blocca le altre app", HelpTopic.APP_BLOCK, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Durante il timer a schermo intero blocca il telefono su ValutaMi: le altre app non si aprono finché non finisci o non scegli di uscire. Android ti chiederà conferma.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -960,7 +966,7 @@ fun SettingsScreen(
 
                     SettingsSectionCard(
                         icon = Icons.Default.LocationOn,
-                        title = "Silenzioso a scuola",
+                        title = "Silenzioso a scuola", help = HelpTopic.SCHOOL_PLACE,
                         subtitle = "Quando arrivi a scuola il telefono va in Non disturbare. Finite le lezioni, o quando esci, torna com'era."
                     ) {
                         Row(
@@ -1075,7 +1081,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Metti in Non disturbare", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Metti in Non disturbare", HelpTopic.SILENT_SCHOOL, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     if (hasDndPerm) "Non Disturbare: autorizzato" else "Non Disturbare: permesso necessario",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1262,7 +1268,7 @@ fun SettingsScreen(
                     if (section == SettingsSection.CAREER) item {
                         SettingsSectionCard(
                             icon = Icons.Default.School,
-                            title = "Il tuo percorso",
+                            title = "Il tuo percorso", help = HelpTopic.CAREER,
                             subtitle = "Attiva: ${career.name} (${career.type.labelIt}) • Obiettivo media ${String.format(Locale.ITALY, "%.1f", career.targetAverage)}"
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1301,7 +1307,7 @@ fun SettingsScreen(
 
                     // 7. Backup
                     if (section == SettingsSection.DATA) item {
-                        SettingsSectionCard(icon = Icons.Default.Save, title = "Backup", subtitle = null) {
+                        SettingsSectionCard(icon = Icons.Default.Save, title = "Backup", help = HelpTopic.BACKUP) {
                             AutoBackupPanel(
                                 state = autoBackup,
                                 busy = backupBusy,
@@ -1334,7 +1340,7 @@ fun SettingsScreen(
                     if (section == SettingsSection.DATA) item {
                         SettingsSectionCard(
                             icon = Icons.Default.Download,
-                            title = "Esporta e importa",
+                            title = "Esporta e importa", help = HelpTopic.EXPORT,
                             subtitle = "La tua pagella in PDF, i voti per Excel"
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1377,7 +1383,7 @@ fun SettingsScreen(
                 if (section == SettingsSection.DATA) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Cloud,
-                        title = "Più telefoni insieme",
+                        title = "Più telefoni insieme", help = HelpTopic.SYNC,
                         subtitle = uiState.syncState.statusMessage
                     ) {
                         if (uiState.syncState.isFirebaseConfigured && activity != null) {
@@ -1407,7 +1413,7 @@ fun SettingsScreen(
                     }
                     SettingsSectionCard(
                         icon = Icons.Default.NotificationsActive,
-                        title = "Notifiche",
+                        title = "Notifiche", help = HelpTopic.EXACT_ALARMS,
                         subtitle = "Funzionano anche senza internet"
                     ) {
                         Row(
@@ -1415,7 +1421,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Notifiche e riepilogo della sera", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            HelpText("Notifiche e riepilogo della sera", HelpTopic.EVENING, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = prefs.notificationsEnabled,
                                 onCheckedChange = { enabled ->
@@ -1457,8 +1463,8 @@ fun SettingsScreen(
                             }
                         }
 
-                        Text(
-                            "Quando ricordarti i nuovi impegni",
+                        HelpText(
+                            "Quando ricordarti i nuovi impegni", HelpTopic.EVENT_REMINDERS,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1489,7 +1495,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Chiamami prima delle prove importanti", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Chiamami prima delle prove importanti", HelpTopic.CALL_ALERT, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Ti chiama a schermo intero prima delle prove che scegli tu.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1511,7 +1517,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Chiedimi com'è andata dopo le prove", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Chiedimi com'è andata dopo le prove", HelpTopic.HOW_DID_IT_GO, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Puoi rispondere e segnare il voto dalla notifica.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -1590,11 +1596,11 @@ fun SettingsScreen(
                 if (section == SettingsSection.PRIVACY) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Security,
-                        title = "Privacy e sicurezza",
+                        title = "Privacy e sicurezza", help = HelpTopic.HISTORY,
                         subtitle = "I tuoi dati sono salvati su questo telefono"
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Apri l'app solo con impronta, volto o PIN", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            HelpText("Apri l'app solo con impronta, volto o PIN", HelpTopic.APP_LOCK, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = uiState.preferences.biometricLockEnabled,
                                 onCheckedChange = { enabled ->
@@ -1617,7 +1623,7 @@ fun SettingsScreen(
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Proteggi le azioni importanti", color = MaterialTheme.colorScheme.onSurface)
+                                HelpText("Proteggi le azioni importanti", HelpTopic.PROTECT, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
                                     "Richiede impronta, PIN o password per eliminare cronologia, carriere, ripristinare backup o azzerare i dati.",
                                     style = MaterialTheme.typography.labelSmall,
@@ -2071,6 +2077,7 @@ private fun SettingsSectionCard(
     icon: ImageVector,
     title: String,
     subtitle: String? = null,
+    help: HelpTopic? = null,
     content: @Composable () -> Unit
 ) {
     val visuals = LocalValutaMiVisuals.current
@@ -2084,7 +2091,8 @@ private fun SettingsSectionCard(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                if (help == null) Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                else HelpText(title, help, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
             }
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2101,7 +2109,8 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     STUDY("Timer di studio", Icons.Default.Timer),
     SCHOOL("Silenzioso a scuola", Icons.Default.LocationOn),
     DATA("Backup e dati", Icons.Default.Save),
-    PRIVACY("Privacy e sicurezza", Icons.Default.Security)
+    PRIVACY("Privacy e sicurezza", Icons.Default.Security),
+    GUIDE("Guida", Icons.AutoMirrored.Filled.HelpOutline)
 }
 
 /** The first page: every section with its current state, so most answers need no tap at all. */
@@ -2121,6 +2130,7 @@ private fun SettingsMenu(uiState: ValutaMiUiState, backup: AutoBackupState, onOp
             backup.lastSuccessMillis > 0 -> "Copia salvata ${momentLabel(backup.lastSuccessMillis)}"
             else -> "Copia automatica attiva"
         }
+        SettingsSection.GUIDE -> "Come funziona tutto, con esempi"
         SettingsSection.PRIVACY -> if (prefs.biometricLockEnabled) "Blocco all'apertura attivo" else "Blocco all'apertura spento"
     }
     Card(

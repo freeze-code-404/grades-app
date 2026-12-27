@@ -374,7 +374,11 @@ class DailyDigestWorker(
                 SmartNotificationScheduler.CHANNEL_DIGEST,
                 1001,
                 "Domani • ${active.name}",
-                (if (tomorrowLessons.size == 1) "1 lezione" else "${tomorrowLessons.size} lezioni") + evText,
+                when (tomorrowLessons.size) {
+                    0 -> evText.removePrefix(" • ")
+                    1 -> "1 lezione$evText"
+                    else -> "${tomorrowLessons.size} lezioni$evText"
+                },
                 navTab = 1
             )
         }

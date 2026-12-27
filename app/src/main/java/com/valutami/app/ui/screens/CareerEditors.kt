@@ -1,5 +1,6 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -186,6 +187,7 @@ fun AttendanceEditor(
 
     EditorSheet(
         title = if (existing == null) "Cosa è successo?" else "Modifica",
+        help = HelpTopic.ABSENCES,
         confirmLabel = "Salva",
         confirmEnabled = true,
         onConfirm = {
@@ -231,6 +233,7 @@ fun AbsenceLimitEditor(career: CareerEntity, onDismiss: () -> Unit, onSave: (hou
     var percent by remember { mutableFloatStateOf(career.maxAbsencePercent.toFloat()) }
     EditorSheet(
         title = "Quante ore puoi perdere",
+        help = HelpTopic.ABSENCES,
         confirmLabel = "Salva",
         confirmEnabled = true,
         onConfirm = { onSave(hours.toDouble(), percent.toDouble()) },
@@ -276,6 +279,7 @@ fun CareerEditor(existing: CareerEntity?, onDismiss: () -> Unit, onSave: (Career
 
     EditorSheet(
         title = if (existing == null) "Nuovo percorso" else "Modifica percorso",
+        help = HelpTopic.CAREER,
         confirmLabel = when {
             type == null -> "Scegli la scuola"
             needsTier -> "Scegli l'anno"
@@ -298,7 +302,7 @@ fun CareerEditor(existing: CareerEntity?, onDismiss: () -> Unit, onSave: (Career
             }
         }
         if (type == CareerType.SCUOLA) {
-            FieldLabel("Che anno fai?")
+            FieldLabel("Che anno fai?", help = HelpTopic.CREDITS)
             SchoolYearChips(tier) { tier = it }
         }
         OutlinedTextField(
@@ -321,13 +325,14 @@ fun FormulasEditor(career: CareerEntity, onDismiss: () -> Unit, onSave: (CareerE
     fun step(value: Double) = (value * 20).roundToInt() / 20.0
     EditorSheet(
         title = "Come si calcola",
+        help = HelpTopic.FORMULAS,
         confirmLabel = "Salva",
         confirmEnabled = true,
         onConfirm = { onSave(draft) },
         onDismiss = onDismiss
     ) {
         if (career.type.isSchool1To10) {
-            FieldLabel("Quanto vale un 7 con il segno")
+            FieldLabel("Quanto vale un 7 con il segno", help = HelpTopic.GRADE_SIGNS)
             SliderRow("7+", plainNumber(7 + draft.plusModifier), draft.plusModifier.toFloat(), 0f..0.5f, 9) { draft = draft.copy(plusModifier = step(it.toDouble())) }
             SliderRow("7½", plainNumber(7 + draft.halfModifier), draft.halfModifier.toFloat(), 0.25f..0.75f, 9) { draft = draft.copy(halfModifier = step(it.toDouble())) }
             SliderRow("7−", plainNumber(7 + draft.minusModifier), draft.minusModifier.toFloat(), -0.5f..0f, 9) { draft = draft.copy(minusModifier = step(it.toDouble())) }
@@ -342,11 +347,11 @@ fun FormulasEditor(career: CareerEntity, onDismiss: () -> Unit, onSave: (CareerE
             }
             SliderRow("Sufficienza", plainNumber(draft.passingGrade), draft.passingGrade.toFloat(), 5f..7f, 7) { draft = draft.copy(passingGrade = (it * 4).roundToInt() / 4.0) }
         } else {
-            FieldLabel("Quanto vale 30 e lode nella media")
+            FieldLabel("Quanto vale 30 e lode nella media", help = HelpTopic.UNI_AVERAGE)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(30.0, 31.0, 32.0, 33.0).forEach { v -> FilterChip(selected = draft.lodeValue == v, onClick = { draft = draft.copy(lodeValue = v) }, label = { Text(plainNumber(v)) }) }
             }
-            FieldLabel("CFU per laurearsi")
+            FieldLabel("CFU per laurearsi", help = HelpTopic.CFU)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(180 to "Triennale, 180", 120 to "Magistrale, 120", 300 to "Ciclo unico, 300", 360 to "Medicina, 360").forEach { (cfu, label) ->
                     FilterChip(selected = draft.totalTargetCfu == cfu, onClick = { draft = draft.copy(totalTargetCfu = cfu) }, label = { Text(label) })

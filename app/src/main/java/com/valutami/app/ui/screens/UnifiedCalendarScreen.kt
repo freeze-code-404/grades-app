@@ -1,5 +1,8 @@
 package com.valutami.app.ui.screens
 
+import androidx.compose.foundation.layout.Spacer
+import com.valutami.app.ui.components.HelpDot
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -202,9 +205,10 @@ fun UnifiedCalendarScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     listOf("Agenda", "Calendario", "Orario")[viewMode],
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.weight(1f)
+                    style = MaterialTheme.typography.headlineMedium
                 )
+                HelpDot(listOf(HelpTopic.QUICK_ADD, HelpTopic.MONTH, HelpTopic.TIMETABLE)[viewMode])
+                Spacer(Modifier.weight(1f))
                 Box {
                     IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, contentDescription = "Importa, esporta e altro") }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {

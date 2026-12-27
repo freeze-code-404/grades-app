@@ -1,5 +1,6 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.Icons
@@ -123,6 +124,7 @@ fun AddSchoolGradeDialog(
 
     EditorSheet(
         title = if (isEstimate) "Quanto credi di aver preso?" else titleText,
+        help = if (isEstimate) HelpTopic.ESTIMATE else HelpTopic.GRADE_SIGNS,
         confirmLabel = when {
             selectedSubjectId.isBlank() -> "Scegli la materia"
             parsedValue == null -> "Scegli un voto"
@@ -216,6 +218,7 @@ fun AddUniversityExamDialog(
 
     EditorSheet(
         title = titleText,
+        help = HelpTopic.UNI_AVERAGE,
         confirmLabel = when {
             subject == null -> "Scegli l'esame"
             missingGrade -> "Scegli il voto"
@@ -296,6 +299,7 @@ fun AddAgendaEventDialog(
 
     EditorSheet(
         title = if (isNew) "Nuovo impegno" else "Modifica impegno",
+        help = HelpTopic.EVENT_REMINDERS,
         confirmLabel = if (finalTitle.isBlank()) "Scegli la materia o un titolo" else if (isNew) "Aggiungi" else "Salva",
         confirmEnabled = finalTitle.isNotBlank(),
         onDismiss = onDismiss,
@@ -503,6 +507,7 @@ fun AddTimetableSlotDialog(
 
     EditorSheet(
         title = if (existingSlot == null) "Nuova lezione" else "Modifica lezione",
+        help = HelpTopic.WEEKS_AB,
         confirmLabel = if (subjectId.isBlank()) "Scegli la materia" else if (existingSlot == null) "Aggiungi" else "Salva",
         confirmEnabled = subjectId.isNotBlank() && end > start,
         onDismiss = onDismiss,
@@ -571,6 +576,7 @@ fun AddEditPartialExamDialog(
     var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     EditorSheet(
         title = if (existing == null) "Nuovo parziale" else "Modifica parziale",
+        help = HelpTopic.PARTIALS,
         confirmLabel = if (scoreChosen) "Salva ${plainNumber(score.toDouble())}" else "Scegli il voto",
         confirmEnabled = scoreChosen,
         onConfirm = {
@@ -628,6 +634,7 @@ fun AddEditTodoDialog(
 
     EditorSheet(
         title = if (existing == null) "Cosa devi fare?" else "Modifica",
+        help = HelpTopic.TODOS,
         confirmLabel = if (title.isBlank()) "Scrivi cosa devi fare" else if (existing == null) "Aggiungi" else "Salva",
         confirmEnabled = title.isNotBlank(),
         onConfirm = {

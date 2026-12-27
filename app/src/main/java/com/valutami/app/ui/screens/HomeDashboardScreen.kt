@@ -1,5 +1,8 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.HelpDot
+import com.valutami.app.ui.components.HelpText
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
@@ -342,9 +345,10 @@ fun HomeDashboardScreen(
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
                                 modifier = Modifier
+                                    .align(Alignment.CenterVertically)
                                     .drawBehind {
                                         val markerHeight = size.height * 0.38f
                                         drawRoundRect(
@@ -366,7 +370,7 @@ fun HomeDashboardScreen(
                             Surface(
                                 color = visuals.paperCardColor,
                                 shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(999.dp))
+                                modifier = Modifier.align(Alignment.CenterVertically).border(1.dp, visuals.cardBorderColor, RoundedCornerShape(999.dp))
                             ) {
                                 Text(
                                     text = dailyEnergy.badgeLabel,
@@ -375,6 +379,7 @@ fun HomeDashboardScreen(
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
+                            HelpDot(HelpTopic.DAY_LOAD, Modifier.align(Alignment.CenterVertically))
                         }
                     }
                 }
@@ -391,8 +396,9 @@ fun HomeDashboardScreen(
                             .border(1.dp, visuals.cardBorderColor, RoundedCornerShape(16.dp))
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
+                            HelpText(
                                 if (overdueCount == 1) "1 attività è rimasta indietro" else "$overdueCount attività sono rimaste indietro",
+                                HelpTopic.REORGANIZE,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -473,8 +479,8 @@ fun HomeDashboardScreen(
                                     strokeDp = 8f
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        if (isEditorial) "LA TUA MEDIA" else "LA TUA MEDIA",
+                                    HelpText(
+                                        "LA TUA MEDIA", HelpTopic.AVERAGE,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
@@ -709,7 +715,7 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                     ) {
                         Column(Modifier.padding(start = 6.dp, end = 14.dp, top = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Da studiare oggi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
+                            HelpText("Da studiare oggi", HelpTopic.STUDY_PLAN, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 10.dp))
                             studySessionsToday.forEach { ev ->
                                 StudySessionRow(
                                     event = ev,
@@ -751,8 +757,8 @@ fun HomeDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    "Da fare",
+                                HelpText(
+                                    "Da fare", HelpTopic.TODOS,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1105,6 +1111,7 @@ fun HomeDashboardScreen(
             item {
                 SectionHeader(
                     title = "Lezioni di oggi",
+                    help = HelpTopic.TIMETABLE,
                     actionLabel = "Orario",
                     onActionClick = { onNavigateTab(1) }
                 )
@@ -1156,6 +1163,7 @@ fun HomeDashboardScreen(
             item {
                 SectionHeader(
                     title = "Prossimi impegni",
+                    help = HelpTopic.AGENDA,
                     actionLabel = "Agenda",
                     onActionClick = { onNavigateTab(1) }
                 )

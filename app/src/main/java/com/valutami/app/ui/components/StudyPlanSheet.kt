@@ -1,5 +1,6 @@
 package com.valutami.app.ui.components
 
+import com.valutami.app.domain.help.HelpTopic
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -147,6 +148,7 @@ fun StudyPlanSheet(
 
     EditorSheet(
         title = "Piano di studio",
+        help = HelpTopic.STUDY_PLAN,
         confirmLabel = when {
             other && examTitle.isBlank() -> "Scegli la materia"
             other && !ready -> "Scegli una data futura"
@@ -190,7 +192,7 @@ fun StudyPlanSheet(
         // One question at a time: the rest makes sense only once the test is known.
         if (!ready) return@EditorSheet
 
-        FieldLabel("Cosa devi studiare?")
+        FieldLabel("Cosa devi studiare?", help = HelpTopic.SYLLABUS)
         val shown = (suggested + topics).distinctBy { it.lowercase() }
         if (shown.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
