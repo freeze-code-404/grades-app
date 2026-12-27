@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.valutami.app.domain.calculator.TrendPoint
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.valutami.app.ui.theme.LocalValutaMiVisuals
 import java.util.Locale
 import kotlin.math.abs
@@ -94,6 +96,8 @@ fun TrendLineChart(
     val visuals = LocalValutaMiVisuals.current
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
     val targetColor = visuals.successColor.copy(alpha = 0.85f)
+    val axisStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val axisMeasurer = rememberTextMeasurer()
     val reveal = remember(points) { Animatable(0f) }
     var selectedIdx by remember(points) { mutableIntStateOf(-1) }
 
@@ -131,7 +135,7 @@ fun TrendLineChart(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (selectedIdx >= 0) "Punto selezionato" else "Trascina o tocca il grafico per ispezionare",
+                        text = if (selectedIdx >= 0) "La tua media dopo questo voto" else "Scorri il dito sul grafico",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                         maxLines = 1
@@ -166,7 +170,7 @@ fun TrendLineChart(
                 .height(176.dp)
                 .pointerInput(points) {
                     fun updateIndex(x: Float) {
-                        val padL = 20.dp.toPx()
+                        val padL = 28.dp.toPx()
                         val padR = 14.dp.toPx()
                         val chartW = (size.width - padL - padR).coerceAtLeast(1f)
                         val stepX = if (points.size <= 1) 0f else chartW / (points.size - 1)
@@ -190,7 +194,7 @@ fun TrendLineChart(
                             val event = awaitPointerEvent()
                             if (event.type == PointerEventType.Move || event.type == PointerEventType.Enter) {
                                 val x = event.changes.firstOrNull()?.position?.x ?: continue
-                                val padL = 20.dp.toPx()
+                                val padL = 28.dp.toPx()
                                 val padR = 14.dp.toPx()
                                 val chartW = (size.width - padL - padR).coerceAtLeast(1f)
                                 val stepX = if (points.size <= 1) 0f else chartW / (points.size - 1)
@@ -203,7 +207,7 @@ fun TrendLineChart(
                 }
                 .padding(horizontal = 4.dp, vertical = 6.dp)
         ) {
-            val padLeft = 18.dp.toPx()
+            val padLeft = 26.dp.toPx()
             val padRight = 14.dp.toPx()
             val padTop = 10.dp.toPx()
             val padBottom = 14.dp.toPx()
@@ -220,6 +224,8 @@ fun TrendLineChart(
             for (i in 0..3) {
                 val y = padTop + chartH * (i / 3f)
                 drawLine(gridColor, Offset(padLeft, y), Offset(padLeft + chartW, y), strokeWidth = 1.dp.toPx())
+                val label = axisMeasurer.measure((maxY - range * i / 3).roundToInt().toString(), axisStyle)
+                drawText(label, topLeft = Offset(padLeft - label.size.width - 6.dp.toPx(), y - label.size.height / 2f))
             }
 
             // Optional target dashed line
@@ -297,11 +303,11 @@ fun TrendLineChart(
         }
 
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(String.format(Locale.ITALY, "%.1f", minY), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDayMonth(points.first().epochDay), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (targetLine != null) {
                 Text("$targetLabel: ${String.format(Locale.ITALY, "%.1f", targetLine)}", style = MaterialTheme.typography.labelSmall, color = visuals.successColor, fontWeight = FontWeight.SemiBold)
             }
-            Text(String.format(Locale.ITALY, "%.1f", maxY), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatDayMonth(points.last().epochDay), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -568,7 +574,7 @@ fun PlannedVsActualBarChart(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(plannedColor))
                     Text(
-                        "Previsto ${totalPlanned / 60}h ${totalPlanned % 60}m",
+                        "In programma ${hoursLabel(totalPlanned)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -576,24 +582,11 @@ fun PlannedVsActualBarChart(
                 Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(actualColor))
                     Text(
-                        "Effettivo ${totalActual / 60}h ${totalActual % 60}m",
+                        "Studiato ${hoursLabel(totalActual)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-            val pct = if (totalPlanned > 0) ((totalActual.toDouble() / totalPlanned.toDouble()) * 100.0).toInt() else 0
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (pct >= 80) visuals.successContainer else MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Text(
-                    if (totalPlanned > 0) "$pct% completato" else "Pronto",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (pct >= 80) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
             }
         }
 
@@ -605,7 +598,7 @@ fun PlannedVsActualBarChart(
                     color = MaterialTheme.colorScheme.surfaceVariant
                 ) {
                     Text(
-                        "${d.label}: Previsto ${d.plannedMinutes} min • Effettivo ${d.actualMinutes} min",
+                        "${d.label}: ${hoursLabel(d.actualMinutes)} studiati su ${hoursLabel(d.plannedMinutes)} in programma",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -625,7 +618,7 @@ fun PlannedVsActualBarChart(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Avvia un Timer Focus o un Timebox per tracciare lo studio settimanale.",
+                    text = "Avvia il timer dalla scheda Studio: qui vedrai quanto hai studiato ogni giorno.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -695,3 +688,9 @@ fun PlannedVsActualBarChart(
     }
 }
 
+
+private fun hoursLabel(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+}

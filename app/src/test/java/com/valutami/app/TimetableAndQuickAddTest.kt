@@ -189,4 +189,11 @@ class TimetableAndQuickAddTest {
         assertFalse(free.dateRecognized)
         assertNull(QuickEventParser.parse("   ", subjects, today))
     }
+
+    @Test
+    fun newSubjectsGetColoursNotAlreadyInUse() {
+        val used = mutableListOf("#3949AB", "#D81B60", "#6D4C41")
+        repeat(8) { used += com.valutami.app.domain.timetable.SubjectColors.next(used) }
+        assertEquals(used.size, used.distinct().size)
+    }
 }

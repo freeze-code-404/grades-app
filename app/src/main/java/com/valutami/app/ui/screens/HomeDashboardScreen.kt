@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -234,6 +235,7 @@ fun HomeDashboardScreen(
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         contentColor = MaterialTheme.colorScheme.onBackground
     ) { padding ->
         LazyColumn(
@@ -257,23 +259,10 @@ fun HomeDashboardScreen(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = if (isWeekA) "Orario A" else "Orario B",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            )
-                        }
                         IconButton(
                             onClick = onOpenSettings,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
@@ -281,7 +270,7 @@ fun HomeDashboardScreen(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = "Impostazioni",
                                 tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -361,7 +350,7 @@ fun HomeDashboardScreen(
                                     .padding(horizontal = 4.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "${plannedMinutesToday / 60}h ${plannedMinutesToday % 60}m pianificate",
+                                    text = plannedLabel(plannedMinutesToday),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = visuals.onHighlightMarkerColor
@@ -373,7 +362,7 @@ fun HomeDashboardScreen(
                                 modifier = Modifier.border(1.dp, visuals.cardBorderColor, RoundedCornerShape(999.dp))
                             ) {
                                 Text(
-                                    text = "${dailyEnergy.badgeLabel} • ${timeboxTodos.size} oggi • ${brainDumpTodos.size} dump",
+                                    text = dailyEnergy.badgeLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -396,7 +385,7 @@ fun HomeDashboardScreen(
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                "Replan rapido: $overdueCount attività scadute",
+                                if (overdueCount == 1) "1 attività è rimasta indietro" else "$overdueCount attività sono rimaste indietro",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -412,7 +401,7 @@ fun HomeDashboardScreen(
                                     onClick = { vm.replanOverdueItems(ReplanMode.MOVE_TO_BRAIN_DUMP) },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                 ) {
-                                    Text("Brain Dump", style = MaterialTheme.typography.labelMedium)
+                                    Text("Senza data", style = MaterialTheme.typography.labelMedium)
                                 }
                                 TextButton(onClick = { vm.replanOverdueItems(ReplanMode.MARK_DONE) }) {
                                     Text("Segna fatti", style = MaterialTheme.typography.labelMedium)
@@ -478,13 +467,13 @@ fun HomeDashboardScreen(
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.weight(1f)) {
                                     Text(
-                                        if (isEditorial) "ANDAMENTO • MEDIA" else "PROGRESSIONE",
+                                        if (isEditorial) "LA TUA MEDIA" else "LA TUA MEDIA",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = if (schoolSummary.insufficientSubjectsCount == 0) "Percorso solido" else "${schoolSummary.insufficientSubjectsCount} da recuperare",
+                                        text = if (schoolSummary.insufficientSubjectsCount == 0) "Tutte sufficienti" else "${schoolSummary.insufficientSubjectsCount} da recuperare",
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = heroPrimaryText
@@ -496,7 +485,7 @@ fun HomeDashboardScreen(
                                             modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
                                         ) {
                                             Text(
-                                                "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount} obiettivi ✓",
+                                                "${schoolSummary.targetsReachedCount}/${schoolSummary.gradedSubjectsCount} obiettivi",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = heroPrimaryText,
@@ -726,18 +715,18 @@ fun HomeDashboardScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    if (isEditorial) "Timebox & Brain Dump" else "Compiti & Cose da fare",
+                                    "Da fare",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    if (openTodoCount == 0) "Tutto completato!" else "${timeboxTodos.size} pianificate • ${brainDumpTodos.size} brain dump",
+                                    if (openTodoCount == 0) "Tutto completato!" else if (openTodoCount == 1) "1 cosa in sospeso" else "$openTodoCount cose in sospeso",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             TextButton(onClick = { editingTodo = null; showTodoDialog = true }) {
-                                Text("+ Dettagli")
+                                Text("Nuova")
                             }
                         }
 
@@ -748,7 +737,7 @@ fun HomeDashboardScreen(
                                 onValueChange = { quickTodoText = it },
                                 placeholder = {
                                     Text(
-                                        if (todoFilter == 1) "Svuota la mente in Brain Dump…" else "Annota attività al volo…",
+                                        if (todoFilter == 1) "Scrivi un'idea, senza data…" else "Cosa devi fare?",
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -788,12 +777,12 @@ fun HomeDashboardScreen(
                             FilterChip(
                                 selected = todoFilter == 0,
                                 onClick = { todoFilter = 0 },
-                                label = { Text(if (isEditorial) "Timebox (${timeboxTodos.size})" else "Da fare (${timeboxTodos.size})") }
+                                label = { Text("In programma (${timeboxTodos.size})") }
                             )
                             FilterChip(
                                 selected = todoFilter == 1,
                                 onClick = { todoFilter = 1 },
-                                label = { Text("Brain Dump (${brainDumpTodos.size})") }
+                                label = { Text("Idee (${brainDumpTodos.size})") }
                             )
                             FilterChip(
                                 selected = todoFilter == 2,
@@ -805,9 +794,9 @@ fun HomeDashboardScreen(
                         if (visibleTodos.isEmpty()) {
                             Text(
                                 text = when (todoFilter) {
-                                    1 -> "Brain Dump vuoto! Annota qui idee o compiti senza data."
+                                    1 -> "Qui finiscono le idee e le cose senza una data."
                                     2 -> "Nessuna attività completata."
-                                    else -> "Nessuna attività in Timebox. Spostane una dal Brain Dump o aggiungine una qui sopra!"
+                                    else -> "Niente in programma. Scrivi qui sopra la prima cosa da fare."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -940,7 +929,7 @@ fun HomeDashboardScreen(
                                                     onClick = { vm.moveTodoToToday(todo) },
                                                     modifier = Modifier.size(26.dp)
                                                 ) {
-                                                    Icon(Icons.Default.Schedule, contentDescription = "Metti in Timebox oggi", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
+                                                    Icon(Icons.Default.Schedule, contentDescription = "Fai oggi", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                                                 }
                                             }
                                         }
@@ -1019,7 +1008,7 @@ fun HomeDashboardScreen(
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Default.EventAvailable, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-                                Text("Com'è andata? Converti in voto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                                Text("Com'è andata?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
                             }
                             pendingConversions.take(2).forEach { ev ->
                                 Row(
@@ -1060,7 +1049,7 @@ fun HomeDashboardScreen(
                             Icon(Icons.Default.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
                             Text(
                                 text = buildString {
-                                    if (schoolAttendance.unjustifiedCount > 0) append("${schoolAttendance.unjustifiedCount} assenze/ritardi da giustificare")
+                                    if (schoolAttendance.unjustifiedCount > 0) append(if (schoolAttendance.unjustifiedCount == 1) "1 assenza o ritardo da giustificare" else "${schoolAttendance.unjustifiedCount} assenze o ritardi da giustificare")
                                     if (schoolAttendance.subjectsNearLimit.isNotEmpty()) {
                                         if (isNotEmpty()) append(" • ")
                                         append("Soglia vicina in ${schoolAttendance.subjectsNearLimit.joinToString { it.shortCode }}")
@@ -1289,7 +1278,11 @@ fun HomeDashboardScreen(
                     else -> GradeCategory.SCRITTO
                 },
                 initialDateEpochDay = ev.dateEpochDay,
-                titleText = "Converti in voto",
+                titleText = "Che voto hai preso?",
+                onSaveEstimate = { subjectId, periodId, value, label, category ->
+                    vm.saveEstimatedGrade(ev, subjectId, periodId, value, label, category)
+                    eventToConvert = null
+                },
                 onDismiss = { eventToConvert = null },
                 onSave = { subjectId, periodId, numeric, label, category, weight, countsInAvg, _, _, notes ->
                     vm.convertEventToSchoolGrade(ev, subjectId, periodId, numeric, label, category, weight, countsInAvg, notes)
@@ -1313,4 +1306,11 @@ fun HomeDashboardScreen(
             )
         }
     }
+}
+
+private fun plannedLabel(minutes: Int): String = when {
+    minutes <= 0 -> "Niente in programma"
+    minutes < 60 -> "$minutes minuti in programma"
+    minutes % 60 == 0 -> if (minutes == 60) "1 ora in programma" else "${minutes / 60} ore in programma"
+    else -> "${minutes / 60} h ${minutes % 60} min in programma"
 }

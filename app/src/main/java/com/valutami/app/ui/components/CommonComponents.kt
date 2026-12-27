@@ -103,7 +103,8 @@ fun CareerSwitcherChip(
         Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.clickable(enabled = careers.isNotEmpty()) { expanded = true }
+            enabled = careers.isNotEmpty(),
+            onClick = { expanded = true }
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -118,7 +119,7 @@ fun CareerSwitcherChip(
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     Text(
-                        text = activeCareer?.name ?: "Seleziona carriera",
+                        text = activeCareer?.name ?: "Scegli il percorso",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -137,7 +138,7 @@ fun CareerSwitcherChip(
                 Spacer(Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Cambia carriera",
+                    contentDescription = "Cambia percorso",
                     tint = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
@@ -162,7 +163,7 @@ fun CareerSwitcherChip(
                 HorizontalDivider()
                 DropdownMenuItem(
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Nuovo corso / carriera", fontWeight = FontWeight.SemiBold) },
+                    text = { Text("Nuovo percorso", fontWeight = FontWeight.SemiBold) },
                     onClick = {
                         expanded = false
                         onAddCareer()

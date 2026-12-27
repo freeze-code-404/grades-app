@@ -97,10 +97,10 @@ object StudyAnalyticsCalculator {
         }
         val highCount = levels.count { it == EnergyLevel.ALTA }
         val (badge, advice) = when {
-            levels.isEmpty() -> "Leggera" to "Giornata libera: ottima per svuotare il Brain Dump."
-            highCount >= 2 || points >= 9 -> "Alta Energia" to "Giornata intensa: fai pause brevi e sposta il superfluo in Brain Dump."
-            points >= 4 -> "Media Energia" to "Carico equilibrato: inizia dal blocco ad alta priorità."
-            else -> "Bassa Energia" to "Attività leggere: ritmo ideale per consolidare senza stress."
+            levels.isEmpty() -> "Leggera" to "Giornata libera: ottima per portarti avanti."
+            highCount >= 2 || points >= 9 -> "Giornata intensa" to "Fai pause brevi e rimanda quello che può aspettare."
+            points >= 4 -> "Giornata equilibrata" to "Inizia dalla cosa più importante."
+            else -> "Giornata leggera" to "Ideale per ripassare senza stress."
         }
         return DailyEnergySummary(points, highCount, levels.size, badge, advice)
     }

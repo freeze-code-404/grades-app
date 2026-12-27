@@ -363,7 +363,7 @@ class ValutaMiRepository(
         logHistory(
             careerId = slot.careerId,
             category = "ORARIO",
-            actionTitle = if (existed) "Orario aggiornato: $subName" else "Slot orario aggiunto: $subName",
+            actionTitle = if (existed) "Orario aggiornato: $subName" else "Lezione aggiunta: $subName",
             details = slot.weekPattern.labelIt,
             entityId = slot.id
         )
@@ -421,7 +421,7 @@ class ValutaMiRepository(
             logHistory(
                 careerId = it.careerId,
                 category = "ORARIO",
-                actionTitle = "Slot orario eliminato: $subName",
+                actionTitle = "Lezione eliminata: $subName",
                 details = it.weekPattern.labelIt,
                 entityId = slotId
             )
@@ -468,7 +468,7 @@ class ValutaMiRepository(
         val existed = dao.getAttendanceRecordById(record.id) != null
         dao.upsertAttendanceRecord(record.copy(updatedAt = System.currentTimeMillis(), isDeleted = false, needsSync = true))
         val subName = record.subjectId?.let { dao.getSubjectById(it)?.name }
-        val details = listOfNotNull(subName, "${record.hoursOrSlots} h/mod", if (record.isJustified) "Giustificata" else null)
+        val details = listOfNotNull(subName, "${record.hoursOrSlots} ore", if (record.isJustified) "Giustificata" else null)
             .joinToString(" • ")
         logHistory(
             careerId = record.careerId,
@@ -488,7 +488,7 @@ class ValutaMiRepository(
                 careerId = it.careerId,
                 category = "PRESENZA",
                 actionTitle = "Rimossa: ${it.type.labelIt}",
-                details = "${it.hoursOrSlots} h/mod",
+                details = "${it.hoursOrSlots} ore",
                 entityId = recordId
             )
         }
@@ -542,6 +542,38 @@ class ValutaMiRepository(
         notifyChanged()
     }
 
+    /** One estimate per test, kept out of the average and replaced by the real grade. */
+    suspend fun saveEstimatedGrade(
+        event: AgendaEventEntity,
+        subjectId: String,
+        periodId: String,
+        numericValue: Double,
+        displayLabel: String,
+        category: GradeCategory
+    ) {
+        dao.upsertSchoolGrade(
+            SchoolGradeEntity(
+                id = estimateIdFor(event.id),
+                careerId = event.careerId,
+                subjectId = subjectId,
+                periodId = periodId,
+                numericValue = numericValue,
+                displayLabel = displayLabel,
+                category = category,
+                countsInAverage = false,
+                dateEpochDay = event.dateEpochDay,
+                topic = event.title,
+                notes = "Stima: non conta nella media",
+                sourceEventId = event.id,
+                needsSync = true
+            )
+        )
+        logHistory(event.careerId, "VOTO", "Voto stimato: ${event.title} ($displayLabel)", "In attesa del voto vero", event.id)
+        notifyChanged()
+    }
+
+    private fun estimateIdFor(eventId: String) = "stima-$eventId"
+
     suspend fun convertEventToSchoolGrade(
         event: AgendaEventEntity,
         subjectId: String,
@@ -556,6 +588,7 @@ class ValutaMiRepository(
         runInTransaction {
             val now = System.currentTimeMillis()
             val gradeId = UUID.randomUUID().toString()
+            dao.softDeleteSchoolGrade(estimateIdFor(event.id), now)
             dao.upsertSchoolGrade(
                 SchoolGradeEntity(
                     id = gradeId,

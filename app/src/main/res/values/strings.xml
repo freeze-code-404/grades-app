@@ -1,12 +1,12 @@
 <resources>
     <string name="app_name">ValutaMi</string>
-    <string name="widget_name">ValutaMi • Oggi</string>
+    <string name="widget_name">Oggi</string>
     <string name="widget_description">Media attuale, lezioni di oggi e prossime verifiche o esami.</string>
-    <string name="widget_timetable_name">ValutaMi • Orario Live</string>
+    <string name="widget_timetable_name">Orario Live</string>
     <string name="widget_timetable_description">Lezione in corso, prossima ora, aula e settimana A/B.</string>
-    <string name="widget_agenda_name">ValutaMi • Agenda &amp; Impegni</string>
+    <string name="widget_agenda_name">Agenda &amp; Impegni</string>
     <string name="widget_agenda_description">Prossime verifiche, interrogazioni, compiti ed esami con countdown.</string>
-    <string name="widget_focus_name">ValutaMi • Timer Focus</string>
+    <string name="widget_focus_name">Timer Focus</string>
     <string name="widget_focus_description">Minuti studiati oggi, stato timer e avvio rapido Pomodoro.</string>
     <string name="widget_loading">Caricamento ValutaMi…</string>
     <string name="notif_channel_events_name">Verifiche ed Esami</string>

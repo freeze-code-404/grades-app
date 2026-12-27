@@ -558,7 +558,7 @@ class ValutaMiViewModel(
     fun deleteTimetableSlot(slotId: String) = viewModelScope.launch {
         val removed = uiState.value.timetableSlots.firstOrNull { it.id == slotId }
         repository.deleteTimetableSlot(slotId)
-        showMessage("Lezione rimossa dall'orario.", removed?.let { slot -> { viewModelScope.launch { repository.saveTimetableSlot(slot) } } })
+        showMessage("Lezione tolta dall'orario.", removed?.let { slot -> { viewModelScope.launch { repository.saveTimetableSlot(slot) } } })
     }
 
     fun importTimetable(careerId: String, newSubjects: List<SubjectEntity>, slots: List<TimetableSlotEntity>, replaceExisting: Boolean) =
@@ -612,6 +612,12 @@ class ValutaMiViewModel(
         showMessage("Attività rimossa.")
     }
 
+    fun saveEstimatedGrade(event: AgendaEventEntity, subjectId: String, periodId: String, value: Double, label: String, category: GradeCategory) =
+        viewModelScope.launch {
+            repository.saveEstimatedGrade(event, subjectId, periodId, value, label, category)
+            showMessage("Stima salvata: $label. Ti chiederemo il voto vero.")
+        }
+
     fun convertEventToSchoolGrade(
         event: AgendaEventEntity,
         subjectId: String,
@@ -643,7 +649,7 @@ class ValutaMiViewModel(
             ),
             isEdit = false
         )
-        showMessage("Evento convertito in voto!")
+        showMessage("Voto salvato!")
     }
 
     fun convertEventToUniversityExam(
@@ -937,7 +943,7 @@ class ValutaMiViewModel(
                 )
             )
         }
-        showMessage("Piano di studio aggiunto: ${steps.size} tappe in Agenda e Timebox!")
+        showMessage("Piano di studio pronto: ${steps.size} tappe aggiunte ad Agenda e Oggi!")
     }
 
     fun moveTodoToToday(todo: StudentTodoEntity, startMinute: Int? = null) = viewModelScope.launch {
@@ -949,7 +955,7 @@ class ValutaMiViewModel(
                 updatedAt = System.currentTimeMillis()
             )
         )
-        showMessage("Spostato nel Timebox di oggi!")
+        showMessage("Spostato a oggi!")
     }
 
     fun moveTodoToBrainDump(todo: StudentTodoEntity) = viewModelScope.launch {
@@ -961,7 +967,7 @@ class ValutaMiViewModel(
                 updatedAt = System.currentTimeMillis()
             )
         )
-        showMessage("Spostato in Brain Dump.")
+        showMessage("Messo tra le idee senza data.")
     }
 
     fun replanOverdueItems(mode: ReplanMode) = viewModelScope.launch {
@@ -992,10 +998,10 @@ class ValutaMiViewModel(
         val total = overdueTodos.size + overdueEvents.size
         val verb = when (mode) {
             ReplanMode.MOVE_TO_TODAY -> "spostati a Oggi"
-            ReplanMode.MOVE_TO_BRAIN_DUMP -> "messi in Brain Dump"
+            ReplanMode.MOVE_TO_BRAIN_DUMP -> "messi tra le idee senza data"
             ReplanMode.MARK_DONE -> "segnati completati"
         }
-        showMessage("Replan: $total elementi $verb.")
+        showMessage(if (total == 1) "1 attività riorganizzata." else "$total attività: $verb.")
     }
 
     fun toggleTodoSubtask(todo: StudentTodoEntity, lineIndex: Int) = viewModelScope.launch {

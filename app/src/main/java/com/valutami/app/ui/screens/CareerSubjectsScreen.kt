@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -138,6 +139,7 @@ fun CareerSubjectsScreen(
             )
         } else {
             Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 floatingActionButton = {
@@ -258,8 +260,7 @@ fun CareerSubjectsScreen(
                                             val subBreakdown = buildList {
                                                 stats.writtenAverage?.let { add("Scritto ${formatAvg(it)}") }
                                                 stats.oralAverage?.let { add("Orale ${formatAvg(it)}") }
-                                                if (isEmpty()) add("${stats.gradeCount} voti")
-                                                add("Ob. ${String.format(Locale.ITALY, "%.1f", sub.targetGrade)}")
+                                                if (isEmpty()) add(if (stats.gradeCount == 0) "Ancora nessun voto" else if (stats.gradeCount == 1) "1 voto" else "${stats.gradeCount} voti")
                                             }.joinToString(" • ")
                                             Text(
                                                 subBreakdown,
@@ -748,6 +749,7 @@ private fun SubjectDetailView(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onBackground,
         floatingActionButton = {

@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import com.valutami.app.ValutaMiApplication
 import com.valutami.app.data.local.entities.StudySessionEntity
 import com.valutami.app.ui.LiveFocusState
+import com.valutami.app.widget.ValutaMiWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -295,6 +296,7 @@ class FocusTimerService : Service() {
     }
 
     private fun promoteToForeground(state: LiveFocusState) {
+        ValutaMiWidgetUpdater.enqueueRefresh(this)
         val label = if (state.isBreakPhase) "Pausa" else subjectLabel
         val notification = FocusTimerNotificationManager.buildRunningNotification(
             context = this,
@@ -520,6 +522,7 @@ class FocusTimerService : Service() {
         activeJob = null
         isCompleting = false
         FocusTimerStateHolder.reset()
+        ValutaMiWidgetUpdater.enqueueRefresh(this)
         FocusTimerNotificationManager.cancel(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         // With the id a start already queued behind this stop survives instead of being destroyed.

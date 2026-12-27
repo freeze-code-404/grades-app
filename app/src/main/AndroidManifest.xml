@@ -148,6 +148,53 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Exported because the launcher opens it; it checks that the widget is ours. -->
+        <activity
+            android:name=".widget.WidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.ValutaMi">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <receiver
+            android:name=".widget.ValutaMiTimetableWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_timetable_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/valutami_timetable_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ValutaMiAgendaWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_agenda_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/valutami_agenda_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.ValutaMiFocusWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_focus_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/valutami_focus_widget_info" />
+        </receiver>
+
         <receiver
             android:name=".widget.ValutaMiTodayWidgetReceiver"
             android:exported="true"

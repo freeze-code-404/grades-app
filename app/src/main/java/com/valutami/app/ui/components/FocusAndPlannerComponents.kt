@@ -952,7 +952,7 @@ fun StudyPlanGeneratorDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    "Spezza automaticamente la preparazione in tappe giornaliere realistiche e aggiungile in Agenda e Timebox.",
+                    "Spezza automaticamente la preparazione in tappe giornaliere realistiche e aggiungile ad Agenda e Oggi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

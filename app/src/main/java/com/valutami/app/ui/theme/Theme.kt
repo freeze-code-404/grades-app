@@ -18,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -455,7 +456,7 @@ fun ValutaMiTheme(
         darkTheme -> spec.dark
         else -> spec.light
     }
-    val colorScheme = when {
+    val styledScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> baseScheme
         designStyle == DesignStyle.ELLIE_EDITORIAL && !darkTheme -> baseScheme.copy(
             primary = if (gradientPreset == GradientPreset.INDACO_ACCADEMICO) Color(0xFF4F46E5) else baseScheme.primary,
@@ -492,6 +493,23 @@ fun ValutaMiTheme(
             onSurface = Color(0xFF0F172A)
         )
         else -> baseScheme
+    }
+    // Menus, sheets and dialogs otherwise fall back to Material's stock lilac.
+    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) styledScheme else {
+        val raised = if (darkTheme) lerp(styledScheme.surface, styledScheme.surfaceVariant, 0.6f) else styledScheme.surface
+        styledScheme.copy(
+            surfaceContainerLowest = styledScheme.background,
+            surfaceContainerLow = raised,
+            surfaceContainer = raised,
+            surfaceContainerHigh = raised,
+            surfaceContainerHighest = styledScheme.surfaceVariant,
+            surfaceTint = styledScheme.surface,
+            inverseSurface = if (darkTheme) Color(0xFFF5F3EE) else Color(0xFF17181C),
+            inverseOnSurface = if (darkTheme) Color(0xFF17181C) else Color(0xFFF5F3EE),
+            inversePrimary = if (darkTheme) Color(0xFF4F46E5) else Color(0xFFFDE68A),
+            outline = if (darkTheme) Color(0xFF6B7180) else Color(0xFF9C9990),
+            outlineVariant = if (darkTheme) Color(0xFF2C313D) else Color(0xFFE5E2DA)
+        )
     }
 
     val heroColors = when {

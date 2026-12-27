@@ -93,7 +93,7 @@ class StudyPlanAndAnalyticsTest {
         val energy = StudyAnalyticsCalculator.computeDailyEnergy(todos, events, todayEpoch)
         assertEquals(8, energy.totalEnergyPoints) // 4 + 4
         assertEquals(2, energy.highEnergyCount)
-        assertEquals("Alta Energia", energy.badgeLabel)
+        assertEquals("Giornata intensa", energy.badgeLabel)
 
         val parsed = StudyAnalyticsCalculator.parseSubtasks("1|Teoria\n0|Esercizi")
         assertEquals(listOf(true to "Teoria", false to "Esercizi"), parsed)

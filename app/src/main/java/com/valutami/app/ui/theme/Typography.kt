@@ -24,8 +24,8 @@ val JetBrainsMonoFontFamily = FontFamily(
 )
 
 val EditorialSerifFontFamily = FontFamily(
-    Font(R.font.liberation_serif_regular, FontWeight.Normal),
-    Font(R.font.liberation_serif_bold, FontWeight.Bold)
+    Font(R.font.fraunces_regular, FontWeight.Normal),
+    Font(R.font.fraunces_bold, FontWeight.Bold)
 )
 
 val OpenDyslexicFontFamily = FontFamily(
@@ -39,6 +39,9 @@ fun buildValutaMiTypography(
 ): Typography {
     if (preset == FontPreset.ALTA_LEGGIBILITA) {
         return Typography(
+            displayLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 50.sp, lineHeight = 62.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
+            displaySmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, lineHeight = 40.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
+            headlineLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 38.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
             displayMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 46.sp, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
             headlineMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 25.sp, lineHeight = 34.sp, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
             headlineSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 29.sp, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
@@ -47,10 +50,10 @@ fun buildValutaMiTypography(
             titleSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, lineHeight = 20.sp, letterSpacing = 0.3.sp),
             bodyLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 23.sp, letterSpacing = 0.4.sp),
             bodyMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 21.sp, letterSpacing = 0.35.sp),
-            bodySmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 18.sp, letterSpacing = 0.35.sp),
+            bodySmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 19.sp, letterSpacing = 0.35.sp),
             labelLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
-            labelMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 16.sp, letterSpacing = 0.3.sp),
-            labelSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 10.sp, lineHeight = 14.sp, letterSpacing = 0.25.sp)
+            labelMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.3.sp),
+            labelSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp, letterSpacing = 0.25.sp)
         )
     }
 
@@ -70,6 +73,30 @@ fun buildValutaMiTypography(
     val compactAdjust = if (preset == FontPreset.COMPATTO_TECNICO) -1f else 0f
 
     return Typography(
+        displayLarge = TextStyle(
+            fontFamily = numericFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 56.sp,
+            lineHeight = 62.sp,
+            letterSpacing = (-1).sp,
+            fontFeatureSettings = "tnum"
+        ),
+        displaySmall = TextStyle(
+            fontFamily = numericFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.4).sp,
+            fontFeatureSettings = "tnum"
+        ),
+        headlineLarge = TextStyle(
+            fontFamily = displayFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 32.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.4).sp,
+            fontFeatureSettings = "tnum"
+        ),
         displayMedium = TextStyle(
             fontFamily = numericFamily,
             fontWeight = FontWeight.Bold,
@@ -131,8 +158,8 @@ fun buildValutaMiTypography(
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp
+            fontSize = 13.sp,
+            lineHeight = 19.sp
         ),
         labelLarge = TextStyle(
             fontFamily = bodyFamily,
@@ -144,15 +171,15 @@ fun buildValutaMiTypography(
         labelMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
             fontFeatureSettings = "tnum"
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             letterSpacing = 0.2.sp,
             fontFeatureSettings = "tnum"
         )

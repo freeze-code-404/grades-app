@@ -119,41 +119,6 @@ fun AnalyticsAndSimulatorsScreen(
         }
 
         // Studio: Previsto vs Effettivo + Carico Energia giornaliero (Ellie / Structured)
-        item {
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = visuals.paperCardColor),
-                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Studio: Previsto vs Effettivo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Ultimi 7 giorni • Tocca un giorno per i dettagli", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = visuals.highlightMarkerColor
-                        ) {
-                            Text(
-                                "${todayEnergy.badgeLabel} (${todayEnergy.totalEnergyPoints} pt)",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = visuals.onHighlightMarkerColor,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                    PlannedVsActualBarChart(days = plannedVsActual)
-                    Text(todayEnergy.adviceIt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-
         if (career.type.isSchool1To10 && schoolSummary != null) {
             // Summary KPI Bento Grid
             item {
@@ -162,7 +127,7 @@ fun AnalyticsAndSimulatorsScreen(
                         StatMiniCard(
                             label = "Media generale",
                             content = { AnimatedMetricValue(schoolSummary.overallAverage, decimals = 2, color = MaterialTheme.colorScheme.primary) },
-                            subtitle = "Aritm: ${formatAvg(schoolSummary.arithmeticOverallAverage)}",
+                            subtitle = "Media semplice: ${formatAvg(schoolSummary.arithmeticOverallAverage)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
@@ -175,7 +140,7 @@ fun AnalyticsAndSimulatorsScreen(
                                     color = if (schoolSummary.targetsReachedCount > 0) visuals.successColor else MaterialTheme.colorScheme.onSurface
                                 )
                             },
-                            subtitle = if (schoolSummary.insufficientSubjectsCount == 0) "0 insuff." else "${schoolSummary.insufficientSubjectsCount} insuff.",
+                            subtitle = if (schoolSummary.insufficientSubjectsCount == 0) "Nessuna insufficienza" else if (schoolSummary.insufficientSubjectsCount == 1) "1 insufficienza" else "${schoolSummary.insufficientSubjectsCount} insufficienze",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -193,9 +158,19 @@ fun AnalyticsAndSimulatorsScreen(
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
-                            label = "Stabilità (σ)",
-                            content = { AnimatedMetricValue(schoolSummary.stdDeviation, decimals = 2) },
-                            subtitle = if ((schoolSummary.stdDeviation ?: 9.0) <= 1.0) "Molto costante" else "Oscillante",
+                            label = "Costanza",
+                            content = {
+                                Text(
+                                    when {
+                                        schoolSummary.stdDeviation == null -> "—"
+                                        schoolSummary.stdDeviation <= 1.0 -> "Alta"
+                                        else -> "Variabile"
+                                    },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            subtitle = if ((schoolSummary.stdDeviation ?: 9.0) <= 1.0) "I tuoi voti si somigliano" else "I tuoi voti cambiano molto",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -341,7 +316,7 @@ fun AnalyticsAndSimulatorsScreen(
                         StatMiniCard(
                             label = "Media ponderata",
                             content = { AnimatedMetricValue(uniSummary.weightedAverage, decimals = 2, color = MaterialTheme.colorScheme.primary) },
-                            subtitle = "Aritm: ${formatAvg(uniSummary.arithmeticAverage)}",
+                            subtitle = "Media semplice: ${formatAvg(uniSummary.arithmeticAverage)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
@@ -414,6 +389,41 @@ fun AnalyticsAndSimulatorsScreen(
                     currentWeighted = uniSummary.weightedAverage,
                     currentCfu = uniSummary.countedCfu
                 )
+            }
+        }
+
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = visuals.paperCardColor),
+                modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Quanto hai studiato", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Ultimi 7 giorni. Tocca un giorno per i dettagli.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = visuals.highlightMarkerColor
+                        ) {
+                            Text(
+                                todayEnergy.badgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = visuals.onHighlightMarkerColor,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                    PlannedVsActualBarChart(days = plannedVsActual)
+                    Text(todayEnergy.adviceIt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

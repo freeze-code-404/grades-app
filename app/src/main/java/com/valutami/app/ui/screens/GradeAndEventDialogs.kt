@@ -52,7 +52,16 @@ import com.valutami.app.domain.calculator.GradeModifierParser
 import com.valutami.app.domain.calculator.parseFiniteDouble
 import com.valutami.app.domain.calculator.parsePositiveFiniteDouble
 import com.valutami.app.system.ExactAlarmScheduler
+import com.valutami.app.ui.components.DatePill
+import com.valutami.app.ui.components.EditorSheet
+import com.valutami.app.ui.components.FieldLabel
+import com.valutami.app.ui.components.GradePicker
+import com.valutami.app.ui.components.MoreOptions
+import com.valutami.app.ui.components.SubjectPicker
+import com.valutami.app.ui.components.SwitchRow
+import com.valutami.app.ui.components.TimePill
 import com.valutami.app.ui.components.formatMinutes
+import com.valutami.app.domain.timetable.TimetableLogic
 import com.valutami.app.ui.components.italianDayName
 import com.valutami.app.ui.theme.SubjectColorPalette
 import com.valutami.app.ui.theme.parseHexColor
@@ -71,131 +80,95 @@ fun AddSchoolGradeDialog(
     initialCategory: GradeCategory = GradeCategory.SCRITTO,
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
     existingGrade: SchoolGradeEntity? = null,
-    titleText: String = if (existingGrade != null) "Modifica Voto" else "Nuovo Voto",
+    titleText: String = if (existingGrade != null) "Modifica voto" else "Che voto hai preso?",
+    onSaveEstimate: ((subjectId: String, periodId: String, numeric: Double, label: String, category: GradeCategory) -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (subjectId: String, periodId: String, numeric: Double, label: String, category: GradeCategory, weight: Double, countsInAvg: Boolean, dateEpochDay: Long, topic: String, notes: String) -> Unit
 ) {
     var selectedSubjectId by remember { mutableStateOf(existingGrade?.subjectId ?: initialSubjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
-    var selectedPeriodId by remember { mutableStateOf(existingGrade?.periodId ?: periods.firstOrNull()?.id.orEmpty()) }
-    var gradeInput by remember { mutableStateOf(existingGrade?.displayLabel ?: "7+") }
+    var dateEpochDay by remember { mutableStateOf(existingGrade?.dateEpochDay ?: initialDateEpochDay) }
+    var selectedPeriodId by remember {
+        mutableStateOf(
+            existingGrade?.periodId
+                ?: (periods.firstOrNull { dateEpochDay in it.startDateEpochDay..it.endDateEpochDay } ?: periods.firstOrNull())?.id.orEmpty()
+        )
+    }
+    var gradeInput by remember { mutableStateOf(existingGrade?.displayLabel.orEmpty()) }
     var category by remember { mutableStateOf(existingGrade?.category ?: initialCategory) }
     var weightInput by remember { mutableStateOf(existingGrade?.weightPercent?.toInt()?.toString() ?: "100") }
     var countsInAverage by remember { mutableStateOf(existingGrade?.countsInAverage ?: true) }
     var topic by remember { mutableStateOf(existingGrade?.topic ?: initialTopic) }
     var notes by remember { mutableStateOf(existingGrade?.notes.orEmpty()) }
-    var dateText by remember {
-        mutableStateOf(
-            LocalDate.ofEpochDay(existingGrade?.dateEpochDay ?: initialDateEpochDay)
-                .format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-        )
-    }
+    var isEstimate by remember { mutableStateOf(false) }
 
     val parsedValue = GradeModifierParser.parse(gradeInput, career.plusModifier, career.minusModifier, career.halfModifier)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(titleText, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (subjects.size > 1) {
-                    Text("Materia", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        subjects.forEach { s ->
-                            FilterChip(selected = s.id == selectedSubjectId, onClick = { selectedSubjectId = s.id }, label = { Text(s.name) })
-                        }
-                    }
+    EditorSheet(
+        title = if (isEstimate) "Quanto credi di aver preso?" else titleText,
+        confirmLabel = when {
+            parsedValue == null -> "Scegli un voto"
+            isEstimate -> "Salva la stima"
+            else -> "Salva ${gradeInput.trim()}"
+        },
+        confirmEnabled = parsedValue != null && selectedSubjectId.isNotBlank(),
+        onDismiss = onDismiss,
+        onConfirm = {
+            parsedValue?.let { value ->
+                val period = selectedPeriodId.ifBlank { "default" }
+                val label = GradeModifierParser.format(value, career.plusModifier, career.minusModifier, career.halfModifier)
+                if (isEstimate && onSaveEstimate != null) {
+                    onSaveEstimate(selectedSubjectId, period, value, label, category)
+                } else {
+                    val weight = parsePositiveFiniteDouble(weightInput)?.coerceIn(1.0, 500.0) ?: 100.0
+                    onSave(selectedSubjectId, period, value, label, category, weight, countsInAverage, dateEpochDay, topic.trim(), notes.trim())
                 }
-                if (periods.isNotEmpty()) {
-                    Text("Periodo", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            }
+        }
+    ) {
+        if (onSaveEstimate != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !isEstimate, onClick = { isEstimate = false }, label = { Text("Voto vero") })
+                FilterChip(selected = isEstimate, onClick = { isEstimate = true }, label = { Text("Una mia stima") })
+            }
+        }
+        if (isEstimate) {
+            Text(
+                "La stima non cambia la tua media. Quando saprai il voto vero, la sostituirà.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (subjects.size > 1) SubjectPicker(subjects, selectedSubjectId, onSelect = { it?.let { id -> selectedSubjectId = id } })
+        GradePicker(gradeInput, onChange = { gradeInput = it }, parsed = parsedValue, passing = career.passingGrade)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GradeCategory.entries.forEach { cat ->
+                FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.labelIt) })
+            }
+        }
+        if (!isEstimate) {
+            DatePill(dateEpochDay, onChange = { dateEpochDay = it })
+            OutlinedTextField(value = topic, onValueChange = { topic = it }, label = { Text("Argomento (facoltativo)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            MoreOptions(initiallyOpen = existingGrade != null && (!countsInAverage || weightInput != "100" || notes.isNotBlank())) {
+                if (periods.size > 1) {
+                    FieldLabel("Periodo")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         periods.forEach { p ->
                             FilterChip(selected = p.id == selectedPeriodId, onClick = { selectedPeriodId = p.id }, label = { Text(p.name) })
                         }
                     }
                 }
-                OutlinedTextField(
-                    value = gradeInput,
-                    onValueChange = { gradeInput = it },
-                    label = { Text("Voto (es. 7+, 8-, 6½, 7.5)") },
-                    isError = parsedValue == null,
-                    supportingText = {
-                        Text(
-                            parsedValue?.let { "Valore calcolato: ${String.format(java.util.Locale.ITALY, "%.2f", it)}" }
-                                ?: "Inserisci un voto tra 1 e 10"
-                        )
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                // Quick Italian symbol buttons
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("+", "-", "½").forEach { sym ->
-                        FilterChip(
-                            selected = gradeInput.endsWith(sym),
-                            onClick = {
-                                val base = gradeInput.trimEnd('+', '-', '½')
-                                if (base.isNotEmpty()) gradeInput = "$base$sym"
-                            },
-                            label = { Text(sym, fontWeight = FontWeight.Bold) }
-                        )
+                SwitchRow("Conta nella media", countsInAverage, { countsInAverage = it })
+                FieldLabel("Quanto pesa")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("50" to "Metà", "100" to "Normale", "150" to "Una volta e mezza", "200" to "Doppio").forEach { (value, label) ->
+                        FilterChip(selected = weightInput == value, onClick = { weightInput = value }, label = { Text(label) })
                     }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (4..10).forEach { v ->
-                        FilterChip(selected = gradeInput == v.toString(), onClick = { gradeInput = v.toString() }, label = { Text(v.toString()) })
-                    }
-                }
-
-                Text("Categoria", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GradeCategory.entries.forEach { cat ->
-                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat.labelIt) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = weightInput,
-                        onValueChange = { weightInput = it },
-                        label = { Text("Peso %") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = dateText,
-                        onValueChange = { dateText = it },
-                        label = { Text("Data (gg/mm/aaaa)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1.3f)
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Fa media", style = MaterialTheme.typography.bodyMedium)
-                    Switch(checked = countsInAverage, onCheckedChange = { countsInAverage = it })
-                }
-                OutlinedTextField(value = topic, onValueChange = { topic = it }, label = { Text("Argomento") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (opzionale)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = weightInput, onValueChange = { weightInput = it }, label = { Text("Peso preciso (%)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = parsedValue != null && selectedSubjectId.isNotBlank(),
-                onClick = {
-                    val valNum = parsedValue ?: return@Button
-                    val weight = parsePositiveFiniteDouble(weightInput)?.coerceIn(1.0, 500.0) ?: 100.0
-                    val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
-                        .getOrDefault(initialDateEpochDay)
-                    val label = GradeModifierParser.format(valNum, career.plusModifier, career.minusModifier, career.halfModifier)
-                    onSave(selectedSubjectId, selectedPeriodId.ifBlank { "default" }, valNum, label, category, weight, countsInAverage, epoch, topic.trim(), notes.trim())
-                }
-            ) {
-                Text("Salva")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
+        }
+    }
 }
 
 @Composable
@@ -333,178 +306,135 @@ fun AddAgendaEventDialog(
     initialAgendaId: String? = null,
     initialDateEpochDay: Long = LocalDate.now().toEpochDay(),
     existing: AgendaEventEntity? = null,
+    isNew: Boolean = existing == null,
     defaultReminderOffsetsCsv: String = "60,1440",
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (AgendaEventEntity) -> Unit
 ) {
     var type by remember { mutableStateOf(existing?.type ?: AgendaEventType.VERIFICA) }
     var agendaId by remember { mutableStateOf(existing?.agendaId ?: initialAgendaId ?: agendas.firstOrNull()?.id) }
     var priority by remember { mutableIntStateOf(existing?.priority ?: 1) }
-    var subjectId by remember { mutableStateOf(existing?.subjectId ?: subjects.firstOrNull()?.id) }
+    var subjectId by remember { mutableStateOf(existing?.subjectId) }
     var title by remember { mutableStateOf(existing?.title.orEmpty()) }
     var desc by remember { mutableStateOf(existing?.description.orEmpty()) }
-    var dateText by remember {
-        mutableStateOf(LocalDate.ofEpochDay(existing?.dateEpochDay ?: initialDateEpochDay).format(DateTimeFormatter.ofPattern("dd/MM/yyyy")))
-    }
-    var timeText by remember {
-        mutableStateOf(existing?.startMinuteOfDay?.let { formatMinutes(it) } ?: "09:00")
-    }
-    var hasTime by remember { mutableStateOf(existing?.startMinuteOfDay != null) }
+    var dateEpochDay by remember { mutableStateOf(existing?.dateEpochDay ?: initialDateEpochDay) }
+    var startMinute by remember { mutableStateOf(existing?.startMinuteOfDay) }
     var energyLevel by remember { mutableIntStateOf(existing?.energyLevel ?: 1) }
     var estimatedMinutes by remember { mutableIntStateOf(existing?.estimatedMinutes ?: 45) }
     var selectedOffsets by remember(existing?.id, defaultReminderOffsetsCsv) {
-        mutableStateOf(
-            ExactAlarmScheduler.parseReminderOffsetsMinutes(
-                existing?.reminderOffsetsCsv ?: defaultReminderOffsetsCsv
-            ).toSet()
-        )
+        mutableStateOf(ExactAlarmScheduler.parseReminderOffsetsMinutes(existing?.reminderOffsetsCsv ?: defaultReminderOffsetsCsv).toSet())
     }
     var urgentCallAlert by remember(existing?.id) { mutableStateOf(existing?.urgentCallAlert ?: false) }
+    // Subject and type already say enough: the title is optional.
+    val automaticTitle = subjects.firstOrNull { it.id == subjectId }?.let { "${type.labelIt} di ${it.name}" }
+    val finalTitle = title.trim().ifBlank { automaticTitle.orEmpty() }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Nuovo Impegno" else "Modifica Impegno", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (agendas.isNotEmpty()) {
-                    Text("Agenda", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        agendas.forEach { ag ->
-                            FilterChip(selected = agendaId == ag.id, onClick = { agendaId = ag.id }, label = { Text(ag.name) })
-                        }
-                    }
-                }
-                Text("Tipo", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AgendaEventType.entries.forEach { t ->
-                        FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
-                    }
-                }
-                Text("Priorità", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(0 to "Normale", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
-                        FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
-                    }
-                }
-                Text("Livello di Energia", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.valutami.app.data.local.entities.EnergyLevel.entries.forEach { e ->
-                        FilterChip(
-                            selected = energyLevel == e.level,
-                            onClick = { energyLevel = e.level },
-                            label = { Text("${e.emoji} ${e.labelIt}") }
-                        )
-                    }
-                }
-                Text("Durata stimata", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(15, 30, 45, 60, 90, 120).forEach { m ->
-                        FilterChip(
-                            selected = estimatedMinutes == m,
-                            onClick = { estimatedMinutes = m },
-                            label = { Text("${m}m") }
-                        )
-                    }
-                }
-                if (subjects.isNotEmpty()) {
-                    Text("Materia (opzionale)", style = MaterialTheme.typography.labelMedium)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilterChip(selected = subjectId == null, onClick = { subjectId = null }, label = { Text("Nessuna") })
-                        subjects.forEach { s ->
-                            FilterChip(selected = subjectId == s.id, onClick = { subjectId = s.id }, label = { Text(s.name) })
-                        }
-                    }
-                }
-                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo (es. Verifica Derivate)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = dateText, onValueChange = { dateText = it }, label = { Text("Data (gg/mm/aaaa)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Imposta orario")
-                    Switch(checked = hasTime, onCheckedChange = { hasTime = it })
-                }
-                if (hasTime) {
-                    OutlinedTextField(value = timeText, onValueChange = { timeText = it }, label = { Text("Ora inizio (HH:mm)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                }
-                Text("Promemoria (max ${ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT})", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ExactAlarmScheduler.EVENT_OFFSET_PRESETS.forEach { offset ->
-                        val isSelected = offset in selectedOffsets
-                        FilterChip(
-                            selected = isSelected,
-                            onClick = {
-                                selectedOffsets = if (isSelected) {
-                                    selectedOffsets - offset
-                                } else if (selectedOffsets.size < ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT) {
-                                    selectedOffsets + offset
-                                } else {
-                                    selectedOffsets
-                                }
-                            },
-                            label = { Text(ExactAlarmScheduler.formatOffsetLabelIt(offset)) }
-                        )
-                    }
-                }
-                Text(
-                    "Senza orario: riferimento ore 08:00 (sveglia urgente ore 07:30).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    EditorSheet(
+        title = if (isNew) "Nuovo impegno" else "Modifica impegno",
+        confirmLabel = if (isNew) "Aggiungi" else "Salva",
+        confirmEnabled = finalTitle.isNotBlank(),
+        onDismiss = onDismiss,
+        onDelete = onDelete,
+        onConfirm = {
+            onSave(
+                (existing ?: AgendaEventEntity(
+                    id = UUID.randomUUID().toString(),
+                    careerId = careerId,
+                    type = type,
+                    title = finalTitle,
+                    dateEpochDay = dateEpochDay
+                )).copy(
+                    agendaId = agendaId,
+                    subjectId = subjectId,
+                    type = type,
+                    priority = priority,
+                    title = finalTitle,
+                    description = desc.trim(),
+                    dateEpochDay = dateEpochDay,
+                    startMinuteOfDay = startMinute,
+                    endMinuteOfDay = startMinute?.let { (it + estimatedMinutes).coerceAtMost(23 * 60 + 59) },
+                    energyLevel = energyLevel,
+                    estimatedMinutes = estimatedMinutes,
+                    reminderOffsetsCsv = ExactAlarmScheduler.formatReminderOffsetsCsv(selectedOffsets),
+                    urgentCallAlert = urgentCallAlert
                 )
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Avviso urgente (stile chiamata)")
-                        Text(
-                            "Schermo intero con suoneria 15 min prima della prova",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = urgentCallAlert, onCheckedChange = { urgentCallAlert = it })
-                }
-                OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Descrizione / Argomenti") }, modifier = Modifier.fillMaxWidth())
+            )
+        }
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AgendaEventType.entries.forEach { t ->
+                FilterChip(selected = type == t, onClick = { type = t }, label = { Text(t.labelIt) })
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = title.isNotBlank(),
-                onClick = {
-                    val epoch = runCatching { LocalDate.parse(dateText.trim(), DateTimeFormatter.ofPattern("dd/MM/yyyy")).toEpochDay() }
-                        .getOrDefault(initialDateEpochDay)
-                    val startMin = if (hasTime) {
-                        val parts = timeText.trim().split(":")
-                        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9
-                        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-                        h * 60 + m
-                    } else null
-                    val offsetsCsv = ExactAlarmScheduler.formatReminderOffsetsCsv(selectedOffsets)
-                    onSave(
-                        (existing ?: AgendaEventEntity(
-                            id = UUID.randomUUID().toString(),
-                            careerId = careerId,
-                            type = type,
-                            title = title.trim(),
-                            dateEpochDay = epoch
-                        )).copy(
-                            agendaId = agendaId,
-                            subjectId = subjectId,
-                            type = type,
-                            priority = priority,
-                            title = title.trim(),
-                            description = desc.trim(),
-                            dateEpochDay = epoch,
-                            startMinuteOfDay = startMin,
-                            endMinuteOfDay = startMin?.let { (it + estimatedMinutes).coerceAtMost(23 * 60 + 59) },
-                            energyLevel = energyLevel,
-                            estimatedMinutes = estimatedMinutes,
-                            reminderOffsetsCsv = offsetsCsv,
-                            urgentCallAlert = urgentCallAlert
-                        )
-                    )
-                }
-            ) {
-                Text("Salva")
+        }
+        if (subjects.isNotEmpty()) {
+            FieldLabel("Materia")
+            SubjectPicker(subjects, subjectId, onSelect = { subjectId = it }, allowNone = true)
+        }
+        OutlinedTextField(
+            value = title,
+            onValueChange = { title = it },
+            label = { Text(if (automaticTitle == null) "Titolo" else "Titolo (facoltativo)") },
+            placeholder = { Text(automaticTitle ?: "Es. Portare il modulo firmato") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FieldLabel("Quando")
+        DatePill(dateEpochDay, onChange = { dateEpochDay = it }, quickChoices = isNew)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            startMinute?.let { minute ->
+                TimePill(minute, onChange = { startMinute = it })
+                TextButton(onClick = { startMinute = null }) { Text("Togli l'ora") }
+            } ?: TextButton(onClick = { startMinute = 9 * 60 }) { Text("Aggiungi un'ora") }
+        }
+        FieldLabel("Ricordamelo")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ExactAlarmScheduler.EVENT_OFFSET_PRESETS.forEach { offset ->
+                val isSelected = offset in selectedOffsets
+                FilterChip(
+                    selected = isSelected,
+                    enabled = isSelected || selectedOffsets.size < ExactAlarmScheduler.MAX_OFFSETS_PER_EVENT,
+                    onClick = { selectedOffsets = if (isSelected) selectedOffsets - offset else selectedOffsets + offset },
+                    label = { Text(ExactAlarmScheduler.formatOffsetLabelIt(offset)) }
+                )
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
-    )
+        }
+        if (type.isGradable) {
+            SwitchRow(
+                "Chiamami prima della prova",
+                urgentCallAlert,
+                { urgentCallAlert = it },
+                if (startMinute == null) "Suona a schermo intero alle 7:30" else "Suona a schermo intero 15 minuti prima"
+            )
+        }
+        MoreOptions(initiallyOpen = !isNew && desc.isNotBlank()) {
+            OutlinedTextField(value = desc, onValueChange = { desc = it }, label = { Text("Argomenti e note") }, modifier = Modifier.fillMaxWidth())
+            FieldLabel("Quanto è importante")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0 to "Normale", 1 to "Importante", 2 to "Molto importante").forEach { (value, label) ->
+                    FilterChip(selected = priority == value, onClick = { priority = value }, label = { Text(label) })
+                }
+            }
+            FieldLabel("Quanto è impegnativo")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.valutami.app.data.local.entities.EnergyLevel.entries.forEach { e ->
+                    FilterChip(selected = energyLevel == e.level, onClick = { energyLevel = e.level }, label = { Text(e.labelIt) })
+                }
+            }
+            FieldLabel("Tempo che ci vorrà")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 30, 45, 60, 90, 120).forEach { m ->
+                    FilterChip(selected = estimatedMinutes == m, onClick = { estimatedMinutes = m }, label = { Text("$m min") })
+                }
+            }
+            if (agendas.isNotEmpty()) {
+                FieldLabel("Agenda")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    agendas.forEach { ag -> FilterChip(selected = agendaId == ag.id, onClick = { agendaId = ag.id }, label = { Text(ag.name) }) }
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -571,104 +501,93 @@ fun AddTimetableSlotDialog(
     careerId: String,
     subjects: List<SubjectEntity>,
     initialDayOfWeek: Int = LocalDate.now().dayOfWeek.value,
+    initialStartMinute: Int = 8 * 60,
+    initialLengthMinutes: Int = 60,
+    allSlots: List<TimetableSlotEntity> = emptyList(),
     existingSlot: TimetableSlotEntity? = null,
     onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
     onSave: (TimetableSlotEntity) -> Unit
 ) {
     var subjectId by remember { mutableStateOf(existingSlot?.subjectId ?: subjects.firstOrNull()?.id.orEmpty()) }
     var dayOfWeek by remember { mutableIntStateOf(existingSlot?.dayOfWeek ?: initialDayOfWeek) }
-    var startText by remember { mutableStateOf(existingSlot?.let { formatMinutes(it.startMinuteOfDay) } ?: "08:15") }
-    var endText by remember { mutableStateOf(existingSlot?.let { formatMinutes(it.endMinuteOfDay) } ?: "09:15") }
+    var start by remember { mutableIntStateOf(existingSlot?.startMinuteOfDay ?: initialStartMinute) }
+    var end by remember { mutableIntStateOf(existingSlot?.endMinuteOfDay ?: (initialStartMinute + initialLengthMinutes)) }
     var pattern by remember { mutableStateOf(existingSlot?.weekPattern ?: WeekPattern.EVERY_WEEK) }
     var room by remember { mutableStateOf(existingSlot?.room ?: subjects.firstOrNull()?.defaultRoom.orEmpty()) }
     var building by remember { mutableStateOf(existingSlot?.building.orEmpty()) }
     var notes by remember { mutableStateOf(existingSlot?.notes.orEmpty()) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(if (existingSlot == null) "Aggiungi Lezione" else "Modifica Lezione", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Materia", style = MaterialTheme.typography.labelMedium)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    subjects.forEach { s ->
-                        FilterChip(
-                            selected = subjectId == s.id,
-                            onClick = {
-                                subjectId = s.id
-                                if (room.isBlank()) room = s.defaultRoom
-                            },
-                            label = { Text(s.name) }
-                        )
-                    }
-                }
-                Text("Giorno", style = MaterialTheme.typography.labelMedium)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (1..7).forEach { d ->
-                        FilterChip(selected = dayOfWeek == d, onClick = { dayOfWeek = d }, label = { Text(italianDayName(d, short = true)) })
-                    }
-                }
-                Text("Preset orario rapido", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("08:15" to "09:15", "09:15" to "10:15", "10:30" to "11:30", "11:30" to "12:30", "14:00" to "16:00").forEach { (s, e) ->
-                        FilterChip(selected = startText == s && endText == e, onClick = { startText = s; endText = e }, label = { Text("$s–$e") })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = startText, onValueChange = { startText = it }, label = { Text("Inizio (HH:mm)") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = endText, onValueChange = { endText = it }, label = { Text("Fine (HH:mm)") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                Text("Frequenza settimane", style = MaterialTheme.typography.labelMedium)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    WeekPattern.entries.forEach { p ->
-                        FilterChip(selected = pattern == p, onClick = { pattern = p }, label = { Text(p.shortIt) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = room, onValueChange = { room = it }, label = { Text("Aula") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = building, onValueChange = { building = it }, label = { Text("Edificio / Ala") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note (opzionale)") }, modifier = Modifier.fillMaxWidth())
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = subjectId.isNotBlank(),
-                onClick = {
-                    fun parseMin(str: String, fallback: Int): Int {
-                        val parts = str.trim().split(":")
-                        val h = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: return fallback
-                        val m = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
-                        return h * 60 + m
-                    }
-                    val startMin = parseMin(startText, 8 * 60 + 15)
-                    val endMin = parseMin(endText, startMin + 60).coerceAtLeast(startMin + 15)
-                    onSave(
-                        (existingSlot ?: TimetableSlotEntity(
-                            id = UUID.randomUUID().toString(),
-                            careerId = careerId,
-                            subjectId = subjectId,
-                            dayOfWeek = dayOfWeek,
-                            startMinuteOfDay = startMin,
-                            endMinuteOfDay = endMin
-                        )).copy(
-                            subjectId = subjectId,
-                            dayOfWeek = dayOfWeek,
-                            startMinuteOfDay = startMin,
-                            endMinuteOfDay = endMin,
-                            weekPattern = pattern,
-                            room = room.trim(),
-                            building = building.trim(),
-                            notes = notes.trim()
-                        )
-                    )
-                }
-            ) {
-                Text(if (existingSlot == null) "Aggiungi" else "Salva")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
+    val draft = (existingSlot ?: TimetableSlotEntity(
+        id = remember { UUID.randomUUID().toString() },
+        careerId = careerId,
+        subjectId = subjectId,
+        dayOfWeek = dayOfWeek,
+        startMinuteOfDay = start,
+        endMinuteOfDay = end
+    )).copy(
+        subjectId = subjectId,
+        dayOfWeek = dayOfWeek,
+        startMinuteOfDay = start,
+        endMinuteOfDay = end,
+        weekPattern = pattern,
+        room = room.trim(),
+        building = building.trim(),
+        notes = notes.trim()
     )
+    val clash = allSlots.firstOrNull { TimetableLogic.overlaps(draft, it) }
+
+    EditorSheet(
+        title = if (existingSlot == null) "Nuova lezione" else "Modifica lezione",
+        confirmLabel = if (existingSlot == null) "Aggiungi" else "Salva",
+        confirmEnabled = subjectId.isNotBlank() && end > start,
+        onDismiss = onDismiss,
+        onDelete = onDelete,
+        onConfirm = { onSave(draft) }
+    ) {
+        SubjectPicker(subjects, subjectId, onSelect = { id ->
+            if (id != null) {
+                val previousRoom = subjects.firstOrNull { it.id == subjectId }?.defaultRoom.orEmpty()
+                subjectId = id
+                if (room.isBlank() || room == previousRoom) room = subjects.firstOrNull { it.id == id }?.defaultRoom.orEmpty()
+            }
+        })
+        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..7).forEach { d ->
+                FilterChip(selected = dayOfWeek == d, onClick = { dayOfWeek = d }, label = { Text(italianDayName(d, short = true)) })
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TimePill(start, onChange = { val length = (end - start).coerceAtLeast(15); start = it; end = (it + length).coerceAtMost(23 * 60 + 59) }, description = "Inizio")
+            Text("–", style = MaterialTheme.typography.titleLarge)
+            TimePill(end, onChange = { end = it }, description = "Fine")
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(50 to "50 min", 55 to "55 min", 60 to "1 ora", 120 to "2 ore").forEach { (minutes, label) ->
+                FilterChip(selected = end - start == minutes, onClick = { end = (start + minutes).coerceAtMost(23 * 60 + 59) }, label = { Text(label) })
+            }
+        }
+        if (end <= start) {
+            Text("La lezione deve finire dopo l'inizio.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        } else if (clash != null) {
+            Text(
+                "Si sovrappone a ${subjects.firstOrNull { it.id == clash.subjectId }?.name ?: "un'altra lezione"} (${formatMinutes(clash.startMinuteOfDay)}–${formatMinutes(clash.endMinuteOfDay)}).",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        OutlinedTextField(value = room, onValueChange = { room = it }, label = { Text("Aula (facoltativa)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        MoreOptions(initiallyOpen = existingSlot != null && (pattern != WeekPattern.EVERY_WEEK || building.isNotBlank() || notes.isNotBlank())) {
+            FieldLabel("Si ripete")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeekPattern.entries.forEach { p ->
+                    FilterChip(selected = pattern == p, onClick = { pattern = p }, label = { Text(p.labelIt) })
+                }
+            }
+            OutlinedTextField(value = building, onValueChange = { building = it }, label = { Text("Edificio o piano") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
+        }
+    }
 }
 
 @Composable
@@ -771,7 +690,7 @@ fun AddEditTodoDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "Nuova Attività / Brain Dump" else "Modifica Attività", fontWeight = FontWeight.Bold) },
+        title = { Text(if (existing == null) "Nuova cosa da fare" else "Modifica attività", fontWeight = FontWeight.Bold) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -782,7 +701,7 @@ fun AddEditTodoDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Salva in Brain Dump (senza data)")
+                    Text("Senza data: salvala tra le idee")
                     Switch(checked = isBrainDump, onCheckedChange = {
                         isBrainDump = it
                         if (it) { hasDueDate = false; hasTimebox = false; reminderMinutesBefore = null }
@@ -797,7 +716,7 @@ fun AddEditTodoDialog(
                         }
                     }
                 }
-                Text("Priorità & Energia", style = MaterialTheme.typography.labelMedium)
+                Text("Priorità e impegno richiesto", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(0 to "Bassa", 1 to "Media", 2 to "Alta").forEach { (pVal, pLabel) ->
                         FilterChip(selected = priority == pVal, onClick = { priority = pVal }, label = { Text(pLabel) })
@@ -850,13 +769,13 @@ fun AddEditTodoDialog(
                             }
                         }
                         Text(
-                            "Senza orario Timebox: riferimento ore 16:00.",
+                            "Senza un orario, il promemoria si basa sulle 16:00.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Orario Timebox")
+                        Text("A un'ora precisa")
                         Switch(checked = hasTimebox, onCheckedChange = { hasTimebox = it })
                     }
                     if (hasTimebox) {

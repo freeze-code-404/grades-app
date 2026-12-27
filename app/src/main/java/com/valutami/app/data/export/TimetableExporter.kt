@@ -112,25 +112,27 @@ object TimetableExporter {
         val head = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(40, 42, 50); textSize = 11f * unit; typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER
         }
+        val hourPaint = TextPaint(small).apply { color = Color.rgb(40, 42, 50); textSize = 9.5f * unit; typeface = Typeface.DEFAULT_BOLD }
         val line = Paint().apply { color = Color.rgb(225, 227, 233); strokeWidth = 0.8f * unit }
         table.days.forEachIndexed { i, day ->
             canvas.drawText(dayNames[day - 1], margin + timeWidth + columnWidth * (i + 0.5f), top + 14f * unit, head)
         }
         table.rows.forEachIndexed { i, row ->
             canvas.drawLine(margin, rowTops[i], width - margin, rowTops[i], line)
-            canvas.drawText(hhmm(row.first), margin, rowTops[i] + 10f * unit, small)
+            canvas.drawText(hhmm(row.first), margin, rowTops[i] + 11f * unit, hourPaint)
+            canvas.drawText(hhmm(row.last + 1), margin, rowTops[i] + 21f * unit, small)
         }
         canvas.drawLine(margin, rowTops.last(), width - margin, rowTops.last(), line)
-        canvas.drawText(hhmm(table.rows.last().last + 1), margin, rowTops.last() - 2f * unit, small)
 
         val gap = 1.5f * unit
         for (cell in table.cells) {
             val cellLeft = margin + timeWidth + columnWidth * table.days.indexOf(cell.day)
-            val each = columnWidth / cell.slots.size
+            val cellTop = rowTops[cell.row]
+            val each = (rowTops[cell.row + cell.rowSpan] - cellTop) / cell.slots.size
             cell.slots.forEachIndexed { i, slot ->
                 val subject = subjects[slot.subjectId]
                 val color = subjectColor(subject)
-                val box = RectF(cellLeft + each * i + gap, rowTops[cell.row] + gap, cellLeft + each * (i + 1) - gap, rowTops[cell.row + cell.rowSpan] - gap)
+                val box = RectF(cellLeft + gap, cellTop + each * i + gap, cellLeft + columnWidth - gap, cellTop + each * (i + 1) - gap)
                 canvas.drawRoundRect(box, 5f * unit, 5f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = tint(color, 0.82f) })
                 canvas.drawRoundRect(RectF(box.left, box.top, box.left + 3f * unit, box.bottom), 1.5f * unit, 1.5f * unit, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
                 drawCellText(canvas, box, slotLines(slot, subject), unit)
