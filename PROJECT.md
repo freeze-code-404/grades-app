@@ -144,7 +144,7 @@ before publishing.
 - Android 16 emulator (`system-images;android-36;aosp_atd;x86_64`): `AppFlowTest` 10/10. It draws only after `setprop debug.hwui.drawing_enabled 1`; run `cmd package compile -m speed` first or the slow start counts as a freeze.
 
 ### Left before publishing (owner)
-- Follow `store/PUBBLICARE.md`: a Play account needs an adult (18+), age groups must be chosen, GitHub Pages must be on or the privacy link in the app does not open.
+- Follow `store/PUBBLICARE.md`: a Play account needs an adult (18+), the audience is 13 and over (owner's choice), GitHub Pages must be on or the privacy link in the app does not open.
 - `docs/PRIVACY.md` is a draft: fill in the square brackets, have an adult or expert check it, then link it from the app.
 - Licence of the code. Tag `v2.6.0` only when the owner says so.
 

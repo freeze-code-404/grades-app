@@ -57,6 +57,8 @@ Puoi negarli tutti: il resto dell'app continua a funzionare.
 
 ## Se sei minorenne
 
+ValutaMi è pensata per chi ha **almeno 13 anni**.
+
 In Italia puoi dare da solo il consenso per i servizi online da **14 anni**. Se ne hai meno, chiedi a un genitore o a chi ne fa le veci prima di accedere con Google. Senza accesso puoi usare tutto il resto.
 
 ## Per quanto tempo

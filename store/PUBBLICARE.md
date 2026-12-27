@@ -5,7 +5,7 @@ Regole controllate sulle pagine di Google il 27/12/2026. Prima di iniziare ricon
 ## Prima di iniziare: tre cose che decidono i titolari
 
 1. **Account.** Serve avere [almeno 18 anni](https://support.google.com/googleplay/android-developer/answer/6112435). Se sei minorenne, l'account lo apre e lo gestisce un genitore, che diventa responsabile dell'app. Costa 25 $ una volta sola e chiede un documento.
-2. **Fasce d'età.** Vedi [Pubblico di destinazione](#pubblico-di-destinazione).
+2. **Fasce d'età.** Scelte: dai 13 anni in su. Chi apre l'account deve essere d'accordo, perché è chi risponde della dichiarazione.
 3. **Informativa.** Completa le parentesi quadre in `docs/PRIVACY.md`, falla controllare e togli il riquadro "Bozza".
 
 ## I passi
@@ -42,12 +42,10 @@ A ogni nuovo file aumenta `versionCode` in `app/build.gradle.kts`: il Play Store
 
 ## Pubblico di destinazione
 
-ValutaMi ha anche la scuola media, quindi può interessare chi ha 11 o 12 anni. Vanno dichiarate le età a cui l'app si rivolge davvero.
+Scelta fatta: **13-15, 16-17, 18 e oltre**. Non selezionare le fasce fino a 12 anni.
 
-| Scelta | Conseguenza |
-|---|---|
-| **13-15, 16-17, 18+** | Più semplice. Testi e immagini non devono rivolgersi ai più piccoli. Google può comunque non essere d'accordo e chiedere di cambiare |
-| Anche **9-12** | Valgono le [norme per le famiglie](https://support.google.com/googleplay/android-developer/answer/9893335): più controlli, e l'accesso con Google va nascosto ai più piccoli dietro una domanda neutra sull'età. Questa parte **non è ancora nell'app** |
+- "La scheda dello store potrebbe attirare involontariamente i bambini?" → **No**. Testi e immagini mostrano liceo e università.
+- L'app ha anche la scuola media, per chi ha 13 anni o più. Se Google non è d'accordo e chiede di includere i 9-12, valgono le [norme per le famiglie](https://support.google.com/googleplay/android-developer/answer/9893335): servirebbe una domanda neutra sull'età che nasconda l'accesso con Google ai più piccoli. Questa parte **non è nell'app**.
 
 ## Classificazione dei contenuti
 
