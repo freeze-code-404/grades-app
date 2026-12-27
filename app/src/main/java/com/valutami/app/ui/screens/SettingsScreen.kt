@@ -201,6 +201,7 @@ fun SettingsScreen(
     var resetAllStep by remember { mutableIntStateOf(0) }
     var pendingRestore by remember { mutableStateOf<ValutaMiBackupPayload?>(null) }
     var showDeleteCloud by remember { mutableStateOf(false) }
+    var showSyncConsent by remember { mutableStateOf(false) }
     var csvPreviewRows by remember { mutableStateOf<List<CsvImportRowPreview>?>(null) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1400,7 +1401,7 @@ fun SettingsScreen(
                         if (uiState.syncState.isFirebaseConfigured && activity != null) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (!uiState.syncState.isSignedIn) {
-                                    Button(onClick = { vm.signInGoogle(activity) }) { Text("Accedi con Google") }
+                                    Button(onClick = { showSyncConsent = true }) { Text("Accedi con Google") }
                                 } else {
                                     Button(onClick = { vm.triggerSyncNow() }, enabled = !uiState.syncState.isSyncing) {
                                         Text(if (uiState.syncState.isSyncing) "Sincronizzo…" else "Sincronizza ora")
@@ -1636,7 +1637,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 HelpText("Proteggi le azioni importanti", HelpTopic.PROTECT, color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    "Richiede impronta, PIN o password per eliminare cronologia, carriere, ripristinare backup o azzerare i dati.",
+                                    "Ti chiedo impronta o PIN prima di eliminare un percorso o la cronologia, ripristinare una copia o cancellare tutto.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1871,6 +1872,27 @@ fun SettingsScreen(
             text = { Text("Su questo telefono ci sono dati sincronizzati con un altro account Google. Se li unisci, finiranno anche in ${uiState.syncState.userEmail ?: "questo account"}.") },
             confirmButton = { Button(onClick = { vm.triggerSyncNow(mergeAccounts = true) }) { Text("Unisci") } },
             dismissButton = { TextButton(onClick = { vm.signOutGoogle() }) { Text("No, scollega") } }
+        )
+    }
+
+    if (showSyncConsent && activity != null) {
+        AlertDialog(
+            onDismissRequest = { showSyncConsent = false },
+            title = { Text("I tuoi dati andranno online") },
+            text = {
+                Text(
+                    "Voti, assenze, impegni e orario verranno copiati su Firebase, un servizio di Google, legati al tuo account. " +
+                        "Puoi eliminare la copia quando vuoi, da qui.\n\n" +
+                        "Se hai meno di 14 anni, chiedi prima a un genitore. Senza accesso l'app funziona lo stesso."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    showSyncConsent = false
+                    vm.signInGoogle(activity)
+                }) { Text("Ho 14 anni o il permesso") }
+            },
+            dismissButton = { TextButton(onClick = { showSyncConsent = false }) { Text("Non ora") } }
         )
     }
 
