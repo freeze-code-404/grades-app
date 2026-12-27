@@ -92,7 +92,7 @@ fun SubjectEditor(
     EditorSheet(
         title = when {
             existing != null -> "Modifica ${existing.name}"
-            isUniversity -> "Nuovo esame"
+            isUniversity -> "Nuovo corso"
             else -> "Nuova materia"
         },
         confirmLabel = if (name.isBlank()) "Scrivi il nome" else if (existing == null) "Aggiungi" else "Salva",

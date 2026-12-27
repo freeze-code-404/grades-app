@@ -169,7 +169,7 @@ fun AnalyticsAndSimulatorsScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
-                            label = "Più basso e più alto",
+                            label = "Min e max",
                             help = HelpTopic.MIDDLE,
                             content = {
                                 Text(
@@ -356,7 +356,7 @@ fun AnalyticsAndSimulatorsScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
-                            label = "Più basso e più alto",
+                            label = "Min e max",
                             help = HelpTopic.MIDDLE,
                             content = {
                                 Text(
@@ -371,7 +371,7 @@ fun AnalyticsAndSimulatorsScreen(
                         StatMiniCard(
                             label = "Eccellenze",
                             content = { Text("${uniSummary.highGradesCount}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = visuals.successColor) },
-                            subtitle = "Da 28 in su, ${uniSummary.lodeCount} lodi",
+                            subtitle = if (uniSummary.lodeCount == 1) "Da 28 in su, 1 lode" else "Da 28 in su, ${uniSummary.lodeCount} lodi",
                             modifier = Modifier.weight(1f)
                         )
                     }

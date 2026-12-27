@@ -196,9 +196,9 @@ object UniversityPerformanceCalculator {
             )
         }
         val msg = when {
-            req == null -> "Media parziali ${fmt(avg)} (${fmt(delta)} rispetto a ${fmt(targetScore)})."
+            req == null -> "Volevi ${targetScore.toInt()}: la media dei parziali è ${fmt(avg)}."
             req <= 30.0 -> "Per ${targetScore.toInt()} ti serve almeno ${fmt(req)} nel restante ${proposal.remainingWeightPercent.toInt()}%."
-            else -> "Servirebbe ${fmt(req)} (oltre il 30) nel restante ${proposal.remainingWeightPercent.toInt()}%."
+            else -> "A ${targetScore.toInt()} non si arriva più: puntando a 30 nel resto puoi ancora migliorare."
         }
         return TargetEvaluationResult(
             isTargetReached = false,
@@ -206,7 +206,7 @@ object UniversityPerformanceCalculator {
             currentAverage = avg,
             delta = delta,
             message = msg,
-            secondaryHint = "Media parziali attuale: ${fmt(avg)}"
+            secondaryHint = if (req == null) "" else "Finora la media dei parziali è ${fmt(avg)}."
         )
     }
 

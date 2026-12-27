@@ -567,9 +567,9 @@ fun HomeDashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 AnimatedCircularGauge(
-                                    progress = (uniSummary.earnedCfu.toFloat() / career.totalTargetCfu.coerceAtLeast(1)),
+                                    progress = ((uniSummary.weightedAverage ?: 0.0) / 30.0).toFloat(),
                                     centerLabel = formatAvg(uniSummary.weightedAverage),
-                                    subLabel = "media",
+                                    subLabel = "su 30",
                                     accentColor = heroGaugeAccent,
                                     trackColor = heroGaugeTrack,
                                     centerTextColor = heroPrimaryText,
@@ -578,8 +578,8 @@ fun HomeDashboardScreen(
                                     strokeDp = 8f
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        "MEDIA PONDERATA CFU",
+                                    HelpText(
+                                        "LA TUA MEDIA", HelpTopic.UNI_AVERAGE,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = heroMutedText,
                                         fontWeight = FontWeight.SemiBold
@@ -611,7 +611,7 @@ fun HomeDashboardScreen(
                                                 modifier = Modifier.border(if (isEditorial) 1.dp else 0.dp, heroPillBorder, RoundedCornerShape(999.dp))
                                             ) {
                                                 Text(
-                                                    "${uniSummary.lodeCount} lodi",
+                                                    if (uniSummary.lodeCount == 1) "1 lode" else "${uniSummary.lodeCount} lodi",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = heroPrimaryText,

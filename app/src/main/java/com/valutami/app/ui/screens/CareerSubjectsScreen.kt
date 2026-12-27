@@ -370,7 +370,7 @@ fun CareerSubjectsScreen(
                                 val proposal = UniversityPerformanceCalculator.computePartialProposal(partials)
                                 val badgeLabel = when {
                                     exam == null -> "Da fare"
-                                    exam.status == ExamStatus.PIANIFICATO -> "Pian."
+                                    exam.status == ExamStatus.PIANIFICATO -> "Da dare"
                                     exam.status == ExamStatus.IN_CORSO_PARZIALI -> proposal.roundedGrade?.let { "~$it" } ?: "Parz."
                                     exam.isIdoneita -> "Idoneo"
                                     exam.grade != null && exam.isLode -> "${exam.grade}L"
@@ -931,12 +931,12 @@ private fun SubjectDetailView(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Prove parziali / Esoneri", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    HelpText("Parziali", HelpTopic.PARTIALS, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     if (targetEval.isTargetReached) TargetReachedPill(text = "Obiettivo")
                                 }
                                 Text(
-                                    "Media parziali: ${formatAvg(proposal.average)} • Proposto: ${proposal.roundedGrade ?: "—"} (${proposal.totalWeightPercent.toInt()}%)",
-                                    style = MaterialTheme.typography.bodySmall
+                                    proposal.roundedGrade?.let { "Con questi parziali: $it" + if (proposal.remainingWeightPercent > 0) ", manca il ${proposal.remainingWeightPercent.toInt()}%" else "" } ?: "Aggiungi il primo parziale",
+                                    style = MaterialTheme.typography.bodyLarge
                                 )
                                 Text(
                                     targetEval.message,

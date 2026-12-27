@@ -127,7 +127,7 @@ fun TrendLineChart(
                         text = buildString {
                             append(formatDayMonth(activePoint.epochDay))
                             if (activePoint.subjectLabel.isNotBlank()) append(" • ${activePoint.subjectLabel}")
-                            append(" (${activePoint.label})")
+                            if (activePoint.label != activePoint.subjectLabel) append(" (${activePoint.label})")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -345,7 +345,7 @@ fun DistributionBarChart(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "${activeEntry.value} prove (${String.format(Locale.ITALY, "%.0f", pct)}%)",
+                        (if (activeEntry.value == 1) "1 volta" else "${activeEntry.value} volte") + " (${String.format(Locale.ITALY, "%.0f", pct)}%)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = barColor
