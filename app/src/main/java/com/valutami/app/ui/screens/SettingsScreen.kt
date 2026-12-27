@@ -1,5 +1,14 @@
 package com.valutami.app.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.foundation.layout.heightIn
+import com.valutami.app.data.local.AutoBackupState
+import com.valutami.app.ui.components.momentLabel
+import com.valutami.app.ui.components.formatMinutes
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -151,6 +160,9 @@ fun SettingsScreen(
     vm: ValutaMiViewModel,
     onBack: () -> Unit
 ) {
+    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    // Declared here, so that it runs before the one that closes the settings.
+    BackHandler(enabled = section != null) { section = null }
     val career = uiState.activeCareer
     val visuals = LocalValutaMiVisuals.current
     val haptics = LocalValutaMiHaptics.current
@@ -342,7 +354,7 @@ fun SettingsScreen(
             ) {
                 IconButton(onClick = {
                     haptics?.trigger(HapticStyle.CLICK)
-                    onBack()
+                    if (section == null) onBack() else section = null
                 }) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -352,30 +364,33 @@ fun SettingsScreen(
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Impostazioni",
+                        text = section?.title ?: "Impostazioni",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    Text(
-                        text = "Aspetto, timer, notifiche, scuola e dati",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
+            // Each section starts from its top.
+            val listState = key(section) { rememberLazyListState() }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 40.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                if (section == null) item(key = "menu") {
+                    SettingsMenu(uiState, autoBackup) { chosen ->
+                        haptics?.trigger(HapticStyle.CLICK)
+                        section = chosen
+                    }
+                }
                 // 1. Aspetto & Stile (Dark-mode aware!)
-                item {
+                if (section == SettingsSection.LOOK) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Palette,
-                        title = "Aspetto",
-                        subtitle = "Scegli tema, stile, colori e carattere"
+                        title = "Tema e colori"
                     ) {
                         Text("Chiaro o scuro", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -412,11 +427,6 @@ fun SettingsScreen(
                                     isB && !visuals.isDark -> Color(0xFFFDE68A)
                                     else -> Color(0xFF2563EB)
                                 }
-                                val badgeFg = when {
-                                    isB && visuals.isDark -> Color(0xFFFEF3C7)
-                                    isB && !visuals.isDark -> Color(0xFF111111)
-                                    else -> Color.White
-                                }
                                 val titleFg = if (visuals.isDark) Color(0xFFF8FAFC) else Color(0xFF141414)
                                 val subFg = if (visuals.isDark) Color(0xFFA8B3C7) else Color(0xFF525866)
                                 Surface(
@@ -442,21 +452,17 @@ fun SettingsScreen(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(shape = RoundedCornerShape(6.dp), color = badgeBg) {
-                                                Text(
-                                                    style.shortIt,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = badgeFg,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                                )
+                                            // A small sample of the style, instead of its code name.
+                                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Box(Modifier.size(width = 26.dp, height = 14.dp).clip(RoundedCornerShape(7.dp)).background(accentColor))
+                                                Box(Modifier.size(width = 14.dp, height = 14.dp).clip(RoundedCornerShape(7.dp)).background(badgeBg))
                                             }
                                             if (selected) {
                                                 Icon(Icons.Default.Check, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                                             }
                                         }
                                         Text(style.labelIt, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = titleFg, maxLines = 1)
-                                        Text(style.subtitleIt, style = MaterialTheme.typography.labelSmall, color = subFg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(style.subtitleIt, style = MaterialTheme.typography.labelSmall, color = subFg)
                                     }
                                 }
                             }
@@ -508,7 +514,6 @@ fun SettingsScreen(
                                                     }
                                                 }
                                                 Text(preset.labelIt, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                Text(preset.subtitleIt, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                         }
                                     }
@@ -564,7 +569,7 @@ fun SettingsScreen(
                 }
 
                 // 2. Icona App (ValutaMi Pro)
-                item {
+                if (section == SettingsSection.LOOK) item {
                     val isPro = uiState.preferences.isPremiumUnlocked
                     Card(
                         shape = RoundedCornerShape(20.dp),
@@ -575,7 +580,7 @@ fun SettingsScreen(
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Default.WorkspacePremium, contentDescription = null, tint = Color(0xFFD97706))
-                                    Text("Icona App (ValutaMi Pro)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Icona dell'app", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
@@ -655,11 +660,11 @@ fun SettingsScreen(
                 }
 
                 // 3. Vibrazioni & Haptic Feedback (NEW)
-                item {
+                if (section == SettingsSection.LOOK) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Vibration,
                         title = "Vibrazioni",
-                        subtitle = "Controlla le vibrazioni su tocchi, voti, completamenti e fine timer"
+                        subtitle = "Quando tocchi, salvi un voto o finisce il timer"
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Vibra quando tocco", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
@@ -688,7 +693,7 @@ fun SettingsScreen(
                             }
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Vibra al termine di Focus e Pausa", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text("Vibra quando finisce il timer", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                             Switch(
                                 checked = uiState.preferences.timerVibrationEnabled,
                                 enabled = uiState.preferences.hapticsEnabled,
@@ -702,7 +707,7 @@ fun SettingsScreen(
                             enabled = uiState.preferences.hapticsEnabled,
                             onClick = {
                                 ValutaMiHapticsController.performVibration(context, HapticStyle.SUCCESS, uiState.preferences.hapticIntensity)
-                                vm.showMessage("Feedback aptico di prova inviato!")
+                                vm.showMessage("Ecco come vibra.")
                             }
                         ) {
                             Icon(Icons.Default.Vibration, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -713,13 +718,13 @@ fun SettingsScreen(
                 }
 
                 // 4. Durate Timer Focus Predefinite
-                item {
+                if (section == SettingsSection.STUDY) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Timer,
-                        title = "Timer Focus (Predefiniti)",
-                        subtitle = "Imposta la durata standard di lavoro e pausa"
+                        title = "Durata",
+                        subtitle = "Quanto dura una sessione di studio e quanto la pausa"
                     ) {
-                        Text("Blocco studio: ${uiState.preferences.pomodoroFocusMinutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Studio: ${uiState.preferences.pomodoroFocusMinutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(15, 25, 45, 50, 60).forEach { mins ->
                                 FilterChip(
@@ -728,11 +733,11 @@ fun SettingsScreen(
                                         haptics?.trigger(HapticStyle.TICK)
                                         vm.setPomodoroDurations(mins, uiState.preferences.pomodoroBreakMinutes)
                                     },
-                                    label = { Text("${mins}m") }
+                                    label = { Text("$mins min") }
                                 )
                             }
                         }
-                        Text("Pausa rigenerante: ${uiState.preferences.pomodoroBreakMinutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Pausa: ${uiState.preferences.pomodoroBreakMinutes} min", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(5, 10, 15).forEach { mins ->
                                 FilterChip(
@@ -741,7 +746,7 @@ fun SettingsScreen(
                                         haptics?.trigger(HapticStyle.TICK)
                                         vm.setPomodoroDurations(uiState.preferences.pomodoroFocusMinutes, mins)
                                     },
-                                    label = { Text("${mins}m") }
+                                    label = { Text("$mins min") }
                                 )
                             }
                         }
@@ -773,7 +778,7 @@ fun SettingsScreen(
                         }
 
                         Text(
-                            "Suoneria Focus e avvisi urgenti",
+                            "Suoneria",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -937,7 +942,7 @@ fun SettingsScreen(
                 }
 
                 // 5. Geofence: Arrivi a scuola?
-                item {
+                if (section == SettingsSection.SCHOOL) item {
                     val prefs = uiState.preferences
                     var radiusSlider by remember(prefs.schoolRadiusMeters) {
                         mutableFloatStateOf(
@@ -1041,7 +1046,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = schoolNameEdit,
                             onValueChange = { schoolNameEdit = it },
-                            label = { Text("Nome scuola / campus") },
+                            label = { Text("Nome della scuola") },
                             singleLine = true,
                             trailingIcon = {
                                 if (hasUnsavedSchoolName && schoolNameEdit.isNotBlank()) {
@@ -1096,7 +1101,7 @@ fun SettingsScreen(
 
                         if (!hasDndPerm) {
                             OutlinedButton(onClick = { SchoolGeofenceManager.openDndPermissionSettings(context) }) {
-                                Text("Permesso Silenzioso", maxLines = 1)
+                                Text("Dai il permesso", maxLines = 1)
                             }
                         }
 
@@ -1116,7 +1121,7 @@ fun SettingsScreen(
                         val exitThreshold = currentRadius + SchoolGeofencePolicy.computeExitHysteresisMeters(currentRadius).toInt()
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "Raggio di rilevamento: ${currentRadius}m",
+                                "Sei a scuola entro ${currentRadius} metri",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -1170,7 +1175,7 @@ fun SettingsScreen(
                                 if (isCapturingLocation) {
                                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Rilevo GPS…", maxLines = 1)
+                                    Text("Cerco la posizione…", maxLines = 1)
                                 } else {
                                     Text("Usa posizione attuale", maxLines = 1)
                                 }
@@ -1179,14 +1184,14 @@ fun SettingsScreen(
                                 haptics?.trigger(HapticStyle.CLICK)
                                 showManualCoordsDialog = true
                             }) {
-                                Text("Modifica coordinate", maxLines = 1)
+                                Text("Scrivi le coordinate", maxLines = 1)
                             }
                             if (hasValidCoords) {
                                 OutlinedButton(onClick = {
                                     haptics?.trigger(HapticStyle.CLICK)
                                     vm.evaluateOrSimulateSchoolArrival(context, simulateArrival = false)
                                 }) {
-                                    Text("Verifica GPS ora", maxLines = 1)
+                                    Text("Controlla adesso", maxLines = 1)
                                 }
                             }
                             Button(onClick = {
@@ -1213,8 +1218,8 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    if (currentBgGranted) "Controllo in background: attivo (~15 min)"
-                                    else "Controllo: solo all'apertura dell'app",
+                                    if (currentBgGranted) "Controllo automatico attivo"
+                                    else "Controllo solo quando apri l'app",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (currentBgGranted) visuals.successColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
@@ -1233,7 +1238,7 @@ fun SettingsScreen(
                                             showBackgroundLocationDisclosure = true
                                         }
                                     }) {
-                                        Text("Attiva in background")
+                                        Text("Controlla sempre")
                                     }
                                 }
                             }
@@ -1254,10 +1259,10 @@ fun SettingsScreen(
 
                 // 6. Carriere & Formule
                 if (career != null) {
-                    item {
+                    if (section == SettingsSection.CAREER) item {
                         SettingsSectionCard(
                             icon = Icons.Default.School,
-                            title = "Carriere e Formule di calcolo",
+                            title = "Il tuo percorso",
                             subtitle = "Attiva: ${career.name} (${career.type.labelIt}) • Obiettivo media ${String.format(Locale.ITALY, "%.1f", career.targetAverage)}"
                         ) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1295,7 +1300,7 @@ fun SettingsScreen(
                     }
 
                     // 7. Backup
-                    item {
+                    if (section == SettingsSection.DATA) item {
                         SettingsSectionCard(icon = Icons.Default.Save, title = "Backup", subtitle = null) {
                             AutoBackupPanel(
                                 state = autoBackup,
@@ -1326,7 +1331,7 @@ fun SettingsScreen(
                     }
 
                     // 7b. Esporta e importa
-                    item {
+                    if (section == SettingsSection.DATA) item {
                         SettingsSectionCard(
                             icon = Icons.Default.Download,
                             title = "Esporta e importa",
@@ -1369,7 +1374,7 @@ fun SettingsScreen(
                 }
 
                 // 8. Cloud Sync
-                item {
+                if (section == SettingsSection.DATA) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Cloud,
                         title = "Più telefoni insieme",
@@ -1392,7 +1397,7 @@ fun SettingsScreen(
                 }
 
                 // 9. Notifiche & Promemoria (Locali / Offline)
-                item {
+                if (section == SettingsSection.NOTIFICATIONS) item {
                     val prefs = uiState.preferences
                     val currentNotifGranted = notifPermissionGranted
                     val exactAllowed = exactAllowedState
@@ -1402,8 +1407,8 @@ fun SettingsScreen(
                     }
                     SettingsSectionCard(
                         icon = Icons.Default.NotificationsActive,
-                        title = "Notifiche e Promemoria",
-                        subtitle = "Notifiche locali (offline): funzionano senza server esterni né account cloud."
+                        title = "Notifiche",
+                        subtitle = "Funzionano anche senza internet"
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1442,18 +1447,18 @@ fun SettingsScreen(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                 OutlinedButton(onClick = { ExactAlarmScheduler.openExactAlarmSettings(context) }) {
-                                    Text(if (exactAllowed) "Sveglie esatte: OK" else "Abilita sveglie esatte", maxLines = 1)
+                                    Text(if (exactAllowed) "Orari precisi: attivi" else "Attiva orari precisi", maxLines = 1)
                                 }
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                                 OutlinedButton(onClick = { ExactAlarmScheduler.openFullScreenIntentSettings(context) }) {
-                                    Text(if (fullScreenAllowed) "Schermo intero: OK" else "Abilita schermo intero", maxLines = 1)
+                                    Text(if (fullScreenAllowed) "Chiamate: attive" else "Attiva le chiamate", maxLines = 1)
                                 }
                             }
                         }
 
                         Text(
-                            "Promemoria predefiniti per nuovi eventi",
+                            "Quando ricordarti i nuovi impegni",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1508,7 +1513,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Chiedimi com'è andata dopo le prove", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    "Messaggi vari e incoraggianti dopo verifiche, interrogazioni ed esami con azioni rapide.",
+                                    "Puoi rispondere e segnare il voto dalla notifica.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1553,7 +1558,7 @@ fun SettingsScreen(
                                     vm.showMessage("Notifica 'Com'è andata?' di prova inviata!")
                                 }
                             }) {
-                                Text("Testa Com'è andata?", maxLines = 1)
+                                Text("Prova com'è andata", maxLines = 1)
                             }
                             OutlinedButton(onClick = {
                                 if (!SmartNotificationScheduler.hasNotificationPermission(context) &&
@@ -1575,18 +1580,18 @@ fun SettingsScreen(
                                     vm.showMessage("Avviso urgente di prova inviato! Tocca Silenzia per fermare l'audio.")
                                 }
                             }) {
-                                Text("Testa avviso urgente", maxLines = 1)
+                                Text("Prova la chiamata", maxLines = 1)
                             }
                         }
                     }
                 }
 
                 // 10. Privacy, Cronologia & Sicurezza
-                item {
+                if (section == SettingsSection.PRIVACY) item {
                     SettingsSectionCard(
                         icon = Icons.Default.Security,
-                        title = "Privacy, Cronologia e Sicurezza",
-                        subtitle = "Tutti i dati scolastici sono salvati in locale in sicurezza."
+                        title = "Privacy e sicurezza",
+                        subtitle = "I tuoi dati sono salvati su questo telefono"
                     ) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("Apri l'app solo con impronta, volto o PIN", color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
@@ -1657,11 +1662,11 @@ fun SettingsScreen(
                             ) {
                                 Icon(Icons.Default.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Reset completo dei dati")
+                                Text("Cancella tutto")
                             }
                         }
                         Text(
-                            "ValutaMi v${BuildConfig.VERSION_NAME} • Aggiornamento sicuro senza perdita dati",
+                            "ValutaMi ${BuildConfig.VERSION_NAME}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1689,7 +1694,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "• Suonerie personalizzate da file .mp3 / .m4a\n• Icona Editorial Paper (Stile B)\n• Icona Vivid Bento (Stile C)\n• Icona Midnight Neon (OLED)",
+                        "• Suonerie personalizzate da file .mp3 / .m4a\n• Icona Editorial Paper\n• Icona Vivid Bento\n• Icona Midnight Neon (OLED)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2270,4 +2275,56 @@ private fun SettingsFormulasDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } }
     )
+}
+
+enum class SettingsSection(val title: String, val icon: ImageVector) {
+    CAREER("Il tuo percorso", Icons.Default.School),
+    LOOK("Aspetto", Icons.Default.Palette),
+    NOTIFICATIONS("Notifiche", Icons.Default.Notifications),
+    STUDY("Timer di studio", Icons.Default.Timer),
+    SCHOOL("Silenzioso a scuola", Icons.Default.LocationOn),
+    DATA("Backup e dati", Icons.Default.Save),
+    PRIVACY("Privacy e sicurezza", Icons.Default.Security)
+}
+
+/** The first page: every section with its current state, so most answers need no tap at all. */
+@Composable
+private fun SettingsMenu(uiState: ValutaMiUiState, backup: AutoBackupState, onOpen: (SettingsSection) -> Unit) {
+    val visuals = LocalValutaMiVisuals.current
+    val prefs = uiState.preferences
+    fun status(section: SettingsSection): String = when (section) {
+        SettingsSection.CAREER -> uiState.activeCareer?.let { "${it.name}, ${it.academicYearLabel}" } ?: "Nessun percorso"
+        SettingsSection.LOOK -> "${prefs.designStyle.labelIt}, ${prefs.themeMode.labelIt.lowercase()}"
+        SettingsSection.NOTIFICATIONS -> if (prefs.notificationsEnabled) "Attive, riepilogo alle ${formatMinutes(prefs.eveningDigestMinutes)}" else "Spente"
+        SettingsSection.STUDY -> "${prefs.pomodoroFocusMinutes} min di studio, ${prefs.pomodoroBreakMinutes} di pausa"
+        SettingsSection.SCHOOL -> if (prefs.schoolGeofenceEnabled) "Attivo" else "Spento"
+        SettingsSection.DATA -> when {
+            backup.uri == null -> "Copia automatica spenta"
+            backup.lastError != null -> "La copia ha un problema"
+            backup.lastSuccessMillis > 0 -> "Copia salvata ${momentLabel(backup.lastSuccessMillis)}"
+            else -> "Copia automatica attiva"
+        }
+        SettingsSection.PRIVACY -> if (prefs.biometricLockEnabled) "Blocco all'apertura attivo" else "Blocco all'apertura spento"
+    }
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
+    ) {
+        SettingsSection.entries.forEachIndexed { index, section ->
+            if (index > 0) HorizontalDivider(color = visuals.cardBorderColor, modifier = Modifier.padding(start = 60.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable { onOpen(section) }.heightIn(min = 72.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(section.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(status(section), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }

@@ -72,33 +72,33 @@ enum class AttendanceType(val labelIt: String) {
 
 @Serializable
 enum class ThemeMode(val labelIt: String) {
-    SYSTEM("Sistema"),
+    SYSTEM("Come il telefono"),
     LIGHT("Chiaro"),
     DARK("Scuro")
 }
 
 @Serializable
-enum class GradientPreset(val labelIt: String, val subtitleIt: String) {
-    INDACO_ACCADEMICO("Indaco Accademico", "Zaffiro intenso e ardesia"),
-    AURORA_SMERALDO("Aurora Smeraldo", "Verde smeraldo e acqua marina"),
-    TRAMONTO_AMBRA("Tramonto Ambra", "Corallo caldo e ambra dorata"),
-    OCEANO_ARTICO("Oceano Artico", "Blu profondo e ghiaccio nordico"),
-    FORESTA_SALVIA("Bosco & Salvia", "Verde botanico e carta naturale"),
-    BORDEAUX_IMPERIALE("Bordeaux Imperiale", "Granato accademico e rosa antico")
+enum class GradientPreset(val labelIt: String) {
+    INDACO_ACCADEMICO("Indaco"),
+    AURORA_SMERALDO("Smeraldo"),
+    TRAMONTO_AMBRA("Ambra"),
+    OCEANO_ARTICO("Oceano"),
+    FORESTA_SALVIA("Salvia"),
+    BORDEAUX_IMPERIALE("Bordeaux")
 }
 
 @Serializable
 enum class FontPreset(val labelIt: String, val subtitleIt: String) {
-    MODERNO_GEOMETRICO("Plus Jakarta Sans", "Moderno, arioso e super leggibile"),
-    EDITORIALE_CLASSICO("Editoriale Accademico", "Titoli con grazie ed eleganza classica"),
-    COMPATTO_TECNICO("Tecnico & Tabulare", "Compatto con numeri monospazio"),
-    ALTA_LEGGIBILITA("OpenDyslexic", "Font ad alta leggibilità anti-affaticamento")
+    MODERNO_GEOMETRICO("Moderno", "Semplice e arioso"),
+    EDITORIALE_CLASSICO("Classico", "Titoli eleganti, come un libro"),
+    COMPATTO_TECNICO("Compatto", "Più testo in meno spazio"),
+    ALTA_LEGGIBILITA("OpenDyslexic", "Pensato per chi ha la dislessia")
 }
 
 @Serializable
 enum class DesignStyle(val labelIt: String, val shortIt: String, val subtitleIt: String) {
-    ELLIE_EDITORIAL("Ellie Editorial", "Stile B", "Carta avorio, bordi sottili, evidenziatore giallo e Timebox"),
-    APPSCUOLA_BENTO("Appscuola Bento", "Stile C", "Blu reale vivace, orario a blocchi pieni e card Bento")
+    ELLIE_EDITORIAL("Quaderno", "Quaderno", "Carta chiara ed evidenziatore giallo"),
+    APPSCUOLA_BENTO("Vivace", "Vivace", "Blu acceso e riquadri colorati")
 }
 
 @Serializable
@@ -109,8 +109,8 @@ enum class AppIconVariant(
     val aliasClassName: String
 ) {
     CLASSICA("Classica ValutaMi", "Icona di default con spunta smeraldo", false, "com.valutami.app.MainActivityAliasDefault"),
-    EDITORIAL("Editorial Paper", "Foglio avorio su antracite • Stile B", true, "com.valutami.app.MainActivityAliasEditorial"),
-    BENTO("Vivid Bento", "Griglia 2×2 colorata • Stile C", true, "com.valutami.app.MainActivityAliasBento"),
+    EDITORIAL("Editorial Paper", "Foglio avorio su antracite", true, "com.valutami.app.MainActivityAliasEditorial"),
+    BENTO("Vivid Bento", "Griglia colorata", true, "com.valutami.app.MainActivityAliasBento"),
     MIDNIGHT("Midnight Neon", "Anello ciano-lime su nero OLED", true, "com.valutami.app.MainActivityAliasMidnight")
 }
 
