@@ -53,7 +53,7 @@ fun buildValutaMiTypography(
             bodySmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 19.sp, letterSpacing = 0.35.sp),
             labelLarge = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 18.sp, letterSpacing = 0.3.sp),
             labelMedium = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.3.sp),
-            labelSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 11.5.sp, lineHeight = 16.sp, letterSpacing = 0.25.sp)
+            labelSmall = TextStyle(fontFamily = OpenDyslexicFontFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.25.sp)
         )
     }
 

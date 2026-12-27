@@ -1121,7 +1121,7 @@ fun HomeDashboardScreen(
             }
             if (todayLessons.isEmpty()) {
                 item {
-                    EmptyStateCard("Giornata libera!", "Nessuna lezione programmata oggi per questa carriera.")
+                    EmptyStateCard("Giornata libera!", "Oggi non hai lezioni in orario.")
                 }
             } else {
                 items(todayLessons, key = { it.id }) { slot ->

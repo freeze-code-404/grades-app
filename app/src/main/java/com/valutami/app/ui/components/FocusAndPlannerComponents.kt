@@ -162,7 +162,7 @@ fun MonoDurationPill(
         Text(
             text = formatDurationMono(minutes),
             fontFamily = JetBrainsMonoFontFamily,
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
