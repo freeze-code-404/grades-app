@@ -1,13 +1,13 @@
 <resources>
     <string name="app_name">ValutaMi</string>
     <string name="widget_name">Oggi</string>
-    <string name="widget_description">Media attuale, lezioni di oggi e prossime verifiche o esami.</string>
+    <string name="widget_description">La tua media, le lezioni di oggi e la prossima prova.</string>
     <string name="widget_timetable_name">Orario</string>
-    <string name="widget_timetable_description">Lezione in corso, prossima ora, aula e settimana A/B.</string>
+    <string name="widget_timetable_description">La lezione di adesso e quella dopo, con l\'aula.</string>
     <string name="widget_agenda_name">Agenda</string>
-    <string name="widget_agenda_description">Prossime verifiche, interrogazioni, compiti ed esami con countdown.</string>
+    <string name="widget_agenda_description">I prossimi impegni, da spuntare con un tocco.</string>
     <string name="widget_focus_name">Timer di studio</string>
-    <string name="widget_focus_description">Minuti studiati oggi, stato timer e avvio rapido Pomodoro.</string>
+    <string name="widget_focus_description">Quanto hai studiato oggi e un pulsante per iniziare.</string>
     <string name="widget_loading">Un attimo…</string>
     <string name="notif_channel_events_name">Verifiche ed Esami</string>
     <string name="notif_channel_events_desc">Preavvisi personalizzabili per verifiche, interrogazioni, esami e compiti.</string>

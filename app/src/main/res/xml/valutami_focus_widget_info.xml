@@ -6,6 +6,7 @@
     android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
+    android:previewImage="@drawable/widget_preview_focus"
     android:initialLayout="@layout/widget_loading"
     android:description="@string/widget_focus_description"
     android:configure="com.valutami.app.widget.WidgetConfigActivity"
