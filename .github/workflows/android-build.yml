@@ -30,6 +30,16 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Prepare Firebase configuration
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.VALUTAMI_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+          else
+            echo "No Firebase configuration: cloud sync stays off in this build."
+          fi
+
       - name: Run Unit Tests
         run: ./gradlew testDebugUnitTest --stacktrace
 

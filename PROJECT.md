@@ -106,9 +106,17 @@ invalid typed dates saved silently, exports left in cache, Back closing the app,
   account asks before merging, unreadable records are retried, account and cloud copy can be deleted from the app (Google Play rule).
   The rules in `firestore.rules` were tested on the Firestore emulator (18 checks).
 
-### Needed from the owner to turn sync on
-Firebase project with Google sign-in, database `valutami-db`, `firestore.rules` published, SHA-1 of the release key registered,
-`app/google-services.json` available to the build. Privacy policy and consent for minors before publishing.
+### Turning sync on (owner)
+1. Firebase project (free plan), Android app `com.valutami.app` with the SHA-1 of the release key:
+   `50:59:09:DB:40:7F:49:20:8C:07:74:94:0E:B6:87:32:F6:8A:D5:F2` (read from the published APKs).
+2. Authentication: enable Google. Then download `google-services.json` (after enabling, or the web client id is missing).
+3. Firestore: **`(default)`** database (a named one needs billing), European location (cannot be changed), production mode.
+   Publish `firestore.rules`.
+4. GitHub secret `VALUTAMI_GOOGLE_SERVICES_JSON` with the content of the file. The file is git-ignored: the repository is public.
+
+Without the file the app builds with sync off. Sign-in uses Credential Manager (`GOOGLE_WEB_CLIENT_ID` is read from the file).
+`FirestoreSyncTest` (androidTest) runs the real clients against the Firebase emulators. Privacy policy and consent for minors are needed
+before publishing.
 
 ## Backlog for P5
 - To-do, subject, attendance and university exam dialogs still use typed fields: move them to `EditorSheet`, `DatePill`, `TimePill`.

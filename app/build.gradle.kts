@@ -7,9 +7,22 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
-val hasGoogleServices = file("google-services.json").exists()
+val googleServicesFile = file("google-services.json")
+val hasGoogleServices = googleServicesFile.exists()
 if (hasGoogleServices) {
     apply(plugin = "com.google.gms.google-services")
+}
+
+// "Web client" id (type 3), which Google sign-in needs to talk to Firebase.
+val googleWebClientId: String = if (!hasGoogleServices) "" else {
+    @Suppress("UNCHECKED_CAST")
+    val root = groovy.json.JsonSlurper().parse(googleServicesFile) as Map<String, Any?>
+    val clients = root["client"] as? List<Map<String, Any?>> ?: emptyList()
+    clients.flatMap { it["oauth_client"] as? List<Map<String, Any?>> ?: emptyList() }
+        .firstOrNull { (it["client_type"] as? Number)?.toInt() == 3 }?.get("client_id") as? String ?: ""
+}
+if (hasGoogleServices && googleWebClientId.isEmpty()) {
+    logger.warn("google-services.json has no web client id: enable Google sign-in in Firebase and download it again.")
 }
 
 android {
@@ -25,7 +38,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_ENABLED", hasGoogleServices.toString())
-        buildConfigField("String", "FIRESTORE_DATABASE_ID", "\"valutami-db\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -125,11 +138,18 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.text.recognition)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

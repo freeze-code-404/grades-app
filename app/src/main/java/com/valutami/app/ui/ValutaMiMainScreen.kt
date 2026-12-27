@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.Alignment
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.Analytics
@@ -179,7 +181,7 @@ fun ValutaMiMainScreen(
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
+                snackbarHost = { if (!showSettings) SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (focusState.isActive && !focusState.isFullScreen) {
@@ -328,6 +330,11 @@ fun ValutaMiMainScreen(
                     vm = vm,
                     onBack = { showSettings = false }
                 )
+            }
+
+            // Settings cover the scaffold: without their own host, every message would be hidden behind them.
+            if (showSettings) {
+                SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
             }
 
             val activeRingtoneLabel = remember(

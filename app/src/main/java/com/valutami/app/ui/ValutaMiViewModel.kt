@@ -1415,7 +1415,7 @@ class ValutaMiViewModel(
             .onFailure { err -> showMessage(err.message ?: "Accesso non riuscito.") }
     }
 
-    fun signOutGoogle() {
+    fun signOutGoogle() = viewModelScope.launch {
         syncManager.signOut()
         showMessage("Account scollegato. I dati restano sul telefono.")
     }

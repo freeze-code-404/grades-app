@@ -2,13 +2,21 @@ package com.valutami.app.data.sync
 
 import android.app.Activity
 import android.content.Context
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
-import com.google.firebase.auth.FirebaseAuthWebException
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.OAuthProvider
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.valutami.app.BuildConfig
@@ -66,7 +74,7 @@ class FirebaseSyncManager(
 
     private fun auth(): FirebaseAuth? = if (isAvailable) FirebaseAuth.getInstance() else null
     private fun firestore(): FirebaseFirestore? =
-        if (isAvailable) FirebaseFirestore.getInstance(BuildConfig.FIRESTORE_DATABASE_ID) else null
+        if (isAvailable) FirebaseFirestore.getInstance() else null
 
     fun refreshAuthState(lastSyncMillis: Long = _state.value.lastSyncMillis) {
         val user = runCatching { auth()?.currentUser }.getOrNull()
@@ -85,11 +93,16 @@ class FirebaseSyncManager(
     }
 
     suspend fun signInWithGoogle(activity: Activity): Result<FirebaseUser> {
-        val firebaseAuth = auth() ?: return Result.failure(IllegalStateException(OFFLINE_MESSAGE))
+        val firebaseAuth = auth()
+        if (firebaseAuth == null || BuildConfig.GOOGLE_WEB_CLIENT_ID.isEmpty()) return Result.failure(IllegalStateException(OFFLINE_MESSAGE))
         return try {
-            val provider = OAuthProvider.newBuilder("google.com").addCustomParameter("prompt", "select_account").build()
-            val result = (firebaseAuth.pendingAuthResult ?: firebaseAuth.startActivityForSignInWithProvider(activity, provider)).await()
-            val user = result.user ?: return Result.failure(IllegalStateException("Accesso non riuscito. Riprova."))
+            val option = GetSignInWithGoogleOption.Builder(BuildConfig.GOOGLE_WEB_CLIENT_ID).build()
+            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+            val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+            check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) { "unexpected credential" }
+            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+            val user = firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await().user
+                ?: return Result.failure(IllegalStateException("Accesso non riuscito. Riprova."))
             refreshAuthState()
             Result.success(user)
         } catch (e: CancellationException) {
@@ -99,8 +112,10 @@ class FirebaseSyncManager(
         }
     }
 
-    fun signOut() {
+    suspend fun signOut() {
         auth()?.signOut()
+        // Next time Google asks again which account to use.
+        if (isAvailable) runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
         refreshAuthState()
     }
 
@@ -175,7 +190,9 @@ class FirebaseSyncManager(
             "Sei offline: riprovo appena torna la connessione."
         e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAUTHENTICATED -> "Accesso scaduto: accedi di nuovo con Google."
         e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED -> "Servizio pieno per oggi: riprovo più tardi."
-        e is FirebaseAuthWebException -> "Accesso annullato."
+        e is GetCredentialCancellationException -> "Accesso annullato."
+        e is NoCredentialException -> "Aggiungi prima un account Google nelle impostazioni del telefono."
+        e is GetCredentialProviderConfigurationException -> "Su questo telefono mancano i servizi Google, necessari per l'accesso."
         else -> "Qualcosa non ha funzionato. I tuoi dati sul telefono sono al sicuro, riprova più tardi."
     }
 }
