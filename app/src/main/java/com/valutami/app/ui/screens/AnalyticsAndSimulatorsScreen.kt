@@ -1,5 +1,13 @@
 package com.valutami.app.ui.screens
 
+import com.valutami.app.ui.components.SubjectPicker
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -146,7 +154,7 @@ fun AnalyticsAndSimulatorsScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
-                            label = "Min / Max / Mediana",
+                            label = "Più basso e più alto",
                             content = {
                                 Text(
                                     "${schoolSummary.minGrade?.let { String.format(Locale.ITALY, "%.1f", it) } ?: "—"} / ${schoolSummary.maxGrade?.let { String.format(Locale.ITALY, "%.1f", it) } ?: "—"}",
@@ -154,7 +162,7 @@ fun AnalyticsAndSimulatorsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             },
-                            subtitle = "Mediana ${formatAvg(schoolSummary.medianGrade)}",
+                            subtitle = "A metà c'è ${formatAvg(schoolSummary.medianGrade)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
@@ -224,7 +232,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Distribuzione voti (1–10)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Quante volte hai preso ogni voto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         DistributionBarChart(distribution = schoolSummary.gradeDistribution)
                     }
                 }
@@ -274,18 +282,18 @@ fun AnalyticsAndSimulatorsScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            if (career.type == CareerType.SCUOLA_MEDIA) "Simulatore Scrutinio Finale" else "Simulatore Scrutinio e Crediti",
+                            if (career.type == CareerType.SCUOLA_MEDIA) "Voti in pagella" else "Voti in pagella e crediti",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
                         Text(
-                            if (career.type == CareerType.SCUOLA_MEDIA) "Percorso: Scuola Media (1ª–3ª)" else "Anno configurato: ${career.schoolYearTier.labelIt}",
+                            if (career.type == CareerType.SCUOLA_MEDIA) "Come sarebbe oggi" else "Come sarebbe oggi, ${career.schoolYearTier.labelIt}",
                             style = MaterialTheme.typography.bodySmall,
                             color = visuals.heroMutedColor
                         )
                         schoolSummary.subjectStats.filter { it.overallAverage != null }.forEach { st ->
-                            val rounded = st.overallAverage!!.roundToInt().coerceIn(1, 10)
+                            val rounded = StudyAnalyticsCalculator.autoPagellaGrade(st.overallAverage!!)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(st.subject.name, style = MaterialTheme.typography.bodyMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 Text(
@@ -298,7 +306,7 @@ fun AnalyticsAndSimulatorsScreen(
                         schoolSummary.creditEstimate?.let { cred ->
                             Surface(color = Color.White.copy(alpha = 0.2f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    "Fascia crediti MIM (${cred.bandLabel}): ${cred.minCredits}–${cred.maxCredits} punti",
+                                    "Crediti: ${cred.minCredits}–${cred.maxCredits} (${cred.bandLabel})",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
@@ -328,7 +336,7 @@ fun AnalyticsAndSimulatorsScreen(
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatMiniCard(
-                            label = "Min / Max / Mediana",
+                            label = "Più basso e più alto",
                             content = {
                                 Text(
                                     "${uniSummary.minGrade ?: "—"} / ${uniSummary.maxGrade ?: "—"}",
@@ -336,13 +344,13 @@ fun AnalyticsAndSimulatorsScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                             },
-                            subtitle = "Mediana ${formatAvg(uniSummary.medianGrade)}",
+                            subtitle = "A metà c'è ${formatAvg(uniSummary.medianGrade)}",
                             modifier = Modifier.weight(1f)
                         )
                         StatMiniCard(
                             label = "Eccellenze",
                             content = { Text("${uniSummary.highGradesCount}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = visuals.successColor) },
-                            subtitle = "Voti ≥28 • ${uniSummary.lodeCount} lodi",
+                            subtitle = "Da 28 in su, ${uniSummary.lodeCount} lodi",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -356,7 +364,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Andamento media ponderata", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Andamento della media", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         TrendLineChart(
                             points = uniSummary.trendPoints,
                             minY = 18.0,
@@ -375,7 +383,7 @@ fun AnalyticsAndSimulatorsScreen(
                     modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Distribuzione voti (18–30)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Quante volte hai preso ogni voto", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         DistributionBarChart(distribution = uniSummary.gradeDistribution)
                     }
                 }
@@ -450,25 +458,24 @@ private fun StatMiniCard(
     }
 }
 
+/** Two questions a student really asks: "che voto mi serve?" and "e se prendo…?". No typing. */
 @Composable
 private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: String?) {
     val career = uiState.activeCareer ?: return
+    if (uiState.subjects.isEmpty()) return
     val visuals = LocalValutaMiVisuals.current
-    var selectedSubId by remember(uiState.subjects) { mutableStateOf(uiState.subjects.firstOrNull()?.id.orEmpty()) }
-    val subject = uiState.subjects.firstOrNull { it.id == selectedSubId }
-    var targetText by remember { mutableStateOf(subject?.targetGrade?.toString() ?: "7.5") }
-    var weightText by remember { mutableStateOf("100") }
-    val whatIfList = remember { mutableStateListOf<Pair<Double, Double>>() }
-    var simScoreText by remember { mutableStateOf("8.5") }
-
-    LaunchedEffect(subject?.id, subject?.targetGrade) {
-        subject?.let { targetText = String.format(Locale.US, "%.1f", it.targetGrade) }
+    var selectedSubId by remember(uiState.subjects) {
+        mutableStateOf(uiState.subjects.firstOrNull { s -> uiState.schoolGrades.any { it.subjectId == s.id } }?.id ?: uiState.subjects.first().id)
     }
-
-    val stats = subject?.let { SchoolPerformanceCalculator.computeSubjectStats(career, it, uiState.schoolGrades, selectedPeriodId) }
-    val subGrades = subject?.let { s ->
-        uiState.schoolGrades.filter { it.subjectId == s.id && (selectedPeriodId == null || it.periodId == selectedPeriodId) }
-    }.orEmpty()
+    val subject = uiState.subjects.firstOrNull { it.id == selectedSubId } ?: return
+    val grades = remember(uiState.schoolGrades, selectedSubId, selectedPeriodId) {
+        uiState.schoolGrades.filter { it.subjectId == selectedSubId && (selectedPeriodId == null || it.periodId == selectedPeriodId) }
+    }
+    var target by remember(subject.id, subject.targetGrade) { mutableFloatStateOf(subject.targetGrade.toFloat().coerceIn(5f, 10f)) }
+    var category by remember { mutableStateOf(GradeCategory.SCRITTO) }
+    var guesses by remember(selectedSubId) { mutableStateOf(emptyList<Pair<Double, GradeCategory>>()) }
+    var guess by remember(selectedSubId) { mutableFloatStateOf(7f) }
+    val needed = SchoolPerformanceCalculator.requiredNextGrade(career, grades, target.toDouble(), category = category)
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -476,68 +483,77 @@ private fun SchoolSimulatorCard(uiState: ValutaMiUiState, selectedPeriodId: Stri
         modifier = Modifier.fillMaxWidth().border(1.dp, visuals.cardBorderColor, RoundedCornerShape(20.dp))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Che voto mi serve? & What-if", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (uiState.subjects.isNotEmpty()) {
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    uiState.subjects.forEach { s ->
-                        FilterChip(selected = s.id == selectedSubId, onClick = { selectedSubId = s.id }, label = { Text(s.shortCode) })
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = targetText, onValueChange = { targetText = it }, label = { Text("Obiettivo media") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = weightText, onValueChange = { weightText = it }, label = { Text("Peso % prova") }, singleLine = true, modifier = Modifier.weight(1f))
-                }
-                if (stats != null) {
-                    val target = parseFiniteDouble(targetText)?.coerceIn(1.0, 10.0)
-                        ?: subject.targetGrade.takeIf { it.isFinite() }?.coerceIn(1.0, 10.0)
-                        ?: 7.0
-                    val weight = parsePositiveFiniteDouble(weightText)?.coerceIn(1.0, 500.0) ?: 100.0
-                    val res = SchoolPerformanceCalculator.calculateRequiredGrade(stats.weightedSum, stats.totalWeight, target, weight)
-                    Surface(
-                        color = if (res.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (res.isTargetReached) {
-                                TargetReachedPill()
-                            }
-                            Text(
-                                res.message,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (res.isTargetReached) visuals.successColor else MaterialTheme.colorScheme.primary
-                            )
-                            if (res.secondaryHint.isNotBlank()) {
-                                Text(res.secondaryHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-
-                // What-if simulator
-                Text("Simulazione What-if (non salva i dati)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(value = simScoreText, onValueChange = { simScoreText = it }, label = { Text("Voto ipotetico") }, singleLine = true, modifier = Modifier.weight(1f))
-                    Button(onClick = {
-                        parseFiniteDouble(simScoreText)?.takeIf { it in 1.0..10.0 }?.let {
-                            whatIfList.add(it to 100.0)
-                        }
-                    }) { Text("+ Simula") }
-                    if (whatIfList.isNotEmpty()) {
-                        OutlinedButton(onClick = { whatIfList.clear() }) { Text("Reset") }
-                    }
-                }
-                if (whatIfList.isNotEmpty()) {
-                    val simAvg = SchoolPerformanceCalculator.simulateWhatIf(subGrades, whatIfList)
+            Text("Che voto mi serve?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            SubjectPicker(uiState.subjects, selectedSubId, { id -> id?.let { selectedSubId = it } })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                GradeCategory.entries.forEach { c -> FilterChip(selected = category == c, onClick = { category = c }, label = { Text(c.labelIt) }) }
+            }
+            SliderRow("Voglio arrivare a", formatGrade(target.toDouble()), target, 5f..10f, 9) { target = it }
+            Surface(
+                color = if (needed.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        "Con ${whatIfList.joinToString { String.format(Locale.ITALY, "%.1f", it.first) }} → Media simulata: ${formatAvg(simAvg)}",
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
+                        needed.message,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (needed.isTargetReached) visuals.successColor else MaterialTheme.colorScheme.primary
                     )
+                    if (needed.secondaryHint.isNotBlank()) {
+                        Text(needed.secondaryHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
+
+            HorizontalDivider(color = visuals.cardBorderColor)
+            Text("E se prendo…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            SliderRow("Il prossimo voto", formatGrade(guess.toDouble()), guess, 1f..10f, 17) { guess = it }
+            val before = SchoolPerformanceCalculator.averageOf(career, grades)
+            val after = SchoolPerformanceCalculator.simulateWhatIf(career, grades, guesses + (guess.toDouble() to category))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("La media passa da ${formatAvg(before)} a", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(
+                    formatAvg(after),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if ((after ?: 0.0) >= career.passingGrade) visuals.successColor else MaterialTheme.colorScheme.error
+                )
+            }
+            if (guesses.isNotEmpty()) {
+                Text(
+                    "Contando anche: " + guesses.joinToString { formatGrade(it.first) },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { guesses = guesses + (guess.toDouble() to category) }, enabled = guesses.size < 6) { Text("Aggiungi un altro voto") }
+                if (guesses.isNotEmpty()) TextButton(onClick = { guesses = emptyList() }) { Text("Ricomincia") }
+            }
+            Text("È solo una prova: i tuoi voti non cambiano.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+private fun formatGrade(value: Double): String = String.format(Locale.ITALY, "%.2f", value).trimEnd('0').trimEnd(',')
+
+@Composable
+private fun SliderRow(label: String, valueLabel: String, value: Float, range: ClosedFloatingPointRange<Float>, steps: Int, onChange: (Float) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(valueLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+            colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
+            modifier = Modifier.semantics { contentDescription = label; stateDescription = valueLabel }
+        )
     }
 }
 
@@ -557,14 +573,12 @@ private fun UniversityDegreeSimulatorCard(
     var bonusPts by remember(career.id, career.estimatedBonusPoints) {
         mutableDoubleStateOf(career.estimatedBonusPoints.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0)
     }
-    var targetGpaText by remember(career.id, career.targetAverage) {
-        val safeTarget = career.targetAverage.takeIf { it.isFinite() }?.coerceIn(18.0, 30.0) ?: 28.0
-        mutableStateOf(String.format(Locale.US, "%.1f", safeTarget))
+    var targetGpa by remember(career.id, career.targetAverage) {
+        mutableDoubleStateOf(career.targetAverage.takeIf { it.isFinite() }?.coerceIn(18.0, 30.0) ?: 28.0)
     }
-    var targetGpaError by remember { mutableStateOf<String?>(null) }
     var showScreenLockDialog by remember { mutableStateOf(false) }
-    var whatIfGrade by remember { mutableStateOf("28") }
-    var whatIfCfu by remember { mutableStateOf("9") }
+    var whatIfGrade by remember { mutableFloatStateOf(28f) }
+    var whatIfCfu by remember { mutableFloatStateOf(9f) }
     val simulatedExams = remember { mutableStateListOf<Pair<Double, Int>>() }
 
     val (simWeighted, simDegreeBase) = UniversityPerformanceCalculator.simulateWhatIf(
@@ -575,9 +589,6 @@ private fun UniversityDegreeSimulatorCard(
     val base110 = (currentWeighted ?: 0.0) * career.degreeBaseMultiplier + career.degreeBaseOffset
     val forecast110 = if (currentWeighted != null) (base110 + thesisPts + bonusPts).coerceIn(0.0, 113.0) else null
     val remaining = (career.totalTargetCfu - currentCfu).coerceAtLeast(0)
-    val fallbackTargetGpa = career.targetAverage.takeIf { it.isFinite() }?.coerceIn(18.0, 30.0) ?: 28.0
-    val parsedTargetGpa = parseFiniteDouble(targetGpaText)?.takeIf { it in 18.0..30.0 }
-    val targetGpa = parsedTargetGpa ?: fallbackTargetGpa
     val gpaEval = UniversityPerformanceCalculator.evaluateGpaTarget(currentWeighted, currentCfu, remaining, targetGpa)
     val safeLode = career.lodeValue.takeIf { it.isFinite() && it >= 30.0 } ?: 30.0
     val protectOwnerActions = uiState.preferences.protectSensitiveActions || uiState.preferences.biometricLockEnabled
@@ -612,18 +623,7 @@ private fun UniversityDegreeSimulatorCard(
                 }
             }
 
-            OutlinedTextField(
-                value = targetGpaText,
-                onValueChange = {
-                    targetGpaText = it
-                    targetGpaError = null
-                },
-                label = { Text("Obiettivo media ponderata (18–30)") },
-                singleLine = true,
-                isError = targetGpaError != null,
-                supportingText = targetGpaError?.let { msg -> { Text(msg) } },
-                modifier = Modifier.fillMaxWidth()
-            )
+            SliderRow("Media che voglio", formatGrade(targetGpa), targetGpa.toFloat(), 18f..30f, 23) { targetGpa = Math.round(it * 2) / 2.0 }
             Surface(
                 color = if (gpaEval.isTargetReached) visuals.successContainer else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(12.dp),
@@ -636,20 +636,14 @@ private fun UniversityDegreeSimulatorCard(
                 }
             }
 
-            Text("Punti tesi: +${String.format(Locale.ITALY, "%.1f", thesisPts)}")
-            Slider(value = thesisPts.toFloat(), onValueChange = { thesisPts = it.toDouble() }, valueRange = 0f..12f)
-            Text("Punti bonus (in corso/Erasmus): +${String.format(Locale.ITALY, "%.1f", bonusPts)}")
-            Slider(value = bonusPts.toFloat(), onValueChange = { bonusPts = it.toDouble() }, valueRange = 0f..5f)
+            SliderRow("Punti della tesi", "+" + formatGrade(thesisPts), thesisPts.toFloat(), 0f..12f, 23) { thesisPts = Math.round(it * 2) / 2.0 }
+            SliderRow("Punti extra (in corso, Erasmus…)", "+" + formatGrade(bonusPts), bonusPts.toFloat(), 0f..5f, 9) { bonusPts = Math.round(it * 2) / 2.0 }
             OutlinedButton(onClick = {
-                if (parsedTargetGpa == null) {
-                    targetGpaError = "Inserisci una media obiettivo valida tra 18 e 30."
-                    return@OutlinedButton
-                }
                 val safeThesis = thesisPts.takeIf { it.isFinite() }?.coerceIn(0.0, 12.0) ?: 0.0
                 val safeBonus = bonusPts.takeIf { it.isFinite() }?.coerceIn(0.0, 5.0) ?: 0.0
                 val saveBlock: () -> Unit = {
                     vm.updateCareerFormulas(
-                        career.copy(targetAverage = parsedTargetGpa),
+                        career.copy(targetAverage = targetGpa),
                         career.plusModifier, career.minusModifier, career.halfModifier, career.passingGrade,
                         career.categoryAverageMode, career.schoolYearTier, safeLode, career.totalTargetCfu,
                         career.degreeBaseMultiplier, career.degreeBaseOffset, safeThesis, safeBonus
@@ -671,24 +665,19 @@ private fun UniversityDegreeSimulatorCard(
                 } else {
                     saveBlock()
                 }
-            }) { Text("Salva tesi, bonus e obiettivo") }
+            }) { Text("Salva") }
 
-            Text("Simulatore esami futuri (What-if)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(value = whatIfGrade, onValueChange = { whatIfGrade = it }, label = { Text("Voto") }, singleLine = true, modifier = Modifier.weight(1f))
-                OutlinedTextField(value = whatIfCfu, onValueChange = { whatIfCfu = it }, label = { Text("CFU") }, singleLine = true, modifier = Modifier.weight(1f))
-                Button(onClick = {
-                    val g = parseFiniteDouble(whatIfGrade)?.coerceIn(18.0, safeLode) ?: 28.0
-                    val c = whatIfCfu.trim().toIntOrNull()?.coerceIn(1, 30) ?: 6
-                    simulatedExams.add(g to c)
-                }) { Text("+") }
-            }
+            HorizontalDivider(color = visuals.cardBorderColor)
+            Text("E se passo un esame con…", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            SliderRow("Voto", whatIfGrade.roundToInt().toString(), whatIfGrade, 18f..30f, 11) { whatIfGrade = it }
+            SliderRow("CFU", whatIfCfu.roundToInt().toString(), whatIfCfu, 1f..18f, 16) { whatIfCfu = it }
+            OutlinedButton(onClick = { simulatedExams.add(whatIfGrade.roundToInt().toDouble() to whatIfCfu.roundToInt()) }) { Text("Aggiungi alla prova") }
             if (simulatedExams.isNotEmpty()) {
                 Text(
-                    "Simulati: ${simulatedExams.joinToString { "${it.first.toInt()}(${it.second})" }} → Media: ${formatAvg(simWeighted)} • Laurea: ${simDegreeBase?.let { String.format(Locale.ITALY, "%.1f/110", it) } ?: "—"}",
+                    "Con ${simulatedExams.joinToString { "${it.first.toInt()} da ${it.second} CFU" }}: media ${formatAvg(simWeighted)}, laurea ${simDegreeBase?.let { String.format(Locale.ITALY, "%.1f", it) } ?: "—"}",
                     fontWeight = FontWeight.Bold
                 )
-                OutlinedButton(onClick = { simulatedExams.clear() }) { Text("Azzera simulazione") }
+                OutlinedButton(onClick = { simulatedExams.clear() }) { Text("Ricomincia") }
             }
         }
     }

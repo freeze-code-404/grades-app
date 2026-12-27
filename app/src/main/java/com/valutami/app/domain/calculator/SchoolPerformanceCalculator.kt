@@ -9,7 +9,6 @@ import com.valutami.app.data.local.entities.SchoolYearTier
 import com.valutami.app.data.local.entities.SubjectEntity
 import java.util.Locale
 import kotlin.math.ceil
-import kotlin.math.round
 import kotlin.math.sqrt
 
 data class TrendPoint(
@@ -129,13 +128,7 @@ object SchoolPerformanceCalculator {
         val totalW = counting.sumOf { it.weightPercent / 100.0 }
         val weightedSum = counting.sumOf { it.numericValue * (it.weightPercent / 100.0) }
 
-        val overall = when (career.categoryAverageMode) {
-            CategoryAverageMode.UNIFIED_WEIGHTED -> computeWeightedAverage(subjectGrades)
-            CategoryAverageMode.MEAN_OF_CATEGORIES -> {
-                val cats = listOfNotNull(written, oral, practical)
-                if (cats.isEmpty()) null else cats.average()
-            }
-        }
+        val overall = averageOf(career, subjectGrades)
 
         val numericVals = counting.map { it.numericValue }
         val sortedByDate = counting.sortedBy { it.dateEpochDay }
@@ -219,12 +212,12 @@ object SchoolPerformanceCalculator {
                 (periodId == null || it.periodId == periodId) &&
                     it.countsInAverage &&
                     it.weightPercent > 0.0 &&
-                    round(it.numericValue).toInt().coerceIn(1, 10) == bucket
+                    StudyAnalyticsCalculator.autoPagellaGrade(it.numericValue) == bucket
             }
         }
 
         val scrutinioRows = stats.filter { it.overallAverage != null }.map {
-            ScrutinioRow(it.subject, it.overallAverage, round(it.overallAverage!!).toInt().coerceIn(1, 10))
+            ScrutinioRow(it.subject, it.overallAverage, StudyAnalyticsCalculator.autoPagellaGrade(it.overallAverage!!))
         }
         val creditEstimate = if (career.type != CareerType.SCUOLA_MEDIA && scrutinioRows.isNotEmpty()) {
             estimateCredits(career.schoolYearTier, scrutinioRows.map { it.proposedFinalGrade }.average())
@@ -234,7 +227,7 @@ object SchoolPerformanceCalculator {
         val closestUpgrade = stats
             .mapNotNull { st ->
                 val avg = st.overallAverage ?: return@mapNotNull null
-                val curRounded = round(avg).toInt().coerceIn(1, 10)
+                val curRounded = StudyAnalyticsCalculator.autoPagellaGrade(avg)
                 if (curRounded >= 10) return@mapNotNull null
                 val nextThreshold = curRounded + 0.5
                 val missing = nextThreshold - avg
@@ -278,7 +271,65 @@ object SchoolPerformanceCalculator {
         nextWeightPercent: Double = 100.0
     ): RequiredGradeResult {
         val wNew = (nextWeightPercent / 100.0).coerceAtLeast(0.01)
-        if (currentTotalWeight <= 0.0) {
+        return evaluateTarget(
+            currentAverage = if (currentTotalWeight > 0.0) currentWeightedSum / currentTotalWeight else null,
+            requiredScore = (targetAverage * (currentTotalWeight + wNew) - currentWeightedSum) / wNew,
+            targetAverage = targetAverage,
+            nextWeightPercent = nextWeightPercent,
+            testsNeeded = { score -> testsNeeded(currentWeightedSum, currentTotalWeight, targetAverage, wNew, score) }
+        )
+    }
+
+    /**
+     * The grade needed in the next test of [category], with the same average used everywhere else
+     * for this career. With "media delle categorie" only the average of that category moves.
+     */
+    fun requiredNextGrade(
+        career: CareerEntity,
+        subjectGrades: List<SchoolGradeEntity>,
+        targetAverage: Double,
+        nextWeightPercent: Double = 100.0,
+        category: GradeCategory = GradeCategory.SCRITTO
+    ): RequiredGradeResult {
+        val counting = subjectGrades.filter { it.countsInAverage && it.weightPercent > 0.0 }
+        fun sum(list: List<SchoolGradeEntity>) = list.sumOf { it.numericValue * (it.weightPercent / 100.0) }
+        fun weight(list: List<SchoolGradeEntity>) = list.sumOf { it.weightPercent / 100.0 }
+        if (career.categoryAverageMode == CategoryAverageMode.UNIFIED_WEIGHTED || counting.isEmpty()) {
+            return calculateRequiredGrade(sum(counting), weight(counting), targetAverage, nextWeightPercent)
+        }
+        val wNew = (nextWeightPercent / 100.0).coerceAtLeast(0.01)
+        val (same, others) = counting.partition { it.category == category }
+        val otherAverages = others.groupBy { it.category }.values.mapNotNull { computeWeightedAverage(it) }
+        val categoryTarget = targetAverage * (otherAverages.size + 1) - otherAverages.sum()
+        return evaluateTarget(
+            currentAverage = averageOf(career, counting),
+            requiredScore = (categoryTarget * (weight(same) + wNew) - sum(same)) / wNew,
+            targetAverage = targetAverage,
+            nextWeightPercent = nextWeightPercent,
+            testsNeeded = { score -> testsNeeded(sum(same), weight(same), categoryTarget, wNew, score) }
+        )
+    }
+
+    /** Average of one subject, following the formula chosen for the career. */
+    fun averageOf(career: CareerEntity, subjectGrades: List<SchoolGradeEntity>): Double? = when (career.categoryAverageMode) {
+        CategoryAverageMode.UNIFIED_WEIGHTED -> computeWeightedAverage(subjectGrades)
+        CategoryAverageMode.MEAN_OF_CATEGORIES ->
+            subjectGrades.groupBy { it.category }.values.mapNotNull { computeWeightedAverage(it) }.takeIf { it.isNotEmpty() }?.average()
+    }
+
+    /** How many tests graded [score] bring the average to [target]; null when they never do. */
+    private fun testsNeeded(sum: Double, weight: Double, target: Double, testWeight: Double, score: Double): Int? =
+        if (score <= target + 1e-9) null
+        else ceil((target * weight - sum) / (testWeight * (score - target)) - 1e-9).toInt().coerceAtLeast(2)
+
+    private fun evaluateTarget(
+        currentAverage: Double?,
+        requiredScore: Double,
+        targetAverage: Double,
+        nextWeightPercent: Double,
+        testsNeeded: (score: Double) -> Int?
+    ): RequiredGradeResult {
+        if (currentAverage == null) {
             val req = targetAverage.coerceIn(1.0, 10.0)
             return RequiredGradeResult(
                 requiredScore = req,
@@ -296,8 +347,8 @@ object SchoolPerformanceCalculator {
             )
         }
 
-        val currentAvg = currentWeightedSum / currentTotalWeight
-        val req = (targetAverage * (currentTotalWeight + wNew) - currentWeightedSum) / wNew
+        val currentAvg: Double = currentAverage
+        val req = requiredScore
         val delta = currentAvg - targetAverage
 
         if (currentAvg + 1e-6 >= targetAverage) {
@@ -358,12 +409,8 @@ object SchoolPerformanceCalculator {
                 secondaryHint = "Media attuale ${fmt(currentAvg)} (${fmt(delta)} rispetto all'obiettivo)."
             )
             else -> {
-                val assumedScore = 9.0
-                val n = if (assumedScore > targetAverage) {
-                    ceil((targetAverage * currentTotalWeight - currentWeightedSum) / (wNew * (assumedScore - targetAverage))).toInt().coerceAtLeast(2)
-                } else {
-                    10
-                }
+                val with9 = testsNeeded(9.0)
+                val n = with9 ?: testsNeeded(10.0)
                 RequiredGradeResult(
                     requiredScore = req,
                     requiredNumeric = req,
@@ -371,65 +418,53 @@ object SchoolPerformanceCalculator {
                     isAlreadyGuaranteed = false,
                     isAchievableInOneTest = false,
                     isImpossibleInOneTest = true,
-                    suggestedCountToReach = n,
+                    suggestedCountToReach = n ?: 0,
                     currentAverage = currentAvg,
                     targetDelta = delta,
                     maintenanceNumeric = null,
-                    message = "Servirebbe ${fmt(req)} (oltre il 10). Con voti da 9 servono circa $n prove.",
+                    message = when {
+                        n == null -> "Con le prossime prove non si arriva più a ${fmt(targetAverage)}: scegli un obiettivo più vicino."
+                        with9 != null -> "Una prova sola non basta. Con voti da 9 ne servono circa $n."
+                        else -> "Una prova sola non basta. Con voti da 10 ne servono circa $n."
+                    },
                     secondaryHint = "Media attuale ${fmt(currentAvg)} (${fmt(delta)} rispetto a ${fmt(targetAverage)})."
                 )
             }
         }
     }
 
+    /** Average of a subject if the [hypothetical] grades (value, category) were added, each with full weight. */
     fun simulateWhatIf(
+        career: CareerEntity,
         existingGrades: List<SchoolGradeEntity>,
-        hypotheticalGrades: List<Pair<Double, Double>> // (voto, pesoPercent)
+        hypothetical: List<Pair<Double, GradeCategory>>
     ): Double? {
-        val validExisting = existingGrades.filter {
-            it.countsInAverage && it.weightPercent.isFinite() && it.weightPercent > 0.0 && it.numericValue.isFinite()
+        val extra = hypothetical.filter { it.first.isFinite() }.mapIndexed { i, (value, category) ->
+            SchoolGradeEntity(id = "ipotesi-$i", careerId = career.id, subjectId = "", periodId = "", numericValue = value, displayLabel = "", category = category, dateEpochDay = 0L)
         }
-        val baseSum = validExisting.sumOf { it.numericValue * (it.weightPercent / 100.0) }
-        val baseW = validExisting.sumOf { it.weightPercent / 100.0 }
-        val validExtra = hypotheticalGrades.filter { (v, p) -> v.isFinite() && p.isFinite() && p > 0.0 }
-        val extraSum = validExtra.sumOf { (v, p) -> v * (p / 100.0) }
-        val extraW = validExtra.sumOf { (_, p) -> p / 100.0 }
-        val totW = baseW + extraW
-        return if (totW <= 0.0) null else (baseSum + extraSum) / totW
+        return averageOf(career, existingGrades.filter { it.numericValue.isFinite() && it.weightPercent.isFinite() } + extra)
     }
 
     /**
-     * Tabella ministeriale MIM Crediti Scolastici (Allegato A D.Lgs. 62/2017).
+     * Credito scolastico, Allegato A del D.Lgs. 62/2017: 40 points in three years (12 + 13 + 15).
+     * Below 6 the table does not apply in the ordinary way and the class council decides: no number is shown.
      */
     fun estimateCredits(tier: SchoolYearTier, roundedFinalAverage: Double): CreditEstimate? {
-        val (minC, maxC, band) = when (tier) {
-            SchoolYearTier.SCUOLA_MEDIA -> return null
-            SchoolYearTier.BIENNIO -> return null
-            SchoolYearTier.TERZO_ANNO -> when {
-                roundedFinalAverage < 6.0 -> Triple(0, 0, "Media < 6 (ammissione con recupero)")
-                roundedFinalAverage == 6.0 -> Triple(7, 8, "M = 6")
-                roundedFinalAverage <= 7.0 -> Triple(8, 9, "6 < M ≤ 7")
-                roundedFinalAverage <= 8.0 -> Triple(9, 10, "7 < M ≤ 8")
-                roundedFinalAverage <= 9.0 -> Triple(10, 11, "8 < M ≤ 9")
-                else -> Triple(11, 12, "9 < M ≤ 10")
-            }
-            SchoolYearTier.QUARTO_ANNO -> when {
-                roundedFinalAverage < 6.0 -> Triple(0, 0, "Media < 6 (ammissione con recupero)")
-                roundedFinalAverage == 6.0 -> Triple(8, 9, "M = 6")
-                roundedFinalAverage <= 7.0 -> Triple(9, 10, "6 < M ≤ 7")
-                roundedFinalAverage <= 8.0 -> Triple(10, 11, "7 < M ≤ 8")
-                roundedFinalAverage <= 9.0 -> Triple(11, 12, "8 < M ≤ 9")
-                else -> Triple(12, 13, "9 < M ≤ 10")
-            }
-            SchoolYearTier.QUINTO_ANNO -> when {
-                roundedFinalAverage < 6.0 -> Triple(0, 0, "Media < 6 (non ammesso)")
-                roundedFinalAverage == 6.0 -> Triple(9, 10, "M = 6")
-                roundedFinalAverage <= 7.0 -> Triple(10, 11, "6 < M ≤ 7")
-                roundedFinalAverage <= 8.0 -> Triple(11, 12, "7 < M ≤ 8")
-                roundedFinalAverage <= 9.0 -> Triple(12, 13, "8 < M ≤ 9")
-                else -> Triple(13, 15, "9 < M ≤ 10")
-            }
+        if (roundedFinalAverage < 6.0) return null
+        val band = when {
+            roundedFinalAverage == 6.0 -> 0
+            roundedFinalAverage <= 7.0 -> 1
+            roundedFinalAverage <= 8.0 -> 2
+            roundedFinalAverage <= 9.0 -> 3
+            else -> 4
         }
-        return CreditEstimate(roundedFinalAverage, minC, maxC, band)
+        val lowest = when (tier) {
+            SchoolYearTier.SCUOLA_MEDIA, SchoolYearTier.BIENNIO -> return null
+            SchoolYearTier.TERZO_ANNO -> listOf(7, 8, 9, 10, 11)
+            SchoolYearTier.QUARTO_ANNO -> listOf(8, 9, 10, 11, 12)
+            SchoolYearTier.QUINTO_ANNO -> listOf(9, 10, 11, 13, 14)
+        }[band]
+        val label = listOf("media 6", "media fino a 7", "media fino a 8", "media fino a 9", "media oltre 9")[band]
+        return CreditEstimate(roundedFinalAverage, lowest, lowest + 1, label)
     }
 }

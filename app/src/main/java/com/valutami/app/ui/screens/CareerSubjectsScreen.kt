@@ -802,7 +802,7 @@ private fun SubjectDetailView(
             // Interactive Syllabus / Topics Checklist
             if (career.type.isSchool1To10) {
                 val stats = SchoolPerformanceCalculator.computeSubjectStats(career, subject, uiState.schoolGrades)
-                val req = SchoolPerformanceCalculator.calculateRequiredGrade(stats.weightedSum, stats.totalWeight, subject.targetGrade)
+                val req = SchoolPerformanceCalculator.requiredNextGrade(career, subjectGrades, subject.targetGrade)
                 item {
                     Card(
                         shape = RoundedCornerShape(18.dp),

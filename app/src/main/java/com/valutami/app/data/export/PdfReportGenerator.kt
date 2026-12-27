@@ -76,17 +76,16 @@ object PdfReportAnalyticsBuilder {
         val isSchool = career.type.isSchool1To10
         return if (isSchool) {
             val summary = SchoolPerformanceCalculator.computeSummary(career, subjects, schoolGrades)
-            val att = AttendanceCalculator.computeSchoolSummary(attendance, subjects)
+            val att = AttendanceCalculator.computeSchoolSummary(attendance, subjects, career.annualSchoolHours, career.maxAbsencePercent)
             val bars = summary.subjectStats.filter { it.overallAverage != null }.map { st ->
-                val req = SchoolPerformanceCalculator.calculateRequiredGrade(
-                    currentWeightedSum = st.weightedSum,
-                    currentTotalWeight = st.totalWeight,
-                    targetAverage = st.subject.targetGrade
+                val req = SchoolPerformanceCalculator.requiredNextGrade(
+                    career, schoolGrades.filter { it.subjectId == st.subject.id }, st.subject.targetGrade
                 )
                 val note = when {
                     req.isTargetReached -> "Obiettivo OK (+${String.format(Locale.ITALY, "%.2f", (req.targetDelta ?: 0.0))})"
                     req.isAchievableInOneTest -> "Serve ${String.format(Locale.ITALY, "%.2f", req.requiredScore)}"
-                    else -> "Circa ${req.suggestedCountToReach} prove da 9"
+                    req.suggestedCountToReach > 0 -> "Servono circa ${req.suggestedCountToReach} prove"
+                    else -> "Obiettivo troppo lontano"
                 }
                 PdfSubjectComparisonRow(
                     name = st.subject.name,

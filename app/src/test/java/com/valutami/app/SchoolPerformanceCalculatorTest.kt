@@ -69,7 +69,7 @@ class SchoolPerformanceCalculatorTest {
         val grades = listOf(
             SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L)
         )
-        val simulated = SchoolPerformanceCalculator.simulateWhatIf(grades, listOf(8.0 to 100.0, 10.0 to 100.0))
+        val simulated = SchoolPerformanceCalculator.simulateWhatIf(career, grades, listOf(8.0 to GradeCategory.SCRITTO, 10.0 to GradeCategory.ORALE))
         assertEquals(8.0, simulated!!, 0.001)
     }
 
@@ -77,12 +77,55 @@ class SchoolPerformanceCalculatorTest {
     fun estimateCreditsMatchesMimBands() {
         assertNull(SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.BIENNIO, 8.5))
         val fifth = SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.QUINTO_ANNO, 9.2)!!
-        assertEquals(13, fifth.minCredits)
+        assertEquals(14, fifth.minCredits)
         assertEquals(15, fifth.maxCredits)
 
         val fourth = SchoolPerformanceCalculator.estimateCredits(SchoolYearTier.QUARTO_ANNO, 7.5)!!
         assertEquals(10, fourth.minCredits)
         assertEquals(11, fourth.maxCredits)
+    }
+
+    @Test
+    fun creditsAddUpToFortyAndSayNothingBelowSix() {
+        val tiers = listOf(SchoolYearTier.TERZO_ANNO, SchoolYearTier.QUARTO_ANNO, SchoolYearTier.QUINTO_ANNO)
+        assertEquals(40, tiers.sumOf { SchoolPerformanceCalculator.estimateCredits(it, 9.5)!!.maxCredits })
+        assertEquals(listOf(7, 8, 9), tiers.map { SchoolPerformanceCalculator.estimateCredits(it, 6.0)!!.minCredits })
+        assertEquals(listOf(10, 11, 13), tiers.map { SchoolPerformanceCalculator.estimateCredits(it, 8.4)!!.minCredits })
+        tiers.forEach { assertNull(SchoolPerformanceCalculator.estimateCredits(it, 5.9)) }
+    }
+
+    @Test
+    fun halfPointsRoundUpEverywhere() {
+        listOf(5.5 to 6, 6.5 to 7, 7.5 to 8, 8.5 to 9).forEach { (average, expected) ->
+            val grades = listOf(SchoolGradeEntity("g", "c1", "s1", "p1", average, "", GradeCategory.SCRITTO, 100.0, true, 1L))
+            val summary = SchoolPerformanceCalculator.computeSummary(career, listOf(math), grades)
+            assertEquals(1, summary.gradeDistribution[expected])
+        }
+    }
+
+    @Test
+    fun theRequiredGradeReallyReachesTheTargetWithBothFormulas() {
+        val grades = listOf(
+            SchoolGradeEntity("g1", "c1", "s1", "p1", 6.0, "6", GradeCategory.SCRITTO, 100.0, true, 1L),
+            SchoolGradeEntity("g2", "c1", "s1", "p1", 6.5, "6½", GradeCategory.SCRITTO, 50.0, true, 2L),
+            SchoolGradeEntity("g3", "c1", "s1", "p1", 7.0, "7", GradeCategory.ORALE, 100.0, true, 3L)
+        )
+        for (mode in CategoryAverageMode.entries) for (category in GradeCategory.entries) {
+            val c = career.copy(categoryAverageMode = mode)
+            val res = SchoolPerformanceCalculator.requiredNextGrade(c, grades, 7.0, category = category)
+            val after = SchoolPerformanceCalculator.simulateWhatIf(c, grades, listOf(res.requiredScore to category))
+            assertEquals("$mode $category", 7.0, after!!, 0.001)
+            assertEquals(SchoolPerformanceCalculator.averageOf(c, grades)!!, res.currentAverage!!, 0.001)
+        }
+    }
+
+    @Test
+    fun unreachableTargetsAreSaidClearly() {
+        val low = SchoolPerformanceCalculator.calculateRequiredGrade(10.0, 2.0, 9.0)
+        assertTrue(low.message, "voti da 10" in low.message)
+        assertEquals(8, low.suggestedCountToReach)
+        val never = SchoolPerformanceCalculator.calculateRequiredGrade(10.0, 2.0, 10.0)
+        assertTrue(never.message, "non si arriva" in never.message)
     }
 
     @Test
@@ -170,8 +213,7 @@ class SchoolPerformanceCalculatorTest {
         assertEquals(2, summary.gradeDistribution.values.sum())
 
         val sim = SchoolPerformanceCalculator.simulateWhatIf(
-            existingGrades = grades,
-            hypotheticalGrades = listOf(9.0 to -50.0, 10.0 to 0.0, Double.NaN to 100.0)
+            career, grades, listOf(Double.NaN to GradeCategory.SCRITTO)
         )
         assertEquals(6.5, sim!!, 0.001)
     }
