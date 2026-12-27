@@ -55,7 +55,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | DONE | `5776a1c` + QA fixes |
 | P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | DONE | see `feat(v2.6.0-p3)` |
 | P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | #8 and #11 DONE; #7 on hold (AI service not chosen) | see `feat(v2.6.0-p4)` |
-| P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
+| P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | DONE | see `feat(v2.6.0-p5)` |
 | P6 | Security Audit, Release Readiness, R8/CI, Real-Screen Roborazzi & Interactive Emulator QA | #21 | P1–P5 | PLANNED | pending |
 
 ## Fase 4 — Note sull'assistente AI (#7)
@@ -118,11 +118,21 @@ Without the file the app builds with sync off. Sign-in uses Credential Manager (
 `FirestoreSyncTest` (androidTest) runs the real clients against the Firebase emulators. Privacy policy and consent for minors are needed
 before publishing.
 
-## Backlog for P5
-- To-do, subject, attendance and university exam dialogs still use typed fields: move them to `EditorSheet`, `DatePill`, `TimePill`.
-- Settings: split the long page into sections; "?" explanations; guide and tutorial.
-- Truncated `...` subtitles in the Settings style cards.
+## Fase 5 — Guida, tutorial e interfaccia
+- `domain/help/HelpTopic.kt`: the only place for explanations; the "?" (`HelpDot`, `HelpText`) and the guide read from it.
+  `HelpTopicTest` checks that the examples match the real calculators.
+- `ui/onboarding/AppTour.kt`: tour on the real app; a target is any composable with `Modifier.tourTarget(...)`.
+- Settings: a menu with the state of each section (`SettingsSection`); no more single long page.
+- Every editor is an `EditorSheet`; numbers use `SliderRow` / `StepperRow`, grades their pickers.
+- Averages: always through `SchoolPerformanceCalculator.averageOf` and `requiredNextGrade`, which follow the formula of the career.
+  Rounding: `StudyAnalyticsCalculator.autoPagellaGrade` only. School credits: Allegato A, D.Lgs. 62/2017.
+
+## Backlog for P6
 - Widget picker previews (the launcher shows only the app icon).
+- Support e-mail shown by Google sign-in: replace the personal address with a dedicated one before publishing.
+- Text of the GitHub release in `android-build.yml` is still the one of 2.1.0, and so is the fallback name of test APKs.
+- Privacy policy and consent for minors before opening sync to the public. Licence of the code not chosen.
+- Checks on a real phone with Android 10+: Google sign-in, sync between two phones, Drive backup after 24 hours.
 
 ## UI rules
 - Editors use `EditorSheet`; dates and times are picked, never typed. Nothing personal (grade, subject) is preselected.
