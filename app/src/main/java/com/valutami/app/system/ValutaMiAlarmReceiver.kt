@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.valutami.app.R
 import com.valutami.app.ValutaMiApplication
+import com.valutami.app.data.local.UserPreferences
 import com.valutami.app.data.local.entities.AgendaEventType
 import com.valutami.app.data.local.entities.CareerType
 import com.valutami.app.domain.notifications.PostEventPrompts
@@ -46,18 +47,10 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
         val attempt = intent.getIntExtra(EXTRA_ATTEMPT, 0)
 
         when (action) {
-            ACTION_DISMISS_ALARM -> {
-                RingtonePlayer.stop()
-                if (notificationId != 0) {
-                    NotificationManagerCompat.from(context).cancel(notificationId)
-                }
-            }
+            ACTION_DISMISS_ALARM -> UrgentAlarmService.dismiss(context, notificationId)
 
             ACTION_SNOOZE -> {
-                RingtonePlayer.stop()
-                if (notificationId != 0) {
-                    NotificationManagerCompat.from(context).cancel(notificationId)
-                }
+                UrgentAlarmService.dismiss(context, notificationId)
                 val isSample = intent.getBooleanExtra(EXTRA_IS_SAMPLE, false) ||
                     entityId == "sample" ||
                     entityId == "sample_post_event"
@@ -112,7 +105,6 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                 if (ev.isDeleted || ev.isCompleted) return
                 val subjectName = ev.subjectId?.let { app.database.dao().getSubjectById(it)?.name }
                 val offsetMin = intent.getIntExtra(EXTRA_OFFSET_MINUTES, 60)
-                val offsetLabel = ExactAlarmScheduler.formatOffsetLabelIt(offsetMin)
                 val notifId = notifIdFor(SmartNotificationScheduler.BAND_EVENT_REMINDER, ev.id)
                 val openPi = SmartNotificationScheduler.buildMainActivityPendingIntent(
                     context = context,
@@ -134,9 +126,9 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                     offsetMinutes = offsetMin
                 )
                 SmartNotificationScheduler.ensureChannels(context)
-                val subtitle = listOfNotNull(ev.type.labelIt, subjectName, offsetLabel).joinToString(" • ")
+                val subtitle = listOfNotNull(ExactAlarmScheduler.formatEventWhenIt(ev), ev.type.labelIt, subjectName).joinToString(" • ")
                 val notification = NotificationCompat.Builder(context, SmartNotificationScheduler.CHANNEL_EVENTS)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setSmallIcon(R.drawable.ic_stat_valutami)
                     .setContentTitle(ev.title)
                     .setContentText(subtitle)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(subtitle))
@@ -159,23 +151,23 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                 val subjectName = ev.subjectId?.let { app.database.dao().getSubjectById(it)?.name }
                 val timeLabel = ev.startMinuteOfDay?.let { String.format(java.util.Locale.ITALY, "%02d:%02d", it / 60, it % 60) } ?: "Oggi"
 
-                // Urgent call alarms are decoupled from Focus Timer mute (prefs.timerSoundEnabled).
-                RingtonePlayer.play(
+                val urgentNotifId = notifIdFor(SmartNotificationScheduler.BAND_URGENT_CALL, ev.id)
+                val started = UrgentAlarmService.start(
                     context = context,
-                    preset = prefs.timerRingtonePreset,
-                    customUriString = prefs.customTimerRingtoneUri,
-                    isPremiumUnlocked = prefs.isPremiumUnlocked,
-                    loop = true,
-                    usageAlarm = true,
-                    maxDurationMs = RingtonePlayer.DEFAULT_MAX_LOOP_MS
+                    notificationId = urgentNotifId,
+                    eventId = ev.id,
+                    careerId = ev.careerId,
+                    title = ev.title,
+                    subjectLabel = subjectName ?: ev.type.labelIt,
+                    timeLabel = timeLabel,
+                    attempt = attempt
                 )
-                if (prefs.hapticsEnabled) {
-                    ValutaMiHapticsController.performVibration(context, HapticStyle.TIMER_DONE, prefs.hapticIntensity)
-                }
+                if (started) return
 
+                ring(context, prefs)
                 showUrgentNotification(
                     context = context,
-                    notificationId = notifIdFor(SmartNotificationScheduler.BAND_URGENT_CALL, ev.id),
+                    notificationId = urgentNotifId,
                     eventId = ev.id,
                     careerId = ev.careerId,
                     title = ev.title,
@@ -227,7 +219,7 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                 SmartNotificationScheduler.ensureChannels(context)
                 val body = listOfNotNull(subjectName, "${todo.estimatedMinutes} min stimati").joinToString(" • ")
                 val notification = NotificationCompat.Builder(context, SmartNotificationScheduler.CHANNEL_EVENTS)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setSmallIcon(R.drawable.ic_stat_valutami)
                     .setContentTitle("Impegno: ${todo.title}")
                     .setContentText(body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -278,7 +270,7 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                 )
 
                 val builder = NotificationCompat.Builder(context, SmartNotificationScheduler.CHANNEL_POST)
-                    .setSmallIcon(R.drawable.ic_launcher_foreground)
+                    .setSmallIcon(R.drawable.ic_stat_valutami)
                     .setContentTitle(prompt.title)
                     .setContentText(prompt.body)
                     .setStyle(NotificationCompat.BigTextStyle().bigText(prompt.body))
@@ -385,6 +377,22 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
             )
         }
 
+        /** Urgent alerts are decoupled from the Focus Timer mute (prefs.timerSoundEnabled). */
+        internal fun ring(context: Context, prefs: UserPreferences) {
+            RingtonePlayer.play(
+                context = context,
+                preset = prefs.timerRingtonePreset,
+                customUriString = prefs.customTimerRingtoneUri,
+                isPremiumUnlocked = prefs.isPremiumUnlocked,
+                loop = true,
+                usageAlarm = true,
+                maxDurationMs = RingtonePlayer.DEFAULT_MAX_LOOP_MS
+            )
+            if (prefs.hapticsEnabled) {
+                ValutaMiHapticsController.performVibration(context, HapticStyle.TIMER_DONE, prefs.hapticIntensity)
+            }
+        }
+
         fun showUrgentNotification(
             context: Context,
             notificationId: Int,
@@ -397,6 +405,23 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
             isSample: Boolean = eventId.isNullOrBlank()
         ) {
             if (!SmartNotificationScheduler.canPostNotifications(context)) return
+            val notification = buildUrgentNotification(
+                context, notificationId, eventId, careerId, title, subjectLabel, timeLabel, attempt, isSample
+            )
+            SmartNotificationScheduler.safeNotify(context, notificationId, notification)
+        }
+
+        internal fun buildUrgentNotification(
+            context: Context,
+            notificationId: Int,
+            eventId: String?,
+            careerId: String?,
+            title: String,
+            subjectLabel: String,
+            timeLabel: String,
+            attempt: Int,
+            isSample: Boolean
+        ): Notification {
             SmartNotificationScheduler.ensureChannels(context)
 
             val uriKey = eventId?.takeIf { it.isNotBlank() } ?: "sample"
@@ -441,13 +466,14 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
             )
 
             val builder = NotificationCompat.Builder(context, SmartNotificationScheduler.CHANNEL_URGENT)
-                .setSmallIcon(R.drawable.ic_launcher_foreground)
+                .setSmallIcon(R.drawable.ic_stat_valutami)
                 .setContentTitle("Avviso urgente • $timeLabel")
                 .setContentText("$title ($subjectLabel)")
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setOngoing(true)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(false)
                 .setContentIntent(openPi)
                 .setDeleteIntent(dismissPi)
@@ -464,7 +490,7 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                     notificationId = notificationId,
                     actionUri = SmartNotificationScheduler.buildNotificationActionUri("urg", eventId, "snooze")
                 )
-                builder.addAction(0, "Posticipa 10m", snoozePi)
+                builder.addAction(0, "+10 min", snoozePi)
             }
             builder.addAction(0, "Apri", openPi)
 
@@ -472,8 +498,7 @@ class ValutaMiAlarmReceiver : BroadcastReceiver() {
                 builder.setFullScreenIntent(fullScreenPi, true)
             }
 
-            val notification: Notification = builder.build()
-            SmartNotificationScheduler.safeNotify(context, notificationId, notification)
+            return builder.build()
         }
 
         fun showSamplePostEventNotification(

@@ -85,6 +85,20 @@ object ExactAlarmScheduler {
         }
     }
 
+    /** What the student needs to read in a reminder: when it is, not how the reminder was set. */
+    fun formatEventWhenIt(event: AgendaEventEntity, today: LocalDate = LocalDate.now()): String {
+        val days = event.dateEpochDay - today.toEpochDay()
+        val day = when {
+            days == 0L -> "Oggi"
+            days == 1L -> "Domani"
+            days > 1L -> "Tra $days giorni"
+            days == -1L -> "Ieri"
+            else -> "${-days} giorni fa"
+        }
+        val time = event.startMinuteOfDay?.coerceIn(0, 23 * 60 + 59) ?: return day
+        return String.format(java.util.Locale.ITALY, "%s alle %02d:%02d", day, time / 60, time % 60)
+    }
+
     fun computeEventAlarmMillis(
         event: AgendaEventEntity,
         offsetMinutes: Int,

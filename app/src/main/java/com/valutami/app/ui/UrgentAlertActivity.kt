@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.RepeatMode
@@ -49,11 +50,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
 import com.valutami.app.MainActivity
 import com.valutami.app.system.AlarmKind
 import com.valutami.app.system.ExactAlarmScheduler
-import com.valutami.app.system.RingtonePlayer
+import com.valutami.app.system.UrgentAlarmService
 import com.valutami.app.system.ValutaMiDeepLinks
 
 private data class UrgentAlertPayload(
@@ -106,7 +106,10 @@ class UrgentAlertActivity : ComponentActivity() {
             )
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
 
         alertState.value = parsePayload(intent)
 
@@ -281,10 +284,7 @@ class UrgentAlertActivity : ComponentActivity() {
     }
 
     private fun dismissAlert(notificationId: Int) {
-        RingtonePlayer.stop()
-        if (notificationId != 0) {
-            NotificationManagerCompat.from(this).cancel(notificationId)
-        }
+        UrgentAlarmService.dismiss(this, notificationId)
     }
 
     companion object {

@@ -307,7 +307,7 @@ class NotificationsAndFocusTest {
         ValutaMiAlarmReceiver.showSampleUrgentNotification(context, playSound = false)
         val sampleUrgent = shadowNm.getNotification(SmartNotificationScheduler.SAMPLE_URGENT_NOTIF_ID)
         assertNotNull(sampleUrgent)
-        assertFalse(sampleUrgent.actions.any { it.title?.toString()?.contains("Posticipa") == true })
+        assertFalse(sampleUrgent.actions.any { it.title?.toString()?.contains("+10 min") == true })
 
         ValutaMiAlarmReceiver.showUrgentNotification(
             context = context,
@@ -324,7 +324,7 @@ class NotificationsAndFocusTest {
             SmartNotificationScheduler.notifIdFor(SmartNotificationScheduler.BAND_URGENT_CALL, "ev-real")
         )
         assertNotNull(realUrgent)
-        assertTrue(realUrgent.actions.any { it.title?.toString()?.contains("Posticipa") == true })
+        assertTrue(realUrgent.actions.any { it.title?.toString()?.contains("+10 min") == true })
 
         ValutaMiAlarmReceiver.showSamplePostEventNotification(context)
         val samplePost = shadowNm.getNotification(SmartNotificationScheduler.SAMPLE_POST_EVENT_NOTIF_ID)
@@ -475,6 +475,75 @@ class NotificationsAndFocusTest {
             controller.destroy()
             FocusTimerStateHolder.reset()
         }
+    }
+
+    @Test
+    fun focusTimerKeepsCpuAwakeWhileRunningAndReleasesOnPauseAndStop() {
+        org.robolectric.shadows.ShadowPowerManager.reset()
+        val controller = org.robolectric.Robolectric.buildService(FocusTimerService::class.java).create()
+        val service = controller.get()
+        fun send(name: String) = service.onStartCommand(
+            Intent(context, FocusTimerService::class.java).apply {
+                action = name
+                putExtra(FocusTimerService.EXTRA_MINUTES, 25)
+            },
+            0,
+            1
+        )
+        fun lock() = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+
+        send(FocusTimerService.ACTION_START)
+        assertTrue(lock().isHeld)
+        send(FocusTimerService.ACTION_PAUSE)
+        assertFalse(lock().isHeld)
+        send(FocusTimerService.ACTION_RESUME)
+        assertTrue(lock().isHeld)
+        send(FocusTimerService.ACTION_STOP)
+        assertFalse(lock().isHeld)
+        controller.destroy()
+    }
+
+    @Test
+    fun reminderTextSaysWhenTheEventIs() {
+        val today = java.time.LocalDate.of(2026, 12, 27)
+        fun label(days: Long, minute: Int?) = ExactAlarmScheduler.formatEventWhenIt(
+            AgendaEventEntity(
+                id = "e",
+                careerId = "c",
+                title = "t",
+                type = AgendaEventType.VERIFICA,
+                dateEpochDay = today.toEpochDay() + days,
+                startMinuteOfDay = minute
+            ),
+            today
+        )
+        assertEquals("Oggi alle 08:05", label(0, 485))
+        assertEquals("Domani", label(1, null))
+        assertEquals("Tra 3 giorni alle 10:30", label(3, 630))
+    }
+
+    @Test
+    fun openingFromActionButtonClearsOnlyItsOwnNotification() {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val shadowNm = shadowOf(nm)
+        shadowNm.setNotificationsEnabled(true)
+        shadowOf(context as Application).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        nm.cancelAll()
+        fun show(id: String) = SmartNotificationScheduler.notifIdFor(SmartNotificationScheduler.BAND_URGENT_CALL, id).also {
+            ValutaMiAlarmReceiver.showUrgentNotification(context, it, id, "c1", "Verifica", "Fisica", "09:00")
+        }
+        val first = show("ev-1")
+        val second = show("ev-2")
+
+        SmartNotificationScheduler.clearForActionUri(
+            context,
+            SmartNotificationScheduler.buildNotificationActionUri("urg", "ev-1", "open")
+        )
+        assertNull(shadowNm.getNotification(first))
+        assertNotNull(shadowNm.getNotification(second))
+
+        SmartNotificationScheduler.clearForActionUri(context, android.net.Uri.parse("https://example.com/urg/ev-2/open"))
+        assertNotNull(shadowNm.getNotification(second))
     }
 
     @Test

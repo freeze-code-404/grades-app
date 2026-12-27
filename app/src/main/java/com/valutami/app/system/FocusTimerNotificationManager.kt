@@ -88,7 +88,7 @@ object FocusTimerNotificationManager {
         )
 
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_valutami)
             .setContentTitle(if (isBreakPhase) "Pausa: $title" else "Focus: $title")
             .setContentText(subtitle)
             .setProgress(safeTotal, elapsed, false)
@@ -139,7 +139,7 @@ object FocusTimerNotificationManager {
             openFocus = true
         )
         val notification = NotificationCompat.Builder(context, SmartNotificationScheduler.CHANNEL_FOCUS_DONE)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_valutami)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -84,6 +85,8 @@ class FocusTimerService : Service() {
     private var accumulatedElapsedSeconds: Int = 0
     private var subjectLabel: String = "Studio"
     private var careerId: String? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var lastStartId: Int = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -103,6 +106,7 @@ class FocusTimerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val action = intent?.action
         if (action == null) {
             if (!FocusTimerStateHolder.state.value.isActive) {
@@ -166,6 +170,7 @@ class FocusTimerService : Service() {
                         remainingSeconds = remaining,
                         elapsedSeconds = accumulatedElapsedSeconds.coerceAtMost(cur.totalSeconds)
                     )
+                    releaseCpu()
                     FocusTimerStateHolder.update(paused)
                     promoteToForeground(paused)
                 } else if (!cur.isActive) {
@@ -315,8 +320,29 @@ class FocusTimerService : Service() {
         }
     }
 
+    /**
+     * A foreground service does not keep the CPU awake: with the screen off the countdown would
+     * stall and ring late. The timeout covers the phase plus the time to save and ring.
+     */
+    private fun holdCpuUntilPhaseEnd() {
+        releaseCpu()
+        val phaseMs = (phaseEndElapsedMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        wakeLock = (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ValutaMi:FocusTimer")
+            ?.apply {
+                setReferenceCounted(false)
+                acquire(phaseMs + RingtonePlayer.DEFAULT_MAX_LOOP_MS)
+            }
+    }
+
+    private fun releaseCpu() {
+        wakeLock?.let { lock -> if (lock.isHeld) runCatching { lock.release() } }
+        wakeLock = null
+    }
+
     private fun startTicker() {
         tickerJob?.cancel()
+        holdCpuUntilPhaseEnd()
         val epoch = sessionEpoch.get()
         tickerJob = serviceScope.launch {
             while (true) {
@@ -364,6 +390,22 @@ class FocusTimerService : Service() {
         }
         if (sessionEpoch.get() != expectedEpoch) return
 
+        // Save before ringing: a stop tapped as soon as it rings must not lose the studied minutes.
+        val minutes = if (finished.isBreakPhase) {
+            0
+        } else {
+            withContext(Dispatchers.IO) {
+                persistFocusMinutes(
+                    app = app,
+                    state = finished,
+                    elapsedSeconds = finished.totalSeconds.coerceAtLeast(finished.elapsedSeconds),
+                    careerIdHint = careerIdSnapshot,
+                    expectedEpoch = expectedEpoch
+                )
+            }
+        }
+        if (sessionEpoch.get() != expectedEpoch) return
+
         if (prefs.timerSoundEnabled) {
             RingtonePlayer.play(
                 context = this,
@@ -380,16 +422,6 @@ class FocusTimerService : Service() {
         }
 
         if (!finished.isBreakPhase) {
-            val minutes = withContext(Dispatchers.IO) {
-                persistFocusMinutes(
-                    app = app,
-                    state = finished,
-                    elapsedSeconds = finished.totalSeconds.coerceAtLeast(finished.elapsedSeconds),
-                    careerIdHint = careerIdSnapshot,
-                    expectedEpoch = expectedEpoch
-                )
-            }
-            if (sessionEpoch.get() != expectedEpoch) return
             val breakSeconds = prefs.pomodoroBreakMinutes.coerceIn(1, 30) * 60
             accumulatedElapsedSeconds = 0
             val breakReady = finished.copy(
@@ -481,6 +513,7 @@ class FocusTimerService : Service() {
     }
 
     private fun stopAndReset() {
+        releaseCpu()
         tickerJob?.cancel()
         tickerJob = null
         activeJob = null
@@ -488,16 +521,21 @@ class FocusTimerService : Service() {
         FocusTimerStateHolder.reset()
         FocusTimerNotificationManager.cancel(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // With the id a start already queued behind this stop survives instead of being destroyed.
+        stopSelf(lastStartId)
     }
 
     override fun onDestroy() {
+        releaseCpu()
         sessionEpoch.incrementAndGet()
         tickerJob?.cancel()
         activeJob?.cancel()
         serviceScope.cancel()
         if (activeService?.get() === this) {
             activeService = null
+            // Destroyed by the system mid-session: never leave a frozen "in corso" notification.
+            FocusTimerStateHolder.reset()
+            FocusTimerNotificationManager.cancel(this)
         }
         super.onDestroy()
     }

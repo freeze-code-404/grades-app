@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.valutami.app.domain.geofence.SchoolGeofencePolicy
 import com.valutami.app.system.BiometricLockManager
 import com.valutami.app.system.SchoolGeofenceManager
+import com.valutami.app.system.SmartNotificationScheduler
 import com.valutami.app.system.ValutaMiDeepLinks
 import com.valutami.app.ui.BiometricLockScreen
 import com.valutami.app.ui.ValutaMiMainScreen
@@ -67,12 +68,14 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         extractDeepLink(intent)?.let { pendingDeepLinkFlow.value = it }
+        SmartNotificationScheduler.clearForActionUri(this, intent.data)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) {
             pendingDeepLinkFlow.value = extractDeepLink(intent)
+            SmartNotificationScheduler.clearForActionUri(this, intent?.data)
         }
         enableEdgeToEdge()
         setContent {

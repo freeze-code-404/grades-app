@@ -74,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -319,6 +320,17 @@ fun FullScreenFocusOverlay(
             val started = runCatching { act.startLockTask() }.isSuccess
             isPinningActive = readLockTaskActive()
             if (!started) showShieldLimitsDialog = true
+        }
+    }
+
+    // Shield on: pin as soon as the immersive session starts (Android asks the student to confirm)
+    // and always unpin when it ends, even if it was stopped from the notification.
+    val shouldPin = overlayVisible && focusShieldEnabled && !focusState.isBreakPhase
+    LaunchedEffect(shouldPin, overlayVisible) {
+        if (shouldPin) {
+            if (!readLockTaskActive()) toggleScreenPinning()
+        } else {
+            safeExitLockTask()
         }
     }
 

@@ -920,7 +920,7 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("Focus Shield (anti-distrazione)", color = MaterialTheme.colorScheme.onSurface)
                                 Text(
-                                    "Mantiene lo schermo acceso e chiede conferma prima di uscire. Su Android non è consentito bloccare forzatamente altre app senza Screen Pinning.",
+                                    "Durante il timer a schermo intero blocca il telefono su ValutaMi: le altre app non si aprono finché non finisci o non scegli di uscire. Android ti chiederà conferma.",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

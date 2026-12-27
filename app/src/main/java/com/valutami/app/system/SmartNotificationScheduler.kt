@@ -74,6 +74,27 @@ object SmartNotificationScheduler {
             .appendPath(action)
             .build()
 
+    /**
+     * Android never auto-cancels a notification when one of its action buttons is tapped, so the
+     * activity opened by the action clears it (and silences an urgent alert) from the action URI.
+     */
+    fun clearForActionUri(context: Context, uri: Uri?) {
+        if (uri?.scheme != "valutami" || uri.authority != "notif") return
+        val kind = uri.pathSegments.getOrNull(0) ?: return
+        val entityId = uri.pathSegments.getOrNull(1) ?: return
+        when (kind) {
+            "urg" -> UrgentAlarmService.dismiss(
+                context,
+                if (entityId == "sample") SAMPLE_URGENT_NOTIF_ID else notifIdFor(BAND_URGENT_CALL, entityId)
+            )
+            "post" -> NotificationManagerCompat.from(context).cancel(
+                if (entityId == "sample_post_event") SAMPLE_POST_EVENT_NOTIF_ID else notifIdFor(BAND_POST_EVENT, entityId)
+            )
+            "ev" -> NotificationManagerCompat.from(context).cancel(notifIdFor(BAND_EVENT_REMINDER, entityId))
+            "td" -> NotificationManagerCompat.from(context).cancel(notifIdFor(BAND_TODO_REMINDER, entityId))
+        }
+    }
+
     fun hasNotificationPermission(context: Context): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
@@ -226,7 +247,7 @@ object SmartNotificationScheduler {
             actionUri = buildNotificationActionUri("general", openEventId ?: id.toString(), "open")
         )
         val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_valutami)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -270,7 +291,7 @@ object SmartNotificationScheduler {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_POST)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_valutami)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))

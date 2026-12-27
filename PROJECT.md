@@ -52,7 +52,7 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 | Phase | Name | Requirements | Dependencies | Status | Commit |
 |-------|------|-------------|--------------|--------|--------|
 | P1 | Foundation, Scuola Media, Biometrics, History, Settings-Only Design & Emulator Setup | #5, #6, #14, #15 (+ dirty tree alignment + Room v5 + emulator bootstrap) | none | DONE | `b701866` |
-| P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | IN_PROGRESS | pending |
+| P2 | Smart Notifications, Urgent Call Alerts, Post-Event Check-ins, GPS/DND & Focus Timer Pro | #1, #3, #4, #13, #17 | P1 | DONE | `5776a1c` + QA fixes |
 | P3 | Customizable Widgets, Agenda/Calendar/Timetable UX & Timetable Import/Export | #2, #12, #18 | P1 | PLANNED | pending |
 | P4 | Deterministic Smart Planner, AI Assistant & Google/Drive Backup | #7, #8, #11 | P1 | PLANNED | pending |
 | P5 | Guide, Interactive Tutorial, Grey `?` Badges, Typography & Interactive UX Polish | #9, #10, #16, #19, #20 | P1–P4 | PLANNED | pending |
@@ -65,3 +65,9 @@ Single-Activity Kotlin/Jetpack Compose Android app (`com.valutami.app`, `minSdk 
 - **`SecureKeyStore` (`valutami_secure_keystore.xml`)**: Excluded in `backup_rules.xml` & `data_extraction_rules.xml`. Never write API keys to DataStore or logs.
 - **Notification Deep Links**: Intent extras `valutami_nav_tab`, `valutami_open_event_id`, `valutami_open_grade_conv_event_id`, `valutami_open_focus` handled in `MainActivity` / `ValutaMiMainScreen`.
 - **Per-phase Gate**: `./gradlew testDebugUnitTest lintDebug assembleDebug` pass + real Android emulator launch & PNG screenshots in `/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/e5880dde-9d65-48be-85a0-cb0c62804350` + Reviewer `APPROVE` + Auditor `CLEAN` + clean git commit (excluding `.agents/`) + Italian report to Sentinel.
+
+## Backlog for P5 (found during P2 emulator QA)
+- "Converti in voto": the preselected subject is scrolled out of view and the grade is prefilled with `7+`; replace with an interactive picker with no default grade.
+- Settings copy uses jargon students will not know ("isteresi anti-oscillazione", "Geofence & DND", "filtro precedente").
+- "1 assenze/ritardi" needs singular/plural.
+- Truncated `...` subtitles in the Settings style cards.
